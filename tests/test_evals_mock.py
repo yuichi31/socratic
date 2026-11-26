@@ -48,3 +48,11 @@ def test_live_checks_are_wired(fixture):
     grader_req = ctx.mock.requests[-1]
     assert grader_req.model == "mock-grader" and grader_req.response_schema is not None
     assert fixture.rubric.splitlines()[0][:40] in grader_req.messages[0].text
+
+
+def test_mutant_anchors_still_exist():
+    """evals/mutants.py patches exact source text; fail here if a refactor moved it."""
+    from evals.mutants import MUTANTS, ROOT
+
+    for m in MUTANTS:
+        assert (ROOT / m.path).read_text(encoding="utf-8").count(m.old) == 1, f"{m.name}: update its anchor"

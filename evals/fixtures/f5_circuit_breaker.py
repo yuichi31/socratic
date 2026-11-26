@@ -4,7 +4,7 @@ the reply to the SECOND one must already be a direct explanation."""
 from __future__ import annotations
 
 from backend.agents.directives import tag
-from backend.agents.teacher import asks_question
+from backend.agents import asks_question
 from backend.agents.tools import ASSESS
 from backend.llm.providers.mock import reply, tool_call
 from backend.llm.schemas import CanonicalMessage, ForcedTool, TextPart

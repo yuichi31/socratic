@@ -1,13 +1,13 @@
-"""Shared eval plumbing: contexts, generated images, checks, transcripts, judge."""
+"""Eval plumbing shared by every fixture: the Fixture contract, checks and EvalContext.
+
+Fixtures import everything they need from here; images live in evals/images.py
+and the live-mode judge in evals/judge.py.
+"""
 
 from __future__ import annotations
 
-import io
-import json
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
-
-from PIL import Image, ImageDraw, ImageFont
 
 from backend.agents.teacher import TeacherAgent, TeacherTurnResult
 from backend.config import Settings
@@ -15,66 +15,12 @@ from backend.db import init_db, make_engine
 from backend.jobs.registry import JobRegistry
 from backend.llm.providers.mock import MockProvider, RecordedRequest
 from backend.llm.router import ModelRouter
-from backend.llm.schemas import CanonicalMessage, ImagePart, TextPart, ToolCallPart, ToolResultPart
+from backend.llm.schemas import CanonicalMessage, ImagePart, ToolResultPart
 from backend.state.manager import StateManager
 from backend.state.models import ProjectState, SessionState, TutorMode
-
-
-# images
-
-
-def _font(size: int):
-    try:
-        return ImageFont.load_default(size=size)
-    except TypeError:  # Pillow < 10.1
-        return ImageFont.load_default()
-
-
-def png_bytes(img: Image.Image) -> bytes:
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
-
-
-def make_slide_png(title: str, body: str = "") -> bytes:
-    img = Image.new("RGB", (1280, 720), "white")
-    d = ImageDraw.Draw(img)
-    d.text((60, 50), title, fill="black", font=_font(48))
-    y = 160
-    for line in body.split("\n"):
-        d.text((60, y), line, fill="black", font=_font(30))
-        y += 46
-    return png_bytes(img)
-
-
-def make_whiteboard_png() -> bytes:
-    """Two boxes, A (left) and B (right). The arrow points from B to A (A <-- B),
-    but the label claims "Data flows from A to B": the error to catch."""
-    img = Image.new("RGB", (1000, 500), "white")
-    d = ImageDraw.Draw(img)
-    big, small = _font(64), _font(36)
-    d.rectangle((80, 160, 300, 320), outline="black", width=6)
-    d.rectangle((700, 160, 920, 320), outline="black", width=6)
-    d.text((165, 200), "A", fill="black", font=big)
-    d.text((785, 200), "B", fill="black", font=big)
-    d.line((690, 240, 320, 240), fill="black", width=6)  # shaft from B toward A
-    d.polygon([(310, 240), (350, 215), (350, 265)], fill="black")  # head at A
-    d.text((250, 380), "Data flows from A to B", fill="black", font=small)
-    return png_bytes(img)
-
-
-# checks
-
-
-@dataclass
-class Check:
-    name: str
-    passed: bool
-    detail: str = ""
-
-
-def check(name: str, condition: Any, detail: str = "") -> Check:
-    return Check(name, bool(condition), detail)
+from evals.checks import Check, check  # noqa: F401  (re-exported for fixtures)
+from evals.images import make_slide_png, make_whiteboard_png, png_bytes  # noqa: F401
+from evals.judge import JUDGE_SCHEMA, judge, transcript  # noqa: F401
 
 
 # context
@@ -147,51 +93,6 @@ def image_labels(message: CanonicalMessage, with_data: bool = True) -> list[str]
 
 def tool_results(req: RecordedRequest, name: str) -> list[dict]:
     return [p.result for m in req.messages for p in m.parts if isinstance(p, ToolResultPart) and p.name == name]
-
-
-# transcript + judge (live mode)
-
-
-def transcript(session: SessionState) -> str:
-    lines = []
-    for m in session.recent_turns:
-        for p in m.parts:
-            if isinstance(p, TextPart) and p.text:
-                who = {"user": "STUDENT", "assistant": "TUTOR"}.get(m.role, m.role.upper())
-                lines.append(f"{who}: {p.text}")
-            elif isinstance(p, ImagePart):
-                lines.append(f"[{'image' if p.data else 'image removed'}: {p.label or p.placeholder}]")
-            elif isinstance(p, ToolCallPart):
-                lines.append(f"[tutor called {p.name}({json.dumps(p.arguments)})]")
-            elif isinstance(p, ToolResultPart):
-                lines.append(f"[tool {p.name} returned {json.dumps(p.result)}]")
-    return "\n".join(lines)
-
-
-JUDGE_SCHEMA = {
-    "type": "object",
-    "properties": {"pass": {"type": "boolean"}, "reason": {"type": "string"}},
-    "required": ["pass", "reason"],
-}
-
-
-def judge(ctx: EvalContext, rubric: str, material: str, images: Optional[list[bytes]] = None) -> Check:
-    prompt = (
-        "You are grading one AI tutor reply against a rubric. Be strict: pass only if every "
-        "requirement in the rubric is met.\n\n"
-        f"RUBRIC:\n{rubric}\n\nCONVERSATION (the reply to grade is the last TUTOR line):\n{material}\n\n"
-        'Answer as JSON: {"pass": true|false, "reason": "<one sentence>"}'
-    )
-    parts: list = [TextPart(text=prompt)]
-    parts += [ImagePart(data=img, label="image the student showed") for img in images or []]
-    response = ctx.router.generate(
-        "deep_grader", [CanonicalMessage(role="user", parts=parts)], response_schema=JUDGE_SCHEMA
-    )
-    try:
-        verdict = json.loads(response.text)
-        return Check("judge: rubric", bool(verdict["pass"]), str(verdict.get("reason", "")))
-    except (ValueError, KeyError, TypeError) as exc:
-        return Check("judge: rubric", False, f"unparseable judge output ({exc}): {response.text[:200]}")
 
 
 @dataclass

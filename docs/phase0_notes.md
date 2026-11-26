@@ -24,7 +24,7 @@ These are the places where the code fills a gap in `project_spec.md` or departs 
 
 ## Verified offline
 
-- **Mutation check:** seven deliberate bugs were planted one at a time, and the mock evals caught every one:
+- **Mutation check** (`uv run python evals/mutants.py`): seven deliberate bugs were planted one at a time, and the mock evals caught every one:
   - no forced assessment
   - the breaker firing a turn late
   - the whiteboard not re-attached in critique mode

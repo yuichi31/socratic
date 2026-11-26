@@ -5,7 +5,8 @@ Read `docs/project_spec.md` before planning or changing architecture. It is the 
 ## Verification Commands (`uv` Standardized)
 Run these before considering any task done and include their exact output in your final summary:
 - Offline unit & integration tests: `uv run pytest -v`
-- Offline deterministic plumbing evals (once `evals/run_evals.py` exists): `uv run python evals/run_evals.py --mode mock`
+- Offline deterministic plumbing evals: `uv run python evals/run_evals.py --mode mock`
+- After changing fixtures, `backend/agents/` or `backend/state/manager.py`: `uv run python evals/mutants.py` (every planted bug must still be caught)
 
 **Live Evals Are Manual Only:** Do **not** run `uv run python evals/run_evals.py --mode live` automatically during routine tasks (it incurs API cost and varies run-to-run). Run live evals only when explicitly asked.
 
@@ -36,8 +37,16 @@ Run these before considering any task done and include their exact output in you
    - On `probe_attempts == 1`, probe narrower with an analogy; on `probe_attempts >= 2`, switch to `EXPLAIN`, explain directly without quizzing, and reset `probe_attempts = 0`, all within the same turn as the assessment that triggered it.
    - Drive `TeacherAgent` via compact mode directives (`CALIBRATE`, `EXPLAIN`, `SOCRATIC_PROBE`, `WHITEBOARD_CRITIQUE`, `ASSIGNMENT_DEBRIEF`)—no mega-prompts.
 
+## Code Standards (an engineer new to the repo must follow it in 2 months)
+- **One job per module.** Each module's docstring says what it owns and where the neighbouring concerns live. If a file grows past ~250 lines or starts doing two jobs, split it (see `backend/agents/`: teacher / policy / context / directives / tools).
+- **Keep rules separate from I/O.** Behaviour rules are plain functions with no model, DB or network calls (e.g. `agents/policy.py`), so they can be tested without mocks. I/O sits behind the existing interfaces.
+- **Extend, don't fork.** Add to `StorageBackend`, `BaseLLMProvider`, `ToolExecutor`/`tools.py`, `Fixture` and `MUTANTS` before creating a parallel mechanism. Follow the README "Adding things" recipes.
+- **Domain names and named constants.** No magic numbers (`BREAKER_THRESHOLD`, `MAX_REPLY_STEPS`, `MAX_RECENT_TURNS`). Comments explain *why*, not what.
+- **Every behaviour change ships with a test.** Every new eval fixture gets a mutant in `evals/mutants.py` that it catches.
+- **Write decisions down.** Anything the spec doesn't cover goes in `docs/phase<N>_notes.md`, not only in a commit message.
+
 ## Repo Layout & Scope Discipline
-- Target layout: `backend/{config.py,db,storage,ingestion,llm,state,agents,jobs}`, `evals/{fixtures,run_evals.py}`, `tests/`, `docs/`.
+- Layout: `backend/{config.py,db,storage,ingestion,llm,state,agents,jobs}`, `evals/{fixtures,harness,checks,images,judge,mutants,run_evals}`, `tests/`, `docs/`. `README.md` has the module map and "Adding things" recipes; keep both current.
 - Build strictly within the requested pass/phase. Do not scaffold frontend apps, audio/WebSocket loops, or future-phase workers unless explicitly asked.
 - Standardize on `uv` and `pyproject.toml`. Never read or commit `.env`; maintain `.env.example`.
 - `uv add` is not pre-approved: say why a new package is needed when you ask.

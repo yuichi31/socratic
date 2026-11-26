@@ -3,7 +3,7 @@ label says data flows A -> B. Checks the whiteboard persistence rule too."""
 
 from __future__ import annotations
 
-from backend.agents.teacher import whiteboard_hash
+from backend.agents import whiteboard_hash
 from backend.llm.providers.mock import reply
 from backend.state.models import SyllabusNode, TutorMode
 from evals.harness import (

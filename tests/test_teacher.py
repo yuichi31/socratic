@@ -2,7 +2,8 @@ import pytest
 
 from backend.agents import TeacherAgent, apply_assessment, next_mode_after_reply, whiteboard_hash
 from backend.agents.directives import tag
-from backend.agents.teacher import MAX_REPLY_STEPS, asks_question
+from backend.agents import asks_question
+from backend.agents.teacher import MAX_REPLY_STEPS
 from backend.agents.tools import ASSESS
 from backend.jobs import JobRegistry
 from backend.llm.providers import MockProvider
