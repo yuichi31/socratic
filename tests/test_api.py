@@ -124,3 +124,35 @@ def test_real_wiring_without_api_key_reports_clear_errors(settings):
             ws.send_text(json.dumps({"type": "utterance", "mime_type": "audio/wav", "data": base64.b64encode(b"RIFF").decode()}))
             seen = _receive_until(ws, "error")
             assert "GEMINI_API_KEY" in seen[-1]["message"]
+
+
+def test_curriculum_endpoints(client, mock):
+    from tests.test_curriculum import CHECKPOINT, SYLLABUS, by_prompt
+
+    pid = _upload(client, pages=("KV cache grows linearly", "Still KV", "Batching", "More batching"))["project_id"]
+    mock.push(reply(json.dumps(SYLLABUS)))
+    assert [c["chapter_id"] for c in client.post(f"/api/projects/{pid}/syllabus").json()] == ["ch_1", "ch_2"]
+    assert client.put(f"/api/projects/{pid}/calibration", json={"target_depth": "math"}).json()["target_depth"] == "math"
+    assert client.put(f"/api/projects/{pid}/chapters/ch_2/depth", json={"depth": "intuition"}).json()["depth"] == "intuition"
+    assert client.put(f"/api/projects/{pid}/chapters/nope/depth", json={"depth": "math"}).status_code == 409
+    assert client.put(f"/api/projects/{pid}/calibration", json={"target_depth": "deep"}).status_code == 422
+    detail = client.get(f"/api/projects/{pid}").json()
+    assert detail["target_depth"] == "math" and not detail["exam_unlocked"] and len(detail["syllabus"]) == 2
+
+    mock.push(reply(json.dumps(CHECKPOINT)))
+    a = client.post(f"/api/projects/{pid}/chapters/ch_1/checkpoint").json()
+    assert "rubric" not in a["items"][0] and "answers" not in a["items"][0]
+    fb = a["items"][0]
+    mock.push(by_prompt(("Why does", {"score": 1, "feedback": "ok"})))
+    graded = client.post(f"/api/projects/{pid}/assignments/{a['assignment_id']}/submit",
+                         json={"answers": {fb["id"]: {"blanks": {fb["blank_ids"][0]: "linearly"}}}}).json()
+    assert graded["status"] == "graded" and graded["items"][0]["answers"] == {fb["blank_ids"][0]: "linearly"}
+    assert client.get(f"/api/projects/{pid}/assignments").json()[0]["status"] == "graded"
+    assert client.post(f"/api/projects/{pid}/exam").status_code == 409
+
+
+def test_curriculum_without_api_key_is_503(settings):
+    with TestClient(create_app(Services.from_settings(settings.model_copy(update={"llm_provider": "gemini"})))) as c:
+        pid = _upload(c)["project_id"]
+        r = c.post(f"/api/projects/{pid}/syllabus")
+        assert r.status_code == 503 and "GEMINI_API_KEY" in r.json()["detail"]

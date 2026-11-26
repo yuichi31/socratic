@@ -72,5 +72,7 @@ async def dispatch(voice: VoiceSession, message) -> None:
         await voice.on_whiteboard(base64.b64decode(message.png, validate=True), message.summary)
     elif isinstance(message, p.SetMode):
         await voice.on_mode(message.mode)
+    elif isinstance(message, p.Debrief):
+        await voice.on_debrief(message.assignment_id)
     else:  # pragma: no cover - the union is exhaustive
         raise ValueError(f"unhandled message {message!r}")

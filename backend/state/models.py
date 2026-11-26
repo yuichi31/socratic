@@ -12,6 +12,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from backend.curriculum.models import Assignment
 from backend.llm.schemas import CanonicalMessage
 
 Depth = Literal["intuition", "implementation", "math"]
@@ -32,9 +33,11 @@ class TutorMode(str, Enum):
 class SyllabusNode(BaseModel):
     chapter_id: str
     title: str
-    slide_range: tuple[int, int]
+    slide_range: tuple[int, int]  # inclusive, 0-based slide indexes
     depth: Depth = "intuition"
     mastery_status: MasteryStatus = "not_started"
+    summary: str = ""
+    key_concepts: list[str] = Field(default_factory=list)  # also biases speech recognition
 
 
 class Misconception(BaseModel):
@@ -65,8 +68,9 @@ class ProjectState(BaseModel):
     misconceptions: list[Misconception] = Field(default_factory=list)
     notes_markdown: str = ""
     citations: list[Citation] = Field(default_factory=list)
-    assignments: list[dict] = Field(default_factory=list)
+    assignments: list[Assignment] = Field(default_factory=list)
     rolling_summary: str = ""
+    baseline: str = ""  # what the student said they already know (calibration)
 
     def chapter(self, chapter_id: str) -> Optional[SyllabusNode]:
         return next((c for c in self.syllabus if c.chapter_id == chapter_id), None)
@@ -80,6 +84,17 @@ class ProjectState(BaseModel):
     @property
     def open_misconceptions(self) -> list[Misconception]:
         return [m for m in self.misconceptions if m.status == "open"]
+
+    def assignment(self, assignment_id: str) -> Optional[Assignment]:
+        return next((a for a in self.assignments if a.assignment_id == assignment_id), None)
+
+    @property
+    def calibrated(self) -> bool:
+        return self.target_depth is not None
+
+    @property
+    def all_chapters_mastered(self) -> bool:
+        return bool(self.syllabus) and all(c.mastery_status == "mastered" for c in self.syllabus)
 
 
 # A turn record is a canonical message tagged with its turn_id.
@@ -99,3 +114,4 @@ class SessionState(BaseModel):
     last_whiteboard_summary: Optional[str] = None
     pending_events: list[str] = Field(default_factory=list)
     recent_turns: list[TurnRecord] = Field(default_factory=list)
+    debrief_assignment_id: Optional[str] = None  # set while in ASSIGNMENT_DEBRIEF

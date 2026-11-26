@@ -29,6 +29,7 @@ class ProjectRecord(SQLModel, table=True):
     citations: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     assignments: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     rolling_summary: str = Field(default="", sa_column=Column(Text, nullable=False))
+    baseline: str = Field(default="", sa_column=Column(Text, nullable=False, server_default=""))
 
 
 class SlideRecord(SQLModel, table=True):

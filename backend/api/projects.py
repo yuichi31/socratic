@@ -20,6 +20,7 @@ from backend.ingestion import IngestionError, LibreOfficeNotFound, convert_pptx_
 from backend.ingestion.pptx import ConversionError
 from backend.services import Services
 from backend.state.manager import ProjectNotFound
+from backend.state.models import SyllabusNode
 
 router = APIRouter(prefix="/api")
 
@@ -43,6 +44,10 @@ class ProjectDetail(ProjectSummary):
     slides: list[SlideInfo]
     rolling_summary: str
     open_misconceptions: int
+    syllabus: list[SyllabusNode]
+    target_depth: Optional[str]
+    baseline: str
+    exam_unlocked: bool
 
 
 def services(request: Request) -> Services:
@@ -82,6 +87,10 @@ def get_project(project_id: str, request: Request):
         slides=slides,
         rolling_summary=project.rolling_summary,
         open_misconceptions=len(project.open_misconceptions),
+        syllabus=project.syllabus,
+        target_depth=project.target_depth,
+        baseline=project.baseline,
+        exam_unlocked=project.all_chapters_mastered,
     )
 
 

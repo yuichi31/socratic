@@ -1,14 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import "@excalidraw/excalidraw/index.css";
-
-// Excalidraw is large; load it the first time the drawer opens.
-const Excalidraw = lazy(() => import("@excalidraw/excalidraw").then((m) => ({ default: m.Excalidraw })));
-
-type ExcalidrawAPI = {
-  getSceneElements: () => readonly unknown[];
-  getAppState: () => Record<string, unknown>;
-  getFiles: () => Record<string, unknown>;
-};
+import { useEffect, useRef, useState } from "react";
+import { WhiteboardCanvas, type WhiteboardHandle } from "./WhiteboardCanvas";
 
 interface Props {
   open: boolean;
@@ -17,36 +8,26 @@ interface Props {
 }
 
 /**
- * Pop-up whiteboard. "Show the tutor" exports the canvas as PNG; the server
- * attaches it to the next turn (and to every turn while the drawer is open,
- * which puts the tutor in WHITEBOARD_CRITIQUE mode).
- * Stays mounted once opened so the drawing survives closing the drawer.
+ * Pop-up whiteboard for talking with the tutor. "Show the tutor" sends a PNG
+ * snapshot; while the drawer is open the tutor is in WHITEBOARD_CRITIQUE mode,
+ * so the sketch goes with every turn. Stays mounted once opened, so the drawing
+ * survives closing the drawer.
  */
 export function WhiteboardDrawer({ open, onClose, onSend }: Props) {
-  const apiRef = useRef<ExcalidrawAPI | null>(null);
+  const canvas = useRef<WhiteboardHandle>(null);
   const [loaded, setLoaded] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
-  const sceneVersion = useRef(0);
   useEffect(() => {
     if (open) setLoaded(true);
   }, [open]);
 
   const share = async () => {
-    const api = apiRef.current;
-    if (!api) return;
-    const elements = api.getSceneElements();
-    if (elements.length === 0) {
+    const png = await canvas.current?.exportPng();
+    if (!png) {
       setStatus("Draw something first.");
       return;
     }
-    const { exportToBlob } = await import("@excalidraw/excalidraw");
-    const blob = await exportToBlob({
-      elements: elements as never,
-      appState: { ...api.getAppState(), exportBackground: true, viewBackgroundColor: "#ffffff" } as never,
-      files: api.getFiles() as never,
-      mimeType: "image/png",
-    });
-    await onSend(blob);
+    await onSend(png);
     setStatus("Sent. Ask the tutor about it.");
   };
 
@@ -61,25 +42,7 @@ export function WhiteboardDrawer({ open, onClose, onSend }: Props) {
           Close
         </button>
       </header>
-      <div className="canvas">
-        {loaded && (
-          <Suspense fallback={<p className="muted">Loading whiteboard…</p>}>
-            <Excalidraw
-              excalidrawAPI={(api) => (apiRef.current = api as unknown as ExcalidrawAPI)}
-              UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false } }}
-              onChange={(elements) => {
-                // Excalidraw also fires onChange for pointer moves and UI state;
-                // only clear the status when the drawing itself changed.
-                const version = elements.reduce((sum, e) => sum + e.version, 0);
-                if (version !== sceneVersion.current) {
-                  sceneVersion.current = version;
-                  setStatus(null);
-                }
-              }}
-            />
-          </Suspense>
-        )}
-      </div>
+      <div className="canvas">{loaded && <WhiteboardCanvas ref={canvas} onDrawingChange={() => setStatus(null)} />}</div>
     </aside>
   );
 }

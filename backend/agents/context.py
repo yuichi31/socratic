@@ -6,6 +6,7 @@
 * ``user_message``: the student's words plus image bytes for this turn only.
 * ``update_whiteboard``: the whiteboard persistence rule. Attach when the
   sketch changed, or always while in WHITEBOARD_CRITIQUE.
+* ``debrief_lines``: in ASSIGNMENT_DEBRIEF, the student's exact graded mistakes.
 """
 
 from __future__ import annotations
@@ -15,11 +16,13 @@ from dataclasses import dataclass
 from typing import Optional
 
 from backend.agents.directives import BASE, DIRECTIVES
+from backend.curriculum.models import Answer, Assignment, AssignmentItem
 from backend.llm.schemas import CanonicalMessage, ImagePart, TextPart
 from backend.state.models import ProjectState, SessionState, TutorMode
 
 MAX_CONTEXT_MISCONCEPTIONS = 5
 MAX_SLIDE_TEXT_CHARS = 1200
+MAX_DEBRIEF_FIELD_CHARS = 300  # per question / answer / feedback in the debrief block
 
 
 def whiteboard_hash(png: bytes) -> str:
@@ -89,4 +92,38 @@ class TurnContext:
             lines.append(f"Student's last whiteboard sketch: {s.last_whiteboard_summary}")
         if self.delivered_events:
             lines.append("Background updates: " + " ".join(self.delivered_events))
+        if s.mode == TutorMode.ASSIGNMENT_DEBRIEF and s.debrief_assignment_id:
+            assignment = p.assignment(s.debrief_assignment_id)
+            if assignment and assignment.status == "graded":
+                lines += debrief_lines(assignment)
         return lines
+
+
+def _clip(text: str) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= MAX_DEBRIEF_FIELD_CHARS else text[: MAX_DEBRIEF_FIELD_CHARS - 1] + "…"
+
+
+def answer_summary(item: AssignmentItem, answer: Answer) -> str:
+    if item.kind == "fill_blank":
+        return "; ".join(f"blank {n}: {answer.blanks.get(b.id, '') or '(empty)'}" for n, b in enumerate(item.blanks, 1))
+    if item.kind == "whiteboard":
+        return "(a sketch)" if answer.image_key else "(no sketch)"
+    if item.kind == "teach_back":
+        return f"said: {answer.transcript or '(nothing)'}"
+    return answer.text or "(empty)"
+
+
+def debrief_lines(assignment: Assignment) -> list[str]:
+    """The student's exact mistakes, for the ASSIGNMENT_DEBRIEF directive."""
+    score = round((assignment.score or 0) * 100)
+    mistakes = assignment.mistakes
+    lines = [f"Graded: \"{assignment.title}\", score {score}%. {len(mistakes)} item(s) to debrief, most important first:"]
+    for n, (item, answer, grade) in enumerate(sorted(mistakes, key=lambda m: m[2].score), start=1):
+        lines.append(
+            f"Mistake {n} ({grade.verdict}): Q: {_clip(item.prompt)} | Student: {_clip(answer_summary(item, answer))} "
+            f"| Grader: {_clip(grade.feedback)}"
+        )
+    if not mistakes:
+        lines.append("Everything was correct: congratulate briefly and suggest the next step.")
+    return lines

@@ -11,6 +11,7 @@ checks, in order:
   4. the mic starts (VAD model + ONNX WASM load from /vad/)
   5. the whiteboard opens (mode -> WHITEBOARD_CRITIQUE), a drawn box is sent as a PNG
   6. closing the whiteboard returns to EXPLAIN
+  7. the Course tab builds an outline (without a key: a clear error)
 Screenshots go to --out. Exit code 0 = all passed.
 """
 
@@ -108,6 +109,12 @@ async def run(url: str, out: Path, chrome: str | None) -> list[tuple[str, bool, 
         await page.click(".whiteboard button:has-text('Close')")
         await page.wait_for_timeout(300)
         check("closing whiteboard returns to explaining", "explain" in (await page.inner_text(".badge")).lower())
+        await page.click("[role=tab]:has-text('Course')")
+        await page.click("button:has-text('Build outline')")
+        await page.wait_for_selector(".chapter, .banner.error", timeout=60000)
+        built = await page.locator(".chapter").count()
+        check("course tab builds an outline or explains why not", bool(built or await page.locator(".banner.error").count()),
+              f"{built} chapters" if built else await page.inner_text(".banner.error"))
         check("no uncaught page errors", not page_errors, "; ".join(page_errors))
         await browser.close()
     return results

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Optional
+from typing import Callable, Optional, TypeVar
 
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
@@ -11,6 +11,8 @@ from backend.llm.schemas import TextPart
 from backend.state.models import ProjectState, SessionState, TutorMode
 
 INTERRUPTED_MARKER = "[user interrupted]"
+
+T = TypeVar("T")
 
 
 class ProjectNotFound(KeyError):
@@ -98,6 +100,27 @@ class StateManager:
             db.add(record)
             db.commit()
 
+    def update_project(
+        self, user_id: str, project_id: str, change: Callable[[ProjectState], T]
+    ) -> tuple[ProjectState, T]:
+        """Load the latest stored project, apply ``change``, save, return both.
+
+        Use this instead of save_project whenever more than one place can hold a
+        copy of the same project (the voice session, REST handlers): it applies
+        your change to the stored version, so other writers' changes survive.
+        """
+        with Session(self.engine) as db:
+            record = db.get(ProjectRecord, (user_id, project_id))
+            if record is None:
+                raise ProjectNotFound(f"{user_id}/{project_id}")
+            state = _to_state(record)
+            outcome = change(state)
+            for key, value in state.model_dump(mode="json").items():
+                setattr(record, key, value)
+            db.add(record)
+            db.commit()
+        return state, outcome
+
     def list_projects(self, user_id: str = "local") -> list[ProjectState]:
         with Session(self.engine) as db:
             rows = db.exec(select(ProjectRecord).where(ProjectRecord.user_id == user_id)).all()
@@ -107,7 +130,7 @@ class StateManager:
 
     def start_session(self, user_id: str, project_id: str) -> SessionState:
         project = self.get_project(user_id, project_id)
-        resuming = bool(project.rolling_summary)
+        resuming = bool(project.rolling_summary) or project.calibrated
         chapter = project.chapter_for_slide(project.last_slide_index)
         session = SessionState(
             session_id=f"sess_{uuid.uuid4().hex[:12]}",
@@ -158,10 +181,11 @@ class StateManager:
             session.active_turn_id = None
 
     def close_session(self, session: SessionState, summary_text: str) -> ProjectState:
-        project = self.get_project(session.user_id, session.project_id)
-        project.rolling_summary = summary_text
-        project.last_slide_index = session.current_slide_index
-        self.save_project(project)
+        def close(project: ProjectState) -> None:
+            project.rolling_summary = summary_text
+            project.last_slide_index = session.current_slide_index
+
+        project, _ = self.update_project(session.user_id, session.project_id, close)
         self.sessions.remove(session.session_id)
         session.recent_turns.clear()
         session.pending_events.clear()

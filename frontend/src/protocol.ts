@@ -15,7 +15,8 @@ export type ClientMessage =
   | { type: "interrupt"; turn_id: string; spoken_ms: number }
   | { type: "slide"; index: number }
   | { type: "whiteboard"; png: string; summary?: string | null }
-  | { type: "mode"; mode: TutorMode };
+  | { type: "mode"; mode: TutorMode }
+  | { type: "debrief"; assignment_id: string };
 
 // server -> client
 export type ServerMessage =

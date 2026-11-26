@@ -7,11 +7,87 @@ export interface ProjectSummary {
   last_slide_index: number;
 }
 
+export type Depth = "intuition" | "implementation" | "math";
+export const DEPTHS: Depth[] = ["intuition", "implementation", "math"];
+
+export interface Chapter {
+  chapter_id: string;
+  title: string;
+  slide_range: [number, number];
+  depth: Depth;
+  mastery_status: "not_started" | "in_progress" | "mastered";
+  summary: string;
+  key_concepts: string[];
+}
+
+export interface ProjectDetail extends ProjectSummary {
+  slides: { index: number; text: string }[];
+  rolling_summary: string;
+  open_misconceptions: number;
+  syllabus: Chapter[];
+  target_depth: Depth | null;
+  baseline: string;
+  exam_unlocked: boolean;
+}
+
+export type ItemKind = "short_answer" | "fill_blank" | "whiteboard" | "teach_back";
+
+/** An assignment item as the server sends it (answers/rubric only after grading). */
+export interface PublicItem {
+  id: string;
+  kind: ItemKind;
+  prompt: string;
+  difficulty: number;
+  template: string;
+  code: boolean;
+  hide_slide: boolean;
+  blank_ids: string[];
+  rubric?: string;
+  answers?: Record<string, string>;
+}
+
+export interface ItemGrade {
+  item_id: string;
+  score: number;
+  verdict: "correct" | "partial" | "incorrect";
+  feedback: string;
+  misconception_id: string | null;
+}
+
+export interface PublicAssignment {
+  assignment_id: string;
+  kind: "checkpoint" | "final_exam";
+  chapter_id: string | null;
+  title: string;
+  items: PublicItem[];
+  status: "open" | "graded";
+  answers: Record<string, { text: string; blanks: Record<string, string>; transcript: string }>;
+  grades: ItemGrade[];
+  score: number | null;
+  created_at: string;
+  graded_at: string | null;
+}
+
+/** One item's answer as submitted (base64 for binary). */
+export interface ItemSubmission {
+  text?: string;
+  blanks?: Record<string, string>;
+  png?: string;
+  audio?: string;
+  audio_mime?: string;
+}
+
 export interface Health {
   ok: boolean;
   llm_configured: boolean;
   speech_configured: boolean;
 }
+
+const send = (method: string, body?: unknown): RequestInit => ({
+  method,
+  headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
 
 async function json<T>(response: Response): Promise<T> {
   if (!response.ok) {
@@ -26,6 +102,8 @@ async function json<T>(response: Response): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+const enc = encodeURIComponent;
+
 export const api = {
   health: () => fetch("/api/health").then((r) => json<Health>(r)),
   listProjects: () => fetch("/api/projects").then((r) => json<ProjectSummary[]>(r)),
@@ -35,6 +113,21 @@ export const api = {
     if (title) form.append("title", title);
     return fetch("/api/projects", { method: "POST", body: form }).then((r) => json<ProjectSummary>(r));
   },
+  getProject: (id: string) => fetch(`/api/projects/${enc(id)}`).then((r) => json<ProjectDetail>(r)),
+  buildSyllabus: (id: string) => fetch(`/api/projects/${enc(id)}/syllabus`, send("POST")).then((r) => json<Chapter[]>(r)),
+  calibrate: (id: string, target_depth: Depth, baseline = "") =>
+    fetch(`/api/projects/${enc(id)}/calibration`, send("PUT", { target_depth, baseline })).then((r) => json<unknown>(r)),
+  setDepth: (id: string, chapterId: string, depth: Depth) =>
+    fetch(`/api/projects/${enc(id)}/chapters/${enc(chapterId)}/depth`, send("PUT", { depth })).then((r) => json<Chapter>(r)),
+  listAssignments: (id: string) => fetch(`/api/projects/${enc(id)}/assignments`).then((r) => json<PublicAssignment[]>(r)),
+  createCheckpoint: (id: string, chapterId: string) =>
+    fetch(`/api/projects/${enc(id)}/chapters/${enc(chapterId)}/checkpoint`, send("POST")).then((r) => json<PublicAssignment>(r)),
+  createExam: (id: string, force = false) =>
+    fetch(`/api/projects/${enc(id)}/exam${force ? "?force=true" : ""}`, send("POST")).then((r) => json<PublicAssignment>(r)),
+  submit: (id: string, assignmentId: string, answers: Record<string, ItemSubmission>) =>
+    fetch(`/api/projects/${enc(id)}/assignments/${enc(assignmentId)}/submit`, send("POST", { answers })).then((r) =>
+      json<PublicAssignment>(r),
+    ),
   slideUrl: (projectId: string, index: number) =>
     `/api/projects/${encodeURIComponent(projectId)}/slides/${index}.png`,
   sessionUrl: (projectId: string) => {

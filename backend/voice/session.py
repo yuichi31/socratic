@@ -100,7 +100,26 @@ class VoiceSession:
         self.session.mode = mode
         if mode != TutorMode.SOCRATIC_PROBE:
             self.session.probe_attempts = 0
+        if mode != TutorMode.ASSIGNMENT_DEBRIEF:
+            self.session.debrief_assignment_id = None
         await self._send_state()
+
+    async def on_debrief(self, assignment_id: str) -> None:
+        """Switch to ASSIGNMENT_DEBRIEF for a graded assignment and let the tutor open the debrief."""
+        self._refresh_project()
+        assignment = self.project.assignment(assignment_id)
+        if assignment is None or assignment.status != "graded":
+            await self.send(p.ErrorMessage(message="That assignment hasn't been graded yet."))
+            return
+        await self.on_mode(TutorMode.ASSIGNMENT_DEBRIEF)
+        self.session.debrief_assignment_id = assignment_id
+        score = round((assignment.score or 0) * 100)
+        note = f'[I just submitted "{assignment.title}" and scored {score}%. Please go through my mistakes with me.]'
+
+        async def system_note(turn_id: str) -> str:
+            return note
+
+        await self._begin_turn(system_note, announce=False)
 
     async def close(self) -> None:
         await self._cancel_running()
@@ -110,21 +129,25 @@ class VoiceSession:
 
     # turn pipeline
 
-    async def _begin_turn(self, get_text: Callable[[str], Awaitable[Optional[str]]]) -> None:
+    async def _begin_turn(self, get_text: Callable[[str], Awaitable[Optional[str]]], announce: bool = True) -> None:
+        """Start a turn as a background task. ``announce=False`` skips echoing the
+        user text as a transcript line (for turns the app starts, like a debrief)."""
         if self._task and not self._task.done():
             # The student spoke without the browser sending an interrupt (e.g. the
             # tutor hadn't started speaking yet). Assume they heard what was played.
             await self.on_interrupt(self._turn_id or "", self._timeline.total_ms)
         turn_id = f"turn_{uuid.uuid4().hex[:10]}"
         self._turn_id, self._timeline = turn_id, SpokenTimeline()
-        self._task = asyncio.create_task(self._run_turn(turn_id, get_text))
+        self._task = asyncio.create_task(self._run_turn(turn_id, get_text, announce))
 
-    async def _run_turn(self, turn_id: str, get_text) -> None:
+    async def _run_turn(self, turn_id: str, get_text, announce: bool = True) -> None:
         try:
             text = await get_text(turn_id)
             if not text:
                 return
-            await self.send(p.TranscriptMessage(turn_id=turn_id, text=text))
+            self._refresh_project()  # pick up outline / grading changes made over REST
+            if announce:
+                await self.send(p.TranscriptMessage(turn_id=turn_id, text=text))
             await self._generate_and_speak(turn_id, text)
         except asyncio.CancelledError:
             raise
@@ -133,7 +156,7 @@ class VoiceSession:
             await self.send(p.ErrorMessage(message=str(exc), turn_id=turn_id))
 
     async def _transcribe(self, turn_id: str, audio: bytes, mime_type: str) -> Optional[str]:
-        transcript = await self.services.stt.transcribe(audio, mime_type)
+        transcript = await self.services.stt.transcribe(audio, mime_type, custom_vocabulary=self._vocabulary() or None)
         if not transcript.text:
             await self.send(p.TranscriptMessage(turn_id=turn_id, text=""))
             return None
@@ -187,6 +210,14 @@ class VoiceSession:
             self._tts_broken = True  # don't retry every sentence; text keeps flowing
             log.warning("TTS unavailable: %s", exc)
             await self.send(p.ErrorMessage(message=f"Speech output unavailable, showing text only: {exc}", turn_id=turn_id))
+
+    def _vocabulary(self) -> list[str]:
+        """Key terms of the current chapter, to bias speech recognition toward them."""
+        chapter = self.project.chapter_for_slide(self.session.current_slide_index)
+        return list(chapter.key_concepts) if chapter else []
+
+    def _refresh_project(self) -> None:
+        self.project = self.services.state.get_project(self.session.user_id, self.session.project_id)
 
     async def _cancel_running(self) -> None:
         if self._task and not self._task.done():

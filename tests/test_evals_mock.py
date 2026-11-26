@@ -18,7 +18,7 @@ def test_mock_fixture(fixture):
 def test_runner_exit_code_and_table(capsys):
     assert main(["--mode", "mock"]) == 0
     out = capsys.readouterr().out
-    assert "5/5 fixtures passed (mock)" in out
+    assert "6/6 fixtures passed (mock)" in out
 
 
 def test_whiteboard_fixture_png():

@@ -10,17 +10,19 @@ TeacherAgent handles it itself because it drives the anti-loop state machine.
 
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Callable, Literal, Optional
 
 from pydantic import BaseModel, Field, ValidationError
 
 from backend.jobs.registry import JobRegistry
 from backend.llm.schemas import ToolCallPart, ToolDefinition
 from backend.state.manager import StateManager
-from backend.state.models import Misconception, ProjectState, SessionState
+from backend.curriculum.progress import apply_calibration, record_misconception, set_chapter_depth
+from backend.state.models import ProjectState, SessionState
 
 ASSESS = "record_turn_assessment"
-SYNC_TOOLS = frozenset({ASSESS, "log_misconception", "update_syllabus_depth"})
+CALIBRATE = "set_calibration"
+SYNC_TOOLS = frozenset({ASSESS, CALIBRATE, "log_misconception", "update_syllabus_depth"})
 ASYNC_TOOLS = frozenset({"draw_diagram", "fact_check_slide"})
 
 
@@ -40,6 +42,11 @@ class UpdateSyllabusDepth(BaseModel):
     depth: Literal["intuition", "implementation", "math"]
 
 
+class SetCalibration(BaseModel):
+    target_depth: Literal["intuition", "implementation", "math"]
+    baseline: str = Field(default="", description="what the student already knows, in a sentence")
+
+
 class DrawDiagram(BaseModel):
     intent: str = Field(min_length=1)
     format: Literal["mermaid", "svg"] = "mermaid"
@@ -54,6 +61,7 @@ ARG_MODELS: dict[str, type[BaseModel]] = {
     ASSESS: RecordTurnAssessment,
     "log_misconception": LogMisconception,
     "update_syllabus_depth": UpdateSyllabusDepth,
+    CALIBRATE: SetCalibration,
     "draw_diagram": DrawDiagram,
     "fact_check_slide": FactCheckSlide,
 }
@@ -62,6 +70,8 @@ _DESCRIPTIONS = {
     ASSESS: "Classify the student's latest answer to your last question. Call this before replying.",
     "log_misconception": "Record a specific misconception the student showed, so it is reviewed later.",
     "update_syllabus_depth": "Set the target depth for a chapter when the student asks for more or less depth.",
+    CALIBRATE: "Record the student's target depth for the whole deck and what they already know. "
+    "Call once calibration is done.",
     "draw_diagram": "Start drawing a diagram in the background. Returns immediately; keep talking.",
     "fact_check_slide": "Start a background fact-check of a claim on a slide that may be outdated or wrong. "
     "Returns immediately; keep talking.",
@@ -116,36 +126,23 @@ class ToolExecutor:
             job = self.jobs.dispatch(session, call.name, args.model_dump())
             return {"status": "dispatched", "job_id": job.job_id}
         if isinstance(args, LogMisconception):
-            return self._log_misconception(args, project, session)
+            chapter_id = args.chapter_id or session.active_chapter_id
+            return self._apply(
+                project,
+                lambda p: record_misconception(p, chapter_id, args.concept, args.description, session.current_slide_index),
+            )
         if isinstance(args, UpdateSyllabusDepth):
-            return self._update_depth(args, project)
+            return self._apply(project, lambda p: set_chapter_depth(p, args.chapter_id, args.depth))
+        if isinstance(args, SetCalibration):
+            return self._apply(project, lambda p: apply_calibration(p, args.target_depth, args.baseline))
         raise AssertionError(call.name)  # pragma: no cover
 
-    def _persist(self, project: ProjectState) -> None:
-        if self.state_manager is not None:
-            self.state_manager.save_project(project)
-
-    def _log_misconception(self, args: LogMisconception, project: ProjectState, session: SessionState) -> dict:
-        chapter_id = args.chapter_id or session.active_chapter_id or "unassigned"
-        for m in project.open_misconceptions:
-            if m.chapter_id == chapter_id and m.concept.lower() == args.concept.lower():
-                return {"status": "already_logged", "misconception_id": m.id}
-        misconception = Misconception(
-            id=f"misc_{len(project.misconceptions) + 1:02d}",
-            chapter_id=chapter_id,
-            concept=args.concept,
-            description=args.description,
-            logged_at_slide=session.current_slide_index,
-        )
-        project.misconceptions.append(misconception)
-        self._persist(project)
-        return {"status": "logged", "misconception_id": misconception.id}
-
-    def _update_depth(self, args: UpdateSyllabusDepth, project: ProjectState) -> dict:
-        chapter = project.chapter(args.chapter_id)
-        if chapter is None:
-            known = [c.chapter_id for c in project.syllabus]
-            return {"status": "error", "error": f"unknown chapter {args.chapter_id!r}; known: {known}"}
-        chapter.depth = args.depth
-        self._persist(project)
-        return {"status": "updated", "chapter_id": chapter.chapter_id, "depth": chapter.depth}
+    def _apply(self, project: ProjectState, change: Callable[[ProjectState], dict]) -> dict:
+        """Apply a progress rule to the stored project (so concurrent writers aren't
+        overwritten), then refresh the in-memory copy the turn is using."""
+        if self.state_manager is None:
+            return change(project)
+        fresh, outcome = self.state_manager.update_project(project.user_id, project.project_id, change)
+        for name in ProjectState.model_fields:
+            setattr(project, name, getattr(fresh, name))
+        return outcome

@@ -260,6 +260,7 @@ async def test_pending_events_delivered_once(env):
 async def test_context_includes_summary_and_open_misconceptions(env, manager):
     mock, _, agent, project, session = env
     project.rolling_summary = "Solid on prefill."
+    manager.save_project(project)  # tools refresh the turn's copy from the DB
     session.mode = TutorMode.EXPLAIN
     mock.push(tool_call("log_misconception", concept="KV", description="quadratic"), reply("ok"), reply("ok"))
     await agent.run_turn(project, session, "a", SLIDE, slide_text="KV cache slide")
@@ -267,3 +268,29 @@ async def test_context_includes_summary_and_open_misconceptions(env, manager):
     system = mock.requests[-1].system
     assert "Solid on prefill." in system and "KV: quadratic" in system
     assert "KV cache slide" in mock.requests[0].system
+
+
+@pytest.mark.anyio
+async def test_tool_writes_do_not_clobber_other_writers(env, manager):
+    """The voice turn holds an old copy of the project; a REST handler changes the
+    stored one meanwhile. A tool call must keep the REST change."""
+    mock, _, agent, project, session = env
+    session.mode = TutorMode.EXPLAIN
+    manager.update_project("local", "p", lambda p: setattr(p, "notes_markdown", "written elsewhere"))
+    mock.push(tool_call("log_misconception", concept="KV", description="quadratic"), reply("ok"))
+    await agent.run_turn(project, session, "x", SLIDE)
+    stored = manager.get_project("local", "p")
+    assert stored.notes_markdown == "written elsewhere" and len(stored.misconceptions) == 1
+    assert project.notes_markdown == "written elsewhere"  # turn's copy refreshed too
+
+
+@pytest.mark.anyio
+async def test_set_calibration_tool_ends_calibrate_mode(env, manager):
+    mock, _, agent, project, session = env
+    session.mode = TutorMode.CALIBRATE
+    mock.push(tool_call("set_calibration", target_depth="math", baseline="knows transformers"), reply("Great, let's start."))
+    res = await agent.run_turn(project, session, "I want the math", SLIDE)
+    stored = manager.get_project("local", "p")
+    assert stored.target_depth == "math" and stored.baseline == "knows transformers"
+    assert stored.syllabus[0].depth == "math"
+    assert res.calibrated and session.mode == TutorMode.EXPLAIN

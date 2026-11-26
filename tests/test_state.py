@@ -129,3 +129,31 @@ def test_close_session_persists_and_drops_ephemeral(manager, engine):
         row = db.get(ProjectRecord, ("local", "proj_1")).model_dump()
     for ephemeral in ("probe_attempts", "mode", "pending_events", "recent_turns", "active_turn_id"):
         assert ephemeral not in row
+
+
+def test_init_db_adds_columns_to_an_older_database(tmp_path):
+    """A DB created before a column existed gets it added, with its default."""
+    import sqlite3
+
+    from backend.db import init_db, make_engine
+
+    path = tmp_path / "old.db"
+    con = sqlite3.connect(path)
+    con.execute(
+        "CREATE TABLE projects (user_id VARCHAR NOT NULL, project_id VARCHAR NOT NULL, title VARCHAR NOT NULL, "
+        "deck_asset_key VARCHAR, total_slides INTEGER NOT NULL, last_slide_index INTEGER NOT NULL, "
+        "target_depth VARCHAR, syllabus JSON NOT NULL, misconceptions JSON NOT NULL, notes_markdown TEXT NOT NULL, "
+        "citations JSON NOT NULL, assignments JSON NOT NULL, rolling_summary TEXT NOT NULL, "
+        "PRIMARY KEY (user_id, project_id))"
+    )
+    con.execute("INSERT INTO projects VALUES ('local','old','Old deck',NULL,3,1,NULL,'[]','[]','','[]','[]','')")
+    con.commit()
+    con.close()
+
+    engine = make_engine(f"sqlite:///{path}")
+    init_db(engine)
+    init_db(engine)  # idempotent
+    from backend.state import StateManager
+
+    project = StateManager(engine).get_project("local", "old")
+    assert project.title == "Old deck" and project.baseline == ""

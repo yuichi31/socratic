@@ -1,7 +1,10 @@
-import { useCallback, useState } from "react";
-import type { Health } from "../api";
+import { useCallback, useEffect, useState } from "react";
+import { api, type Health, type ItemSubmission, type PublicAssignment } from "../api";
+import { useProject } from "../session/useProject";
 import { useTutorSession } from "../session/useTutorSession";
+import { AssignmentPanel } from "./assignment/AssignmentPanel";
 import { Composer } from "./Composer";
+import { CoursePanel } from "./CoursePanel";
 import { SlideViewer } from "./SlideViewer";
 import { TranscriptPanel } from "./TranscriptPanel";
 import { WhiteboardDrawer } from "./WhiteboardDrawer";
@@ -11,8 +14,10 @@ const MODE_LABEL: Record<string, string> = {
   EXPLAIN: "Explaining",
   SOCRATIC_PROBE: "Asking you",
   WHITEBOARD_CRITIQUE: "Reviewing your sketch",
-  ASSIGNMENT_DEBRIEF: "Debrief",
+  ASSIGNMENT_DEBRIEF: "Debriefing",
 };
+
+type Tab = "conversation" | "course" | "assignment";
 
 interface Props {
   projectId: string;
@@ -20,26 +25,57 @@ interface Props {
   onBack: () => void;
 }
 
-/** Split screen: slide on the left, conversation on the right, whiteboard drawer on top. */
+/**
+ * Slide on the left; on the right, tabs for the conversation, the course
+ * (outline, depth, checkpoints, exam) and the open assignment. Whiteboard
+ * drawer on top.
+ */
 export function StudyView({ projectId, health, onBack }: Props) {
-  const { view, sendText, toggleMic, goToSlide, setMode, sendWhiteboard, dismissErrors } = useTutorSession(projectId);
+  const session = useTutorSession(projectId);
+  const course = useProject(projectId);
+  const { view } = session;
+  const [tab, setTab] = useState<Tab>("conversation");
   const [boardOpen, setBoardOpen] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [hideSlide, setHideSlide] = useState(false);
+  const open: PublicAssignment | undefined = course.assignments.find((a) => a.assignment_id === openId);
+
+  // The tutor's tools can change calibration, depth or misconceptions: refresh after each turn.
+  const { refresh } = course;
+  useEffect(() => {
+    if (view.turnsCompleted > 0) refresh().catch(() => undefined);
+  }, [view.turnsCompleted, refresh]);
 
   const openBoard = useCallback(() => {
     setBoardOpen(true);
-    setMode("WHITEBOARD_CRITIQUE");
-  }, [setMode]);
+    session.setMode("WHITEBOARD_CRITIQUE");
+  }, [session]);
   const closeBoard = useCallback(() => {
     setBoardOpen(false);
-    setMode("EXPLAIN");
-  }, [setMode]);
+    session.setMode("EXPLAIN");
+  }, [session]);
+
+  const showAssignment = (id: string | undefined) => {
+    if (!id) return;
+    setOpenId(id);
+    setTab("assignment");
+  };
+
+  const submit = async (answers: Record<string, ItemSubmission>) => {
+    if (!open) return;
+    const graded = await api.submit(projectId, open.assignment_id, answers); // errors surface in the panel
+    await course.refresh();
+    // Spec: grading injects the exact mistakes into the tutor's next turn.
+    setTab("conversation");
+    await session.debrief(graded.assignment_id);
+  };
+
+  const errors = [...view.errors, ...(course.error ? [course.error] : [])];
 
   return (
     <div className="study">
       <header className="topbar">
-        <button className="ghost" onClick={onBack}>
-          ← Decks
-        </button>
+        <button className="ghost" onClick={onBack}>← Decks</button>
         <h1>{view.title || "…"}</h1>
         <span className={`badge mode-${view.mode}`}>{MODE_LABEL[view.mode] ?? view.mode}</span>
         {view.mode === "SOCRATIC_PROBE" && view.probeAttempts > 0 && (
@@ -50,32 +86,62 @@ export function StudyView({ projectId, health, onBack }: Props) {
 
       {health && !health.llm_configured && (
         <div className="banner">
-          No Gemini key configured: slides and the whiteboard work, but the tutor can't answer yet. Add
-          GEMINI_API_KEY to <code>.env</code> and restart the server.
+          No Gemini key configured: slides and the whiteboard work, but the tutor, outline and grading can't run yet.
+          Add GEMINI_API_KEY to <code>.env</code> and restart the server.
         </div>
       )}
-      {view.errors.length > 0 && (
+      {errors.length > 0 && (
         <div className="banner error" role="alert">
-          {view.errors[view.errors.length - 1]}
-          <button className="ghost" onClick={dismissErrors}>
-            Dismiss
-          </button>
+          {errors[errors.length - 1]}
+          <button className="ghost" onClick={() => { session.dismissErrors(); course.clearError(); }}>Dismiss</button>
         </div>
       )}
 
       <main className="panes">
-        <SlideViewer projectId={projectId} index={view.slideIndex} total={view.totalSlides} onNavigate={goToSlide} />
-        <TranscriptPanel entries={view.transcript} thinking={view.thinking} />
+        <div className="slide-pane">
+          <SlideViewer projectId={projectId} index={view.slideIndex} total={view.totalSlides} onNavigate={session.goToSlide} />
+          {hideSlide && <div className="slide-cover">Slide hidden: answer from memory.</div>}
+        </div>
+        <div className="side">
+          <nav className="tabs" role="tablist">
+            <button role="tab" aria-selected={tab === "conversation"} onClick={() => setTab("conversation")}>Conversation</button>
+            <button role="tab" aria-selected={tab === "course"} onClick={() => setTab("course")}>Course</button>
+            {open && <button role="tab" aria-selected={tab === "assignment"} onClick={() => setTab("assignment")}>
+              {open.kind === "final_exam" ? "Exam" : "Checkpoint"}
+            </button>}
+          </nav>
+          {tab === "conversation" && <TranscriptPanel entries={view.transcript} thinking={view.thinking} />}
+          {tab === "course" && course.project && (
+            <CoursePanel
+              project={course.project}
+              assignments={course.assignments}
+              slideIndex={view.slideIndex}
+              busy={course.busy}
+              onBuildOutline={() => course.run("outline", () => api.buildSyllabus(projectId))}
+              onCalibrate={(d, b) => course.run("calibrate", () => api.calibrate(projectId, d, b)).then(() => session.setMode("EXPLAIN"))}
+              onSetDepth={(c, d) => course.run("depth", () => api.setDepth(projectId, c, d))}
+              onGoToSlide={session.goToSlide}
+              onCheckpoint={async (c) => showAssignment((await course.run(`checkpoint:${c}`, () => api.createCheckpoint(projectId, c)))?.assignment_id)}
+              onExam={async (force) => showAssignment((await course.run("exam", () => api.createExam(projectId, force)))?.assignment_id)}
+              onOpenAssignment={showAssignment}
+            />
+          )}
+          {tab === "assignment" && open && (
+            <AssignmentPanel
+              key={open.assignment_id + open.status}
+              assignment={open}
+              onSubmit={submit}
+              onDebrief={() => { setTab("conversation"); void session.debrief(open.assignment_id); }}
+              onClose={() => { setOpenId(null); setTab("course"); }}
+              onHideSlide={setHideSlide}
+              onRecordingChange={(recording) => recording && session.stopMic()}
+            />
+          )}
+        </div>
       </main>
 
-      <Composer
-        mic={view.mic}
-        disabled={!view.connected}
-        onToggleMic={toggleMic}
-        onSend={sendText}
-        onOpenWhiteboard={openBoard}
-      />
-      <WhiteboardDrawer open={boardOpen} onClose={closeBoard} onSend={(png) => sendWhiteboard(png)} />
+      <Composer mic={view.mic} disabled={!view.connected} onToggleMic={session.toggleMic} onSend={session.sendText} onOpenWhiteboard={openBoard} />
+      <WhiteboardDrawer open={boardOpen} onClose={closeBoard} onSend={(png) => session.sendWhiteboard(png)} />
     </div>
   );
 }

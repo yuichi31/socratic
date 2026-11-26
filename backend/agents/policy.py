@@ -62,7 +62,7 @@ def asks_question(text: str, last_sentences: int = 2) -> bool:
 
 
 def next_mode_after_reply(
-    mode: TutorMode, reply_text: str, tripped: bool, directive: Optional[str] = None
+    mode: TutorMode, reply_text: str, tripped: bool, directive: Optional[str] = None, calibrated: bool = False
 ) -> TutorMode:
     """Mode for the next turn, given the reply the tutor just gave.
 
@@ -70,10 +70,13 @@ def next_mode_after_reply(
     * After PROBE_NARROW the probe continues whatever the wording, so a reply
       that trails off after its question can't silently reset the counter.
     * EXPLAIN and SOCRATIC_PROBE flip on whether the tutor just asked a question.
-    * CALIBRATE, WHITEBOARD_CRITIQUE and ASSIGNMENT_DEBRIEF are entered and left
-      by the app (UI events), never by this rule.
+    * CALIBRATE ends once ``set_calibration`` succeeded this turn.
+    * WHITEBOARD_CRITIQUE and ASSIGNMENT_DEBRIEF are entered and left by the app
+      (UI events), never by this rule.
     """
     if tripped:
+        return TutorMode.EXPLAIN
+    if mode == TutorMode.CALIBRATE and calibrated:
         return TutorMode.EXPLAIN
     if directive == "PROBE_NARROW":
         return TutorMode.SOCRATIC_PROBE

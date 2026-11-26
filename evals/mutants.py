@@ -14,6 +14,7 @@ update ``old`` to the new code that implements the same behaviour.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -63,6 +64,12 @@ MUTANTS = [
         "_replace_text(message, heard)",
     ),
     Mutant(
+        "graded mistakes not injected in ASSIGNMENT_DEBRIEF",
+        "backend/agents/context.py",
+        "if s.mode == TutorMode.ASSIGNMENT_DEBRIEF and s.debrief_assignment_id:",
+        "if False:",
+    ),
+    Mutant(
         "async tool runs inline instead of dispatching",
         "backend/agents/tools.py",
         'return {"status": "dispatched", "job_id": job.job_id}',
@@ -72,11 +79,15 @@ MUTANTS = [
 
 
 def run_mock_evals() -> list[str]:
+    # -B / PYTHONDONTWRITEBYTECODE: never cache a mutated module as .pyc. A mutant
+    # and the original can have the same size, and if the restore lands in the same
+    # second, Python's mtime+size check would keep running the mutant afterwards.
     proc = subprocess.run(
-        [sys.executable, str(ROOT / "evals" / "run_evals.py"), "--mode", "mock"],
+        [sys.executable, "-B", str(ROOT / "evals" / "run_evals.py"), "--mode", "mock"],
         capture_output=True,
         text=True,
         cwd=ROOT,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
     )
     return [line.split("  ")[0] for line in proc.stdout.splitlines() if " FAIL " in line]
 

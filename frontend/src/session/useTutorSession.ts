@@ -30,6 +30,7 @@ export interface SessionView {
   transcript: TranscriptEntry[];
   errors: string[];
   mic: MicState;
+  turnsCompleted: number; // bumps on every turn_end (lets the UI refresh project data)
 }
 
 const INITIAL: SessionView = {
@@ -43,6 +44,7 @@ const INITIAL: SessionView = {
   transcript: [],
   errors: [],
   mic: "off",
+  turnsCompleted: 0,
 };
 
 export function useTutorSession(projectId: string) {
@@ -91,7 +93,8 @@ export function useTutorSession(projectId: string) {
         break;
       case "turn_end":
         generating.current = false;
-        setView((v) => ({ ...v, thinking: false, mode: msg.mode, probeAttempts: msg.probe_attempts }));
+        setView((v) => ({ ...v, thinking: false, mode: msg.mode, probeAttempts: msg.probe_attempts,
+          turnsCompleted: v.turnsCompleted + 1 }));
         break;
       case "interrupted":
         generating.current = false;
@@ -190,5 +193,18 @@ export function useTutorSession(projectId: string) {
 
   const dismissErrors = useCallback(() => setView((v) => ({ ...v, errors: [] })), []);
 
-  return { view, sendText, toggleMic, goToSlide, setMode, sendWhiteboard, dismissErrors };
+  /** Ask the tutor to go through a graded assignment's mistakes. */
+  const debrief = useCallback(async (assignmentId: string) => {
+    await player.current.unlock();
+    interruptTutor();
+    send({ type: "debrief", assignment_id: assignmentId });
+  }, [interruptTutor, send]);
+
+  /** Turn the VAD mic off (e.g. while recording a teach-back, so it isn't sent to the tutor). */
+  const stopMic = useCallback(async () => {
+    await mic.current.pause();
+    setView((v) => ({ ...v, mic: "off" }));
+  }, []);
+
+  return { view, sendText, toggleMic, goToSlide, setMode, sendWhiteboard, dismissErrors, debrief, stopMic };
 }

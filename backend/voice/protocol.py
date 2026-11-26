@@ -55,8 +55,15 @@ class SetMode(BaseModel):
     mode: TutorMode
 
 
+class Debrief(BaseModel):
+    """Start talking through a graded assignment's mistakes (ASSIGNMENT_DEBRIEF)."""
+
+    type: Literal["debrief"] = "debrief"
+    assignment_id: str
+
+
 ClientMessage = Annotated[
-    Union[Utterance, UserText, Interrupt, SetSlide, Whiteboard, SetMode], Field(discriminator="type")
+    Union[Utterance, UserText, Interrupt, SetSlide, Whiteboard, SetMode, Debrief], Field(discriminator="type")
 ]
 CLIENT_MESSAGES = TypeAdapter(ClientMessage)
 
@@ -126,5 +133,5 @@ ServerMessage = Union[
     SessionInfo, StateUpdate, TranscriptMessage, SentenceMessage, AudioMessage, TurnEnd, Interrupted, ErrorMessage
 ]
 
-CLIENT_TYPES = ("utterance", "text", "interrupt", "slide", "whiteboard", "mode")
+CLIENT_TYPES = ("utterance", "text", "interrupt", "slide", "whiteboard", "mode", "debrief")
 SERVER_TYPES = ("session", "state", "transcript", "sentence", "audio", "turn_end", "interrupted", "error")

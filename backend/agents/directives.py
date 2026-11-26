@@ -16,9 +16,9 @@ BASE = (
 DIRECTIVES: dict[str, str] = {
     "CALIBRATE": (
         "[DIRECTIVE: CALIBRATE]\n"
-        "Find the student's starting point for this deck in one or two short questions.\n"
-        "Ask what they already know and whether they want intuition, implementation or math depth.\n"
-        "When they pick a depth for a chapter, call update_syllabus_depth."
+        "Spend about a minute finding the student's starting point. Ask at most two short questions:\n"
+        "what they already know about this deck's topic, and whether they want intuition, implementation or math depth.\n"
+        "As soon as you know both, call set_calibration, then say in one sentence where you'll start."
     ),
     "EXPLAIN": (
         "[DIRECTIVE: EXPLAIN]\n"

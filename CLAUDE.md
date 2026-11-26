@@ -24,6 +24,7 @@ Run these before considering any task done and include their exact output in you
    - `ProjectState` is persistent and keyed by `(user_id, project_id)`: holds `syllabus`, `misconceptions`, `notes_markdown`, `citations`, `assignments`, `last_slide_index`, and `rolling_summary`.
    - `SessionState` is ephemeral and keyed by `session_id -> project_id`: holds `mode`, `current_slide_index`, `probe_attempts`, `active_turn_id`, `last_whiteboard_hash`, `last_whiteboard_summary`, `pending_events`, and `recent_turns` (max 8 verbatim turns).
    - Never persist ephemeral turn/barge-in flags in `ProjectState`; never rely on `SessionState` for cross-session memory.
+   - Change a stored project only through `StateManager.update_project(user_id, project_id, change)` with a rule from `backend/curriculum/progress.py` (or a new one there). Never `save_project` a copy you've held across an `await`: the voice session and REST handlers each hold copies, and a whole-object save silently undoes the other's changes.
 3. **Local-First, Commercialization-Ready Boundaries:**
    - All asset I/O (PDFs, slide PNGs, canvas PNGs) MUST go through `backend/storage/base.py` (`StorageBackend` -> `LocalDiskStorage`). No raw `open()` asset paths inside business logic.
    - All DB persistence MUST use SQLModel/SQLAlchemy with Postgres-compatible types (running on SQLite locally). Every DB table MUST include `user_id: str` (defaulting to `"local"`).
@@ -39,6 +40,8 @@ Run these before considering any task done and include their exact output in you
    - Model and speech calls are `async`. The teacher turn streams (`TeacherAgent.stream_turn` yields sentences); never block the event loop on a model call. A cancelled turn must still be recorded with valid history (no tool call without its result).
    - TTS text is spoken verbatim: delivery cues go through `TTSProvider.synthesize(style=...)` (Gemini `speech_metadata`), never into the text.
    - The WebSocket contract lives in `backend/voice/protocol.py`; mirror every change in `frontend/src/protocol.ts` (`tests/test_protocol_sync.py` enforces it).
+   - Answers and rubrics never reach the browser before grading: serialise assignments with `Assignment.public()`. Grading verdicts come from score thresholds in `grading.py`, not from the model.
+   - Structured model output goes through `backend/llm/structured.generate_json` (flat JSON schema plus Pydantic validation, one retry).
    - Drive `TeacherAgent` via compact mode directives (`CALIBRATE`, `EXPLAIN`, `SOCRATIC_PROBE`, `WHITEBOARD_CRITIQUE`, `ASSIGNMENT_DEBRIEF`)—no mega-prompts.
 
 ## Code Standards (an engineer new to the repo must follow it in 2 months)
@@ -50,7 +53,8 @@ Run these before considering any task done and include their exact output in you
 - **Write decisions down.** Anything the spec doesn't cover goes in `docs/phase<N>_notes.md`, not only in a commit message.
 
 ## Repo Layout & Scope Discipline
-- Layout: `backend/{config.py,services.py,api,voice,speech,db,storage,ingestion,llm,state,agents,jobs}`, `frontend/` (React + Vite), `evals/{fixtures,harness,checks,images,judge,mutants,run_evals}`, `scripts/`, `tests/`, `docs/`. `README.md` has the module map and "Adding things" recipes; keep both current.
-- Build strictly within the requested phase. Phases 0 and 1 exist (backend, voice WebSocket, frontend). Do not add Phase 2/3 features (assignments, Scribe, visual worker, real job workers) unless explicitly asked.
+- Layout: `backend/{config.py,services.py,api,voice,speech,curriculum,db,storage,ingestion,llm,state,agents,jobs}`, `frontend/` (React + Vite), `evals/{fixtures,harness,checks,images,judge,mutants,run_evals}`, `scripts/`, `tests/`, `docs/`. `README.md` has the module map and "Adding things" recipes; keep both current.
+- Build strictly within the requested phase. Phases 0–2 exist (backend, voice WebSocket, frontend, outline/calibration/checkpoints/final exam/grading). Do not add Phase 3 features (Scribe, live notes, visual worker, real job workers) unless explicitly asked.
+- New DB columns must be nullable or have a `server_default` (`init_db` adds them to existing databases; it never renames or drops). Anything else needs a real migration (Alembic).
 - Standardize on `uv` and `pyproject.toml`. Never read or commit `.env`; maintain `.env.example`.
 - `uv add` is not pre-approved: say why a new package is needed when you ask.

@@ -184,3 +184,56 @@ async def test_slide_whiteboard_mode_and_close(harness):
     assert sent[-1].type == "error"
     await voice.close()
     assert svc.state.get_project("local", "deck").last_slide_index == 1
+
+
+async def test_debrief_runs_a_turn_with_the_mistakes(harness):
+    import json as _json
+
+    from backend.curriculum.service import CurriculumService, ItemSubmission, Submission
+    from tests.test_curriculum import CHECKPOINT, SYLLABUS, by_prompt
+
+    voice, mock, _, _, sent, svc = harness
+    cur = CurriculumService(svc)
+    mock.push(reply(_json.dumps(SYLLABUS)))
+    await cur.build_syllabus("deck")
+    mock.push(reply(_json.dumps(CHECKPOINT)))
+    a = await cur.create_checkpoint("deck", "ch_1")
+    fb = a.items[0]
+    await cur.submit("deck", a.assignment_id, Submission(answers={fb.id: ItemSubmission(blanks={fb.blanks[0].id: "quadratically"})}))
+
+    await voice.on_debrief("missing")
+    assert sent[-1].type == "error"
+    mock.push(reply("Let's start with the blank you missed."))
+    await voice.on_debrief(a.assignment_id)
+    await _wait_turn(voice)
+    req = mock.requests[-1]
+    assert "[DIRECTIVE: ASSIGNMENT_DEBRIEF]" in req.system and "blank 1: quadratically" in req.system
+    assert "scored" in req.messages[-1].text
+    kinds = _types(sent)
+    assert "transcript" not in kinds[kinds.index("state"):]  # app-started turn isn't echoed as the student
+    assert voice.session.mode == TutorMode.ASSIGNMENT_DEBRIEF
+    await voice.on_mode(TutorMode.EXPLAIN)
+    assert voice.session.debrief_assignment_id is None
+
+
+async def test_stt_is_biased_toward_current_chapter_terms(harness):
+    import json as _json
+
+    from backend.curriculum.service import CurriculumService
+    from tests.test_curriculum import SYLLABUS
+
+    voice, mock, stt, _, _, svc = harness
+    mock.push(reply(_json.dumps({"chapters": SYLLABUS["chapters"][:1] + [dict(SYLLABUS["chapters"][1], first_slide=2)]})))
+    await CurriculumService(svc).build_syllabus("deck")
+    voice._refresh_project()
+    seen = {}
+
+    async def transcribe(audio, mime_type, *, custom_vocabulary=None, language_codes=None):
+        seen["vocab"] = custom_vocabulary
+        from backend.speech.base import Transcript
+        return Transcript("")
+
+    stt.transcribe = transcribe
+    await voice.on_utterance(b"x", "audio/wav")
+    await _wait_turn(voice)
+    assert seen["vocab"] == ["KV cache"]

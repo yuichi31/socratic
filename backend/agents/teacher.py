@@ -40,7 +40,7 @@ from backend.agents.context import TurnContext, update_whiteboard, user_message
 from backend.agents.directives import DIRECTIVES
 from backend.agents.policy import Transition, apply_assessment, next_mode_after_reply
 from backend.agents.sentences import SentenceSplitter
-from backend.agents.tools import ASSESS, ToolExecutor, parse_args, tool_definitions
+from backend.agents.tools import ASSESS, CALIBRATE, ToolExecutor, parse_args, tool_definitions
 from backend.jobs.registry import JobRegistry
 from backend.llm.history import strip_images, trim_and_sanitize_turns
 from backend.llm.router import ModelRouter
@@ -72,6 +72,7 @@ class TeacherTurnResult:
     tool_calls: list[str] = field(default_factory=list)
     model_calls: int = 0
     cancelled: bool = False
+    calibrated: bool = False  # set_calibration succeeded this turn
 
 
 @dataclass(frozen=True)
@@ -205,7 +206,10 @@ class TeacherAgent:
         def handle(call: ToolCallPart) -> dict:
             if call.name == ASSESS:
                 return {"status": "error", "error": "assessment already recorded this turn"}
-            return self.tools.execute(call, turn.ctx.project, turn.ctx.session)
+            outcome = self.tools.execute(call, turn.ctx.project, turn.ctx.session)
+            if call.name == CALIBRATE and outcome.get("status") == "calibrated":
+                turn.result.calibrated = True
+            return outcome
 
         for _ in range(MAX_REPLY_STEPS):
             splitter = SentenceSplitter()
@@ -229,7 +233,9 @@ class TeacherAgent:
     def _finish(self, turn: _Turn) -> None:
         session, result = turn.ctx.session, turn.result
         result.reply_text = " ".join(turn.spoken)
-        new_mode = next_mode_after_reply(session.mode, result.reply_text, result.tripped, result.directive)
+        new_mode = next_mode_after_reply(
+            session.mode, result.reply_text, result.tripped, result.directive, result.calibrated
+        )
         if new_mode != TutorMode.SOCRATIC_PROBE:
             session.probe_attempts = 0
         session.mode = new_mode
