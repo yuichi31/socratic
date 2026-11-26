@@ -1,0 +1,29 @@
+[project]
+name = "socratic"
+version = "0.1.0"
+description = "AI Socratic Voice Tutor: backend foundation (Phase 0)"
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "sqlmodel>=0.0.21",
+    "pypdfium2>=4.30",
+    "pillow>=10.3",
+    "google-genai>=1.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "reportlab>=4.0",
+]
+
+[tool.uv]
+# Virtual project: nothing is installed as a package; pytest and the eval
+# runner put the repo root on sys.path instead.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"

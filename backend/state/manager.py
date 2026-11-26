@@ -1,0 +1,145 @@
+from __future__ import annotations
+
+import uuid
+from typing import Optional
+
+from sqlalchemy.engine import Engine
+from sqlmodel import Session, select
+
+from backend.db.models import ProjectRecord
+from backend.llm.schemas import TextPart
+from backend.state.models import ProjectState, SessionState, TutorMode
+
+INTERRUPTED_MARKER = "[user interrupted]"
+
+
+class ProjectNotFound(KeyError):
+    pass
+
+
+class SessionStore:
+    """In-memory home for SessionState (Phase 0). Swap for a short-lived cache later."""
+
+    def __init__(self) -> None:
+        self._sessions: dict[str, SessionState] = {}
+
+    def put(self, session: SessionState) -> None:
+        self._sessions[session.session_id] = session
+
+    def get(self, session_id: str) -> Optional[SessionState]:
+        return self._sessions.get(session_id)
+
+    def remove(self, session_id: str) -> None:
+        self._sessions.pop(session_id, None)
+
+    def __contains__(self, session_id: str) -> bool:
+        return session_id in self._sessions
+
+    def __len__(self) -> int:
+        return len(self._sessions)
+
+
+def _to_record(state: ProjectState) -> ProjectRecord:
+    return ProjectRecord(**state.model_dump(mode="json"))
+
+
+def _to_state(record: ProjectRecord) -> ProjectState:
+    return ProjectState.model_validate(record.model_dump())
+
+
+class StateManager:
+    def __init__(self, engine: Engine, sessions: Optional[SessionStore] = None) -> None:
+        self.engine = engine
+        self.sessions = sessions or SessionStore()
+
+    # ProjectState (persistent)
+
+    def create_project(self, project_id: str, user_id: str = "local", **fields) -> ProjectState:
+        state = ProjectState(project_id=project_id, user_id=user_id, **fields)
+        with Session(self.engine) as db:
+            if db.get(ProjectRecord, (user_id, project_id)) is not None:
+                raise ValueError(f"project already exists: {user_id}/{project_id}")
+            db.add(_to_record(state))
+            db.commit()
+        return state
+
+    def get_project(self, user_id: str, project_id: str) -> ProjectState:
+        with Session(self.engine) as db:
+            record = db.get(ProjectRecord, (user_id, project_id))
+            if record is None:
+                raise ProjectNotFound(f"{user_id}/{project_id}")
+            return _to_state(record)
+
+    def save_project(self, state: ProjectState) -> None:
+        with Session(self.engine) as db:
+            record = db.get(ProjectRecord, (state.user_id, state.project_id))
+            if record is None:
+                raise ProjectNotFound(f"{state.user_id}/{state.project_id}")
+            for key, value in state.model_dump(mode="json").items():
+                setattr(record, key, value)
+            db.add(record)
+            db.commit()
+
+    def list_projects(self, user_id: str = "local") -> list[ProjectState]:
+        with Session(self.engine) as db:
+            rows = db.exec(select(ProjectRecord).where(ProjectRecord.user_id == user_id)).all()
+            return [_to_state(r) for r in rows]
+
+    # SessionState (ephemeral)
+
+    def start_session(self, user_id: str, project_id: str) -> SessionState:
+        project = self.get_project(user_id, project_id)
+        resuming = bool(project.rolling_summary)
+        chapter = project.chapter_for_slide(project.last_slide_index)
+        session = SessionState(
+            session_id=f"sess_{uuid.uuid4().hex[:12]}",
+            project_id=project_id,
+            user_id=user_id,
+            mode=TutorMode.EXPLAIN if resuming else TutorMode.CALIBRATE,
+            current_slide_index=project.last_slide_index,
+            active_chapter_id=chapter.chapter_id if chapter else None,
+            probe_attempts=0,
+        )
+        self.sessions.put(session)
+        return session
+
+    def record_interruption(self, session: SessionState, turn_id: str, truncated_text: str) -> None:
+        """Cut the assistant reply in ``turn_id`` down to what the user heard.
+
+        The reply's text becomes ``truncated_text + " [user interrupted]"``;
+        tool calls in that message are kept so tool pairs stay intact.
+        """
+        for message in reversed(session.recent_turns):
+            if message.turn_id == turn_id and message.role == "assistant" and any(
+                isinstance(p, TextPart) for p in message.parts
+            ):
+                heard = truncated_text.rstrip()
+                new_text = f"{heard} {INTERRUPTED_MARKER}" if heard else INTERRUPTED_MARKER
+                new_parts = []
+                replaced = False
+                for part in message.parts:
+                    if isinstance(part, TextPart):
+                        if not replaced:
+                            new_parts.append(part.model_copy(update={"text": new_text}))
+                            replaced = True
+                        elif part.provider_metadata:
+                            # keep signature-bearing parts, drop their unheard text
+                            new_parts.append(part.model_copy(update={"text": ""}))
+                    else:
+                        new_parts.append(part)
+                message.parts = new_parts
+                message.interrupted = True
+                if session.active_turn_id == turn_id:
+                    session.active_turn_id = None
+                return
+        raise KeyError(f"no assistant text in turn {turn_id!r}")
+
+    def close_session(self, session: SessionState, summary_text: str) -> ProjectState:
+        project = self.get_project(session.user_id, session.project_id)
+        project.rolling_summary = summary_text
+        project.last_slide_index = session.current_slide_index
+        self.save_project(project)
+        self.sessions.remove(session.session_id)
+        session.recent_turns.clear()
+        session.pending_events.clear()
+        return project
