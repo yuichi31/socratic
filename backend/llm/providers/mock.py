@@ -1,20 +1,27 @@
-"""Deterministic offline provider.
+"""Deterministic offline provider for tests and mock evals.
 
-Driven by a script of responses, consumed in order. Every request is recorded
-(deep-copied) so tests and mock evals can assert on exactly what was sent:
-messages, system directive, tool list and tool_choice.
+Driven by a script of responses, consumed in order, one per call. Every
+request is recorded (deep-copied) so tests can assert on exactly what was
+sent: messages, system directive, tool list and tool_choice.
+
+``stream`` replays a scripted response word by word as TextDelta events;
+``chunk_delay`` (seconds) slows it down so cancellation can be tested.
 """
 
 from __future__ import annotations
 
+import asyncio
+import re
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional, Sequence, Union
+from typing import Any, AsyncIterator, Callable, Optional, Sequence, Union
 
 from backend.llm.providers.base import BaseLLMProvider, ProviderError
 from backend.llm.schemas import (
     CanonicalMessage,
     ModelResponse,
+    StreamEvent,
+    TextDelta,
     TextPart,
     ToolCallPart,
     ToolChoice,
@@ -30,6 +37,7 @@ class RecordedRequest:
     tools: list[ToolDefinition]
     tool_choice: ToolChoice
     response_schema: Optional[dict[str, Any]] = None
+    streamed: bool = False
 
     @property
     def tool_names(self) -> list[str]:
@@ -43,9 +51,30 @@ ScriptItem = Union[ModelResponse, Callable[[RecordedRequest], ModelResponse]]
 class MockProvider(BaseLLMProvider):
     script: list[ScriptItem] = field(default_factory=list)
     requests: list[RecordedRequest] = field(default_factory=list)
+    chunk_delay: float = 0.0
     name: str = "mock"
 
-    def generate(
+    def _next(self, req: RecordedRequest) -> ModelResponse:
+        self.requests.append(req)
+        if not self.script:
+            raise ProviderError(f"MockProvider script exhausted at request #{len(self.requests)}")
+        item = self.script.pop(0)
+        response = item(req) if callable(item) else item
+        return response.model_copy(deep=True)
+
+    @staticmethod
+    def _record(model, messages, system, tools, tool_choice, response_schema=None, streamed=False) -> RecordedRequest:
+        return RecordedRequest(
+            model=model,
+            messages=[m.model_copy(deep=True) for m in messages],
+            system=system,
+            tools=list(tools or []),
+            tool_choice=tool_choice,
+            response_schema=response_schema,
+            streamed=streamed,
+        )
+
+    async def generate(
         self,
         *,
         model: str,
@@ -55,20 +84,23 @@ class MockProvider(BaseLLMProvider):
         tool_choice: ToolChoice = "auto",
         response_schema: Optional[dict[str, Any]] = None,
     ) -> ModelResponse:
-        req = RecordedRequest(
-            model=model,
-            messages=[m.model_copy(deep=True) for m in messages],
-            system=system,
-            tools=list(tools or []),
-            tool_choice=tool_choice,
-            response_schema=response_schema,
-        )
-        self.requests.append(req)
-        if not self.script:
-            raise ProviderError(f"MockProvider script exhausted at request #{len(self.requests)}")
-        item = self.script.pop(0)
-        response = item(req) if callable(item) else item
-        return response.model_copy(deep=True)
+        return self._next(self._record(model, messages, system, tools, tool_choice, response_schema))
+
+    async def stream(
+        self,
+        *,
+        model: str,
+        messages: Sequence[CanonicalMessage],
+        system: Optional[str] = None,
+        tools: Optional[Sequence[ToolDefinition]] = None,
+        tool_choice: ToolChoice = "auto",
+    ) -> AsyncIterator[StreamEvent]:
+        response = self._next(self._record(model, messages, system, tools, tool_choice, streamed=True))
+        for piece in re.findall(r"\S+\s*", response.text):
+            if self.chunk_delay:
+                await asyncio.sleep(self.chunk_delay)
+            yield TextDelta(text=piece)
+        yield response
 
     def push(self, *items: ScriptItem) -> "MockProvider":
         self.script.extend(items)

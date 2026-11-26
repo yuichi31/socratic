@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import TYPE_CHECKING, Optional
 
@@ -46,8 +47,8 @@ def judge(ctx: EvalContext, rubric: str, material: str, images: Optional[list[by
     )
     parts: list = [TextPart(text=prompt)]
     parts += [ImagePart(data=img, label="image the student showed") for img in images or []]
-    response = ctx.router.generate(
-        "deep_grader", [CanonicalMessage(role="user", parts=parts)], response_schema=JUDGE_SCHEMA
+    response = asyncio.run(
+        ctx.router.generate("deep_grader", [CanonicalMessage(role="user", parts=parts)], response_schema=JUDGE_SCHEMA)
     )
     try:
         verdict = json.loads(response.text)

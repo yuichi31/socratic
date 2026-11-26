@@ -157,26 +157,81 @@ def test_response_schema_sets_json_mode():
     assert cfg.response_mime_type == "application/json" and cfg.response_json_schema == schema
 
 
-def test_generate_uses_client_and_config():
-    class FakeModels:
-        def generate_content(self, *, model, contents, config):
-            self.call = (model, contents, config)
-            return _response([types.Part(text="hello")])
+class FakeAioModels:
+    def __init__(self, response=None, chunks=None):
+        self.response, self.chunks, self.calls = response, chunks or [], []
 
-    class FakeClient:
-        models = FakeModels()
+    async def generate_content(self, *, model, contents, config):
+        self.calls.append((model, contents, config))
+        return self.response
 
-    provider = GeminiProvider(client=FakeClient())
-    out = provider.generate(
+    async def generate_content_stream(self, *, model, contents, config):
+        self.calls.append((model, contents, config))
+
+        async def gen():
+            for chunk in self.chunks:
+                yield chunk
+
+        return gen()
+
+
+class FakeClient:
+    def __init__(self, models):
+        self.aio = type("Aio", (), {"models": models})()
+
+
+@pytest.mark.anyio
+async def test_generate_uses_async_client_and_config():
+    models = FakeAioModels(response=_response([types.Part(text="hello")]))
+    out = await GeminiProvider(client=FakeClient(models)).generate(
         model="gemini-x",
         messages=[CanonicalMessage(role="user", parts=[TextPart(text="hi")])],
         tools=TOOLS,
         tool_choice=ForcedTool(name="record_turn_assessment"),
     )
-    model, contents, config = FakeClient.models.call
+    model, contents, config = models.calls[0]
     assert out.text == "hello" and out.finish_reason == "STOP"
     assert model == "gemini-x" and contents[0].parts[0].text == "hi"
     assert config.tool_config.function_calling_config.mode.value == "ANY"
+
+
+@pytest.mark.anyio
+async def test_stream_yields_deltas_then_full_message_with_signatures():
+    from backend.llm.schemas import ModelResponse, TextDelta
+
+    chunks = [
+        _response([types.Part(text="Decode is ")], finish=None),
+        _response([types.Part(text="memory bound.")], finish=None),
+        _response(
+            [
+                types.Part(
+                    function_call=types.FunctionCall(name="draw_diagram", args={"intent": "x"}),
+                    thought_signature=SIG_CALL,
+                )
+            ]
+        ),
+        _response([types.Part(thought_signature=SIG_TEXT)]),
+    ]
+    events = [
+        e
+        async for e in GeminiProvider(client=FakeClient(FakeAioModels(chunks=chunks))).stream(
+            model="m", messages=[CanonicalMessage(role="user", parts=[TextPart(text="q")])], tools=TOOLS
+        )
+    ]
+    assert [e.text for e in events if isinstance(e, TextDelta)] == ["Decode is ", "memory bound."]
+    final = events[-1]
+    assert isinstance(final, ModelResponse) and final.finish_reason == "STOP"
+    assert final.text == "Decode is memory bound."
+    assert final.tool_calls[0].name == "draw_diagram"
+    sigs = [base64.b64decode(p.provider_metadata["gemini"]["thought_signature"]) for p in final.message.parts if p.provider_metadata and "thought_signature" in p.provider_metadata["gemini"]]
+    assert sigs == [SIG_CALL, SIG_TEXT]  # kept on the parts they arrived with
+
+
+def test_client_factory_sets_api_version():
+    from backend.llm.providers.gemini import make_gemini_client
+
+    client = make_gemini_client("fake-key", api_version="v1beta")
+    assert client._api_client._http_options.api_version == "v1beta"
 
 
 def test_requires_api_key_without_client():

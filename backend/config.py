@@ -36,6 +36,20 @@ class Settings(BaseSettings):
     deep_grader_provider: Optional[str] = None
     scribe_fast_provider: Optional[str] = None
 
+    # Speech (Phase 1). Same GEMINI_API_KEY; the speech models need the v1beta API.
+    stt_provider: str = "gemini"
+    tts_provider: str = "gemini"
+    stt_model: Optional[str] = None
+    tts_model: Optional[str] = None
+    stt_language: Optional[str] = None  # BCP-47, e.g. "en-US"; empty = auto-detect
+    tts_voice: str = "Kore"
+    tts_style: Optional[str] = "Warm, clear and unhurried, like a patient tutor talking one-on-one."
+    speech_api_version: str = "v1beta"
+
+    # Web server (Phase 1).
+    host: str = "127.0.0.1"
+    port: int = 8000
+
     database_url: str = "sqlite:///./data/socratic.db"
     storage_dir: str = "./data/storage"
 

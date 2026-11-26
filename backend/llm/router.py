@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional, Sequence
+from typing import Any, AsyncIterator, Optional, Sequence
 
 from backend.config import ROLES, Role, Settings
 from backend.llm.providers.base import BaseLLMProvider, ProviderError
-from backend.llm.schemas import CanonicalMessage, ModelResponse, ToolChoice, ToolDefinition
+from backend.llm.schemas import CanonicalMessage, ModelResponse, StreamEvent, ToolChoice, ToolDefinition
 
 
 class RoutingError(ProviderError):
@@ -36,7 +36,7 @@ class ModelRouter:
                 raise RoutingError(f"provider {name!r} is not registered")
         return self._providers[name]
 
-    def generate(
+    async def generate(
         self,
         role: Role,
         messages: Sequence[CanonicalMessage],
@@ -47,7 +47,7 @@ class ModelRouter:
         response_schema: Optional[dict[str, Any]] = None,
     ) -> ModelResponse:
         provider, model = self.resolve(role)
-        return provider.generate(
+        return await provider.generate(
             model=model,
             messages=messages,
             system=system,
@@ -55,3 +55,18 @@ class ModelRouter:
             tool_choice=tool_choice,
             response_schema=response_schema,
         )
+
+    async def stream(
+        self,
+        role: Role,
+        messages: Sequence[CanonicalMessage],
+        *,
+        system: Optional[str] = None,
+        tools: Optional[Sequence[ToolDefinition]] = None,
+        tool_choice: ToolChoice = "auto",
+    ) -> AsyncIterator[StreamEvent]:
+        provider, model = self.resolve(role)
+        async for event in provider.stream(
+            model=model, messages=messages, system=system, tools=tools, tool_choice=tool_choice
+        ):
+            yield event

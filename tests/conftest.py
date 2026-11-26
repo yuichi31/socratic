@@ -9,6 +9,12 @@ from backend.storage import LocalDiskStorage
 
 
 @pytest.fixture
+def anyio_backend() -> str:
+    """Async tests (marked anyio) run on asyncio."""
+    return "asyncio"
+
+
+@pytest.fixture
 def settings(tmp_path) -> Settings:
     return Settings(
         _env_file=None,

@@ -59,8 +59,8 @@ MUTANTS = [
     Mutant(
         "[user interrupted] marker dropped",
         "backend/state/manager.py",
-        'new_text = f"{heard} {INTERRUPTED_MARKER}" if heard else INTERRUPTED_MARKER',
-        "new_text = heard",
+        '_replace_text(message, f"{heard} {INTERRUPTED_MARKER}" if heard else INTERRUPTED_MARKER)',
+        "_replace_text(message, heard)",
     ),
     Mutant(
         "async tool runs inline instead of dispatching",

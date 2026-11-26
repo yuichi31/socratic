@@ -7,6 +7,7 @@ Run these before considering any task done and include their exact output in you
 - Offline unit & integration tests: `uv run pytest -v`
 - Offline deterministic plumbing evals: `uv run python evals/run_evals.py --mode mock`
 - After changing fixtures, `backend/agents/` or `backend/state/manager.py`: `uv run python evals/mutants.py` (every planted bug must still be caught)
+- After frontend changes: `cd frontend && npm test && npm run typecheck`; for UI behaviour also `uv run --with playwright python scripts/ui_smoke.py` against a running server
 
 **Live Evals Are Manual Only:** Do **not** run `uv run python evals/run_evals.py --mode live` automatically during routine tasks (it incurs API cost and varies run-to-run). Run live evals only when explicitly asked.
 
@@ -15,7 +16,7 @@ Run these before considering any task done and include their exact output in you
 
 ## Architectural Invariants (Do Not Break)
 1. **Model-Agnostic Routing & Thought-Signature Safety (Gemini Default):**
-   - Never call a provider SDK (`google-genai`, `openai`, `anthropic`) directly inside agents, endpoints, or services.
+   - Never call a provider SDK (`google-genai`, `openai`, `anthropic`) directly inside agents, endpoints, or services. Vendor SDK imports live only in `backend/llm/providers/` and `backend/speech/<vendor>.py`; everything else uses `ModelRouter`, `STTProvider` and `TTSProvider` (via `Services`).
    - Route every LLM call through `backend/llm/router.py` using canonical parts (`TextPart`, `ImagePart`, `ToolCallPart`, `ToolResultPart`). Tool forcing uses the canonical `tool_choice` (`"auto" | "none" | {"tool": name}`); only provider adapters translate it (Gemini: `AUTO` / `NONE` / `ANY` + `allowed_function_names`).
    - Every canonical content part MUST preserve an opaque `provider_metadata: dict[str, Any] | None` field so Gemini 3 thought signatures survive history round-trips intact.
    - Default provider is Gemini via `google-genai`. Read role-to-model mappings (`teacher_fast`, `qa_vision`, `deep_grader`, `scribe_fast`) from `backend/config.py` / `.env`—never hardcode model names across modules.
@@ -35,18 +36,21 @@ Run these before considering any task done and include their exact output in you
    - Attach the current slide PNG to the active turn. Attach the whiteboard PNG when `whiteboard_hash` changed **OR** when `mode == WHITEBOARD_CRITIQUE`, and keep `last_whiteboard_summary` updated. Strip image bytes from older turns in `recent_turns`.
    - A *turn* is one user message plus every model/tool message up to the next user message. Trim `recent_turns` to the last 8 **whole** turns, so no orphaned tool messages or broken signature chains remain.
    - On `probe_attempts == 1`, probe narrower with an analogy; on `probe_attempts >= 2`, switch to `EXPLAIN`, explain directly without quizzing, and reset `probe_attempts = 0`, all within the same turn as the assessment that triggered it.
+   - Model and speech calls are `async`. The teacher turn streams (`TeacherAgent.stream_turn` yields sentences); never block the event loop on a model call. A cancelled turn must still be recorded with valid history (no tool call without its result).
+   - TTS text is spoken verbatim: delivery cues go through `TTSProvider.synthesize(style=...)` (Gemini `speech_metadata`), never into the text.
+   - The WebSocket contract lives in `backend/voice/protocol.py`; mirror every change in `frontend/src/protocol.ts` (`tests/test_protocol_sync.py` enforces it).
    - Drive `TeacherAgent` via compact mode directives (`CALIBRATE`, `EXPLAIN`, `SOCRATIC_PROBE`, `WHITEBOARD_CRITIQUE`, `ASSIGNMENT_DEBRIEF`)—no mega-prompts.
 
 ## Code Standards (an engineer new to the repo must follow it in 2 months)
 - **One job per module.** Each module's docstring says what it owns and where the neighbouring concerns live. If a file grows past ~250 lines or starts doing two jobs, split it (see `backend/agents/`: teacher / policy / context / directives / tools).
 - **Keep rules separate from I/O.** Behaviour rules are plain functions with no model, DB or network calls (e.g. `agents/policy.py`), so they can be tested without mocks. I/O sits behind the existing interfaces.
-- **Extend, don't fork.** Add to `StorageBackend`, `BaseLLMProvider`, `ToolExecutor`/`tools.py`, `Fixture` and `MUTANTS` before creating a parallel mechanism. Follow the README "Adding things" recipes.
+- **Extend, don't fork.** Add to `StorageBackend`, `BaseLLMProvider`, `STTProvider`/`TTSProvider`, `ToolExecutor`/`tools.py`, `Fixture` and `MUTANTS` before creating a parallel mechanism. Follow the README "Adding things" recipes.
 - **Domain names and named constants.** No magic numbers (`BREAKER_THRESHOLD`, `MAX_REPLY_STEPS`, `MAX_RECENT_TURNS`). Comments explain *why*, not what.
 - **Every behaviour change ships with a test.** Every new eval fixture gets a mutant in `evals/mutants.py` that it catches.
 - **Write decisions down.** Anything the spec doesn't cover goes in `docs/phase<N>_notes.md`, not only in a commit message.
 
 ## Repo Layout & Scope Discipline
-- Layout: `backend/{config.py,db,storage,ingestion,llm,state,agents,jobs}`, `evals/{fixtures,harness,checks,images,judge,mutants,run_evals}`, `tests/`, `docs/`. `README.md` has the module map and "Adding things" recipes; keep both current.
-- Build strictly within the requested pass/phase. Do not scaffold frontend apps, audio/WebSocket loops, or future-phase workers unless explicitly asked.
+- Layout: `backend/{config.py,services.py,api,voice,speech,db,storage,ingestion,llm,state,agents,jobs}`, `frontend/` (React + Vite), `evals/{fixtures,harness,checks,images,judge,mutants,run_evals}`, `scripts/`, `tests/`, `docs/`. `README.md` has the module map and "Adding things" recipes; keep both current.
+- Build strictly within the requested phase. Phases 0 and 1 exist (backend, voice WebSocket, frontend). Do not add Phase 2/3 features (assignments, Scribe, visual worker, real job workers) unless explicitly asked.
 - Standardize on `uv` and `pyproject.toml`. Never read or commit `.env`; maintain `.env.example`.
 - `uv add` is not pre-approved: say why a new package is needed when you ask.

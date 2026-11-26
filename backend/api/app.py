@@ -1,0 +1,32 @@
+"""FastAPI application factory.
+
+  /api/...       REST (projects.py) and the session WebSocket (ws.py)
+  /              the built frontend (frontend/dist), when it exists
+
+In development, run Vite separately (``npm run dev`` in frontend/); it proxies
+/api to this server.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Optional
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from backend.api import projects, ws
+from backend.config import Settings, get_settings
+from backend.services import Services
+
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+
+def create_app(services: Optional[Services] = None, settings: Optional[Settings] = None) -> FastAPI:
+    app = FastAPI(title="Socratic tutor", version="0.1.0")
+    app.state.services = services or Services.from_settings(settings or get_settings())
+    app.include_router(projects.router)
+    app.include_router(ws.router)
+    if FRONTEND_DIST.is_dir():
+        app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")
+    return app

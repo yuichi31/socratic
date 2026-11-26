@@ -80,7 +80,8 @@ def test_asks_question():
     assert not asks_question("")
 
 
-def test_trailing_sentence_after_probe_keeps_breaker_alive(env):
+@pytest.mark.anyio
+async def test_trailing_sentence_after_probe_keeps_breaker_alive(env):
     mock, _, agent, project, session = env
     session.mode = TutorMode.SOCRATIC_PROBE
     mock.push(
@@ -89,20 +90,21 @@ def test_trailing_sentence_after_probe_keeps_breaker_alive(env):
         tool_call(ASSESS, assessment="no_idea"),
         reply("Here is the answer: one weight read serves the whole batch."),
     )
-    agent.run_turn(project, session, "no idea", SLIDE)
+    await agent.run_turn(project, session, "no idea", SLIDE)
     assert session.mode == TutorMode.SOCRATIC_PROBE and session.probe_attempts == 1
-    res = agent.run_turn(project, session, "still no idea", SLIDE)
+    res = await agent.run_turn(project, session, "still no idea", SLIDE)
     assert res.tripped and tag("EXPLAIN_DIRECT") in mock.requests[3].system
 
 
 # turn runner
 
 
-def test_single_step_outside_probe(env):
+@pytest.mark.anyio
+async def test_single_step_outside_probe(env):
     mock, _, agent, project, session = env
     session.mode = TutorMode.EXPLAIN
     mock.push(reply("Prefill is parallel."))
-    res = agent.run_turn(project, session, "explain", SLIDE)
+    res = await agent.run_turn(project, session, "explain", SLIDE)
     assert res.model_calls == 1 and mock.requests[0].tool_choice == "auto"
     assert ASSESS not in mock.requests[0].tool_names
     assert tag("EXPLAIN") in mock.requests[0].system
@@ -110,11 +112,12 @@ def test_single_step_outside_probe(env):
     assert session.active_turn_id == res.turn_id
 
 
-def test_probe_turn_is_two_step_and_step1_text_is_not_spoken(env):
+@pytest.mark.anyio
+async def test_probe_turn_is_two_step_and_step1_text_is_not_spoken(env):
     mock, _, agent, project, session = env
     session.mode = TutorMode.SOCRATIC_PROBE
     mock.push(tool_call(ASSESS, "premature text", assessment="correct"), reply("Yes, exactly. Next idea."))
-    res = agent.run_turn(project, session, "it's linear", SLIDE)
+    res = await agent.run_turn(project, session, "it's linear", SLIDE)
     first, second = mock.requests
     assert first.tool_choice == ForcedTool(name=ASSESS) and ASSESS in first.tool_names
     assert second.tool_choice == "auto" and ASSESS not in second.tool_names
@@ -123,36 +126,40 @@ def test_probe_turn_is_two_step_and_step1_text_is_not_spoken(env):
     assert session.mode == TutorMode.EXPLAIN  # no question asked -> explaining
 
 
-def test_model_skipping_forced_assessment_degrades_gracefully(env):
+@pytest.mark.anyio
+async def test_model_skipping_forced_assessment_degrades_gracefully(env):
     mock, _, agent, project, session = env
     session.mode = TutorMode.SOCRATIC_PROBE
     mock.push(reply("text instead of a tool call"), reply("What do you think?"))
-    res = agent.run_turn(project, session, "hmm", SLIDE)
+    res = await agent.run_turn(project, session, "hmm", SLIDE)
     assert res.assessment is None and session.probe_attempts == 0
     assert tag("SOCRATIC_PROBE") in mock.requests[1].system
 
 
-def test_malformed_assessment_is_reported_not_crashing(env):
+@pytest.mark.anyio
+async def test_malformed_assessment_is_reported_not_crashing(env):
     mock, _, agent, project, session = env
     session.mode = TutorMode.SOCRATIC_PROBE
     mock.push(tool_call(ASSESS, assessment="maybe"), reply("Let's try again?"))
-    res = agent.run_turn(project, session, "?", SLIDE)
+    res = await agent.run_turn(project, session, "?", SLIDE)
     tool_msg = [m for m in mock.requests[1].messages if m.role == "tool"][-1]
     assert tool_msg.parts[0].result["status"] == "error"
     assert res.assessment is None
 
 
-def test_assessment_tool_rejected_in_reply_phase(env):
+@pytest.mark.anyio
+async def test_assessment_tool_rejected_in_reply_phase(env):
     mock, _, agent, project, session = env
     session.mode = TutorMode.EXPLAIN
     mock.push(tool_call(ASSESS, assessment="correct"), reply("ok"))
-    agent.run_turn(project, session, "x", SLIDE)
+    await agent.run_turn(project, session, "x", SLIDE)
     assert session.probe_attempts == 0
     tool_msg = [m for m in mock.requests[1].messages if m.role == "tool"][-1]
     assert tool_msg.parts[0].result["status"] == "error"
 
 
-def test_sync_tools_mutate_state_without_job_ids(env, manager):
+@pytest.mark.anyio
+async def test_sync_tools_mutate_state_without_job_ids(env, manager):
     mock, jobs, agent, project, session = env
     session.mode = TutorMode.EXPLAIN
     mock.push(
@@ -161,7 +168,7 @@ def test_sync_tools_mutate_state_without_job_ids(env, manager):
         tool_call("log_misconception", concept="kv", description="dup"),
         reply("done"),
     )
-    res = agent.run_turn(project, session, "go deeper", SLIDE)
+    res = await agent.run_turn(project, session, "go deeper", SLIDE)
     results = [m.parts[0].result for m in session.recent_turns if m.role == "tool"]
     assert results[0] == {"status": "updated", "chapter_id": "ch_1", "depth": "math"}
     assert results[1]["status"] == "logged" and "job_id" not in results[1]
@@ -172,55 +179,60 @@ def test_sync_tools_mutate_state_without_job_ids(env, manager):
     assert res.tool_calls == ["update_syllabus_depth", "log_misconception", "log_misconception"]
 
 
-def test_async_tools_dispatch_and_return_immediately(env):
+@pytest.mark.anyio
+async def test_async_tools_dispatch_and_return_immediately(env):
     mock, jobs, agent, project, session = env
     session.mode = TutorMode.EXPLAIN
     mock.push(tool_call("draw_diagram", "Let me sketch that.", intent="kv cache", format="svg"), reply("Meanwhile..."))
-    res = agent.run_turn(project, session, "show me", SLIDE)
+    res = await agent.run_turn(project, session, "show me", SLIDE)
     tool_msg = [m for m in session.recent_turns if m.role == "tool"][0]
     assert tool_msg.parts[0].result == {"status": "dispatched", "job_id": "job_1"}
     assert jobs.get("job_1").status == "dispatched"
     assert res.reply_text == "Let me sketch that. Meanwhile..."
 
 
-def test_bad_tool_args_and_unknown_tools(env):
+@pytest.mark.anyio
+async def test_bad_tool_args_and_unknown_tools(env):
     mock, _, agent, project, session = env
     session.mode = TutorMode.EXPLAIN
     mock.push(tool_call("fact_check_slide", slide_index=-1), tool_call("rm_rf"), reply("ok"))
-    agent.run_turn(project, session, "x", SLIDE)
+    await agent.run_turn(project, session, "x", SLIDE)
     results = [m.parts[0].result for m in session.recent_turns if m.role == "tool"]
     assert results[0]["status"] == "error" and results[1]["status"] == "error"
 
 
-def test_reply_loop_is_bounded(env):
+@pytest.mark.anyio
+async def test_reply_loop_is_bounded(env):
     mock, _, agent, project, session = env
     session.mode = TutorMode.EXPLAIN
     mock.push(*[tool_call("draw_diagram", intent=str(i)) for i in range(MAX_REPLY_STEPS + 2)])
-    res = agent.run_turn(project, session, "x", SLIDE)
+    res = await agent.run_turn(project, session, "x", SLIDE)
     assert res.model_calls == MAX_REPLY_STEPS
 
 
-def test_whiteboard_dedup_and_critique_override(env):
+@pytest.mark.anyio
+async def test_whiteboard_dedup_and_critique_override(env):
     mock, _, agent, project, session = env
     session.mode = TutorMode.EXPLAIN
     mock.push(*[reply("ok.") for _ in range(4)])
-    r1 = agent.run_turn(project, session, "sketch", SLIDE, whiteboard_png=WB, whiteboard_summary="A->B")
-    r2 = agent.run_turn(project, session, "same", SLIDE, whiteboard_png=WB)
+    r1 = await agent.run_turn(project, session, "sketch", SLIDE, whiteboard_png=WB, whiteboard_summary="A->B")
+    r2 = await agent.run_turn(project, session, "same", SLIDE, whiteboard_png=WB)
     session.mode = TutorMode.WHITEBOARD_CRITIQUE
-    r3 = agent.run_turn(project, session, "critique", SLIDE, whiteboard_png=WB)
+    r3 = await agent.run_turn(project, session, "critique", SLIDE, whiteboard_png=WB)
     session.mode = TutorMode.EXPLAIN
-    r4 = agent.run_turn(project, session, "changed", SLIDE, whiteboard_png=WB + b"2")
+    r4 = await agent.run_turn(project, session, "changed", SLIDE, whiteboard_png=WB + b"2")
     assert [r.whiteboard_attached for r in (r1, r2, r3, r4)] == [True, False, True, True]
     assert session.last_whiteboard_hash == whiteboard_hash(WB + b"2")
     assert "A->B" in mock.requests[1].system
 
 
-def test_only_current_turn_carries_image_bytes_and_history_capped(env):
+@pytest.mark.anyio
+async def test_only_current_turn_carries_image_bytes_and_history_capped(env):
     mock, _, agent, project, session = env
     session.mode = TutorMode.EXPLAIN
     mock.push(*[reply("ok.") for _ in range(11)])
     for i in range(11):
-        agent.run_turn(project, session, f"q{i}", SLIDE)
+        await agent.run_turn(project, session, f"q{i}", SLIDE)
     last = mock.requests[-1]
     images = [(m.turn_id, p) for m in last.messages for p in m.parts if isinstance(p, ImagePart)]
     current = last.messages[-1].turn_id
@@ -230,26 +242,28 @@ def test_only_current_turn_carries_image_bytes_and_history_capped(env):
     assert all(p.data is None for m in session.recent_turns for p in m.parts if isinstance(p, ImagePart))
 
 
-def test_pending_events_delivered_once(env):
+@pytest.mark.anyio
+async def test_pending_events_delivered_once(env):
     mock, jobs, agent, project, session = env
     session.mode = TutorMode.EXPLAIN
     job = jobs.dispatch(session, "fact_check_slide", {"slide_index": 1, "claim": "c"})
     jobs.complete(job.job_id, {"summary": "outdated"})
     mock.push(reply("Update: that slide is outdated."), reply("ok"))
-    agent.run_turn(project, session, "any news?", SLIDE)
+    await agent.run_turn(project, session, "any news?", SLIDE)
     assert "outdated" in mock.requests[0].system
     assert session.pending_events == []
-    agent.run_turn(project, session, "next", SLIDE)
+    await agent.run_turn(project, session, "next", SLIDE)
     assert "Background updates" not in mock.requests[1].system
 
 
-def test_context_includes_summary_and_open_misconceptions(env, manager):
+@pytest.mark.anyio
+async def test_context_includes_summary_and_open_misconceptions(env, manager):
     mock, _, agent, project, session = env
     project.rolling_summary = "Solid on prefill."
     session.mode = TutorMode.EXPLAIN
     mock.push(tool_call("log_misconception", concept="KV", description="quadratic"), reply("ok"), reply("ok"))
-    agent.run_turn(project, session, "a", SLIDE, slide_text="KV cache slide")
-    agent.run_turn(project, session, "b", SLIDE)
+    await agent.run_turn(project, session, "a", SLIDE, slide_text="KV cache slide")
+    await agent.run_turn(project, session, "b", SLIDE)
     system = mock.requests[-1].system
     assert "Solid on prefill." in system and "KV: quadratic" in system
     assert "KV cache slide" in mock.requests[0].system

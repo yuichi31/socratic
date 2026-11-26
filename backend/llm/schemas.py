@@ -101,6 +101,12 @@ class ForcedTool(BaseModel):
 ToolChoice = Union[Literal["auto", "none"], ForcedTool]
 
 
+class TextDelta(BaseModel):
+    """A piece of reply text, emitted while a streamed response is in flight."""
+
+    text: str
+
+
 class ModelResponse(BaseModel):
     message: CanonicalMessage
     finish_reason: Optional[str] = None
@@ -113,3 +119,8 @@ class ModelResponse(BaseModel):
     @property
     def tool_calls(self) -> list[ToolCallPart]:
         return self.message.tool_calls
+
+
+# What a streaming call yields: zero or more TextDelta, then exactly one
+# ModelResponse holding the complete message (text, tool calls, metadata).
+StreamEvent = Union[TextDelta, ModelResponse]

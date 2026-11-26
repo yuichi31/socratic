@@ -6,6 +6,7 @@ and the live-mode judge in evals/judge.py.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
@@ -59,7 +60,8 @@ class EvalContext:
         return self.session
 
     def turn(self, user_text: str, slide_png: bytes, **kw) -> TeacherTurnResult:
-        result = self.agent.run_turn(self.project, self.session, user_text, slide_png, **kw)
+        """Run one teacher turn to completion (fixtures are plain sync functions)."""
+        result = asyncio.run(self.agent.run_turn(self.project, self.session, user_text, slide_png, **kw))
         self.results.append(result)
         return result
 

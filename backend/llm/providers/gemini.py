@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import base64
 import uuid
-from typing import Any, Optional, Sequence
+from typing import Any, AsyncIterator, Optional, Sequence
 
 from google import genai
 from google.genai import types
@@ -27,6 +27,8 @@ from backend.llm.schemas import (
     ForcedTool,
     ImagePart,
     ModelResponse,
+    StreamEvent,
+    TextDelta,
     TextPart,
     ToolCallPart,
     ToolChoice,
@@ -196,17 +198,21 @@ def from_gemini_response(response: types.GenerateContentResponse) -> ModelRespon
     return ModelResponse(message=from_gemini_content(candidate.content), finish_reason=finish, usage=usage)
 
 
+def make_gemini_client(api_key: Optional[str], api_version: Optional[str] = None) -> genai.Client:
+    """One place that constructs google-genai clients (LLM and speech share it)."""
+    if not api_key:
+        raise ProviderError("GEMINI_API_KEY is not set")
+    http_options = types.HttpOptions(api_version=api_version) if api_version else None
+    return genai.Client(api_key=api_key, http_options=http_options)
+
+
 class GeminiProvider(BaseLLMProvider):
     name = "gemini"
 
     def __init__(self, api_key: Optional[str] = None, client: Optional[genai.Client] = None) -> None:
-        if client is None:
-            if not api_key:
-                raise ProviderError("GEMINI_API_KEY is not set")
-            client = genai.Client(api_key=api_key)
-        self.client = client
+        self.client = client or make_gemini_client(api_key)
 
-    def generate(
+    async def generate(
         self,
         *,
         model: str,
@@ -219,7 +225,44 @@ class GeminiProvider(BaseLLMProvider):
         config = build_config(
             system=system, tools=tools, tool_choice=tool_choice, response_schema=response_schema
         )
-        response = self.client.models.generate_content(
+        response = await self.client.aio.models.generate_content(
             model=model, contents=to_gemini_contents(messages), config=config
         )
         return from_gemini_response(response)
+
+    async def stream(
+        self,
+        *,
+        model: str,
+        messages: Sequence[CanonicalMessage],
+        system: Optional[str] = None,
+        tools: Optional[Sequence[ToolDefinition]] = None,
+        tool_choice: ToolChoice = "auto",
+    ) -> AsyncIterator[StreamEvent]:
+        """Yield text as it arrives, then the complete message.
+
+        Parts are kept exactly as Gemini sent them, chunk by chunk (no merging),
+        so a thought signature stays on the part it arrived with.
+        """
+        config = build_config(system=system, tools=tools, tool_choice=tool_choice, response_schema=None)
+        chunks = await self.client.aio.models.generate_content_stream(
+            model=model, contents=to_gemini_contents(messages), config=config
+        )
+        parts: list = []
+        finish: Optional[str] = None
+        usage: Optional[dict] = None
+        async for chunk in chunks:
+            if chunk.usage_metadata:
+                usage = chunk.usage_metadata.model_dump(exclude_none=True)
+            if not chunk.candidates:
+                continue
+            candidate = chunk.candidates[0]
+            if candidate.finish_reason is not None:
+                finish = candidate.finish_reason.value
+            for part in from_gemini_content(candidate.content).parts:
+                parts.append(part)
+                if isinstance(part, TextPart) and part.text:
+                    yield TextDelta(text=part.text)
+        yield ModelResponse(
+            message=CanonicalMessage(role="assistant", parts=parts), finish_reason=finish, usage=usage
+        )

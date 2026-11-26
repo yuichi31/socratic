@@ -39,6 +39,24 @@ class SessionStore:
         return len(self._sessions)
 
 
+def _replace_text(message, new_text: str) -> None:
+    """Put ``new_text`` in the first text part; empty the rest.
+
+    Empty text parts that carry provider_metadata (e.g. a Gemini thought
+    signature) are kept; plain ones are dropped.
+    """
+    parts, placed = [], False
+    for part in message.parts:
+        if not isinstance(part, TextPart):
+            parts.append(part)
+        elif not placed and new_text:
+            parts.append(part.model_copy(update={"text": new_text}))
+            placed = True
+        elif part.provider_metadata:
+            parts.append(part.model_copy(update={"text": ""}))
+    message.parts = parts
+
+
 def _to_record(state: ProjectState) -> ProjectRecord:
     return ProjectRecord(**state.model_dump(mode="json"))
 
@@ -103,36 +121,41 @@ class StateManager:
         self.sessions.put(session)
         return session
 
-    def record_interruption(self, session: SessionState, turn_id: str, truncated_text: str) -> None:
-        """Cut the assistant reply in ``turn_id`` down to what the user heard.
+    def record_interruption(self, session: SessionState, turn_id: str, heard_text: str) -> None:
+        """Cut the tutor's reply in ``turn_id`` down to what the student heard.
 
-        The reply's text becomes ``truncated_text + " [user interrupted]"``;
-        tool calls in that message are kept so tool pairs stay intact.
+        ``heard_text`` is the prefix of the turn's spoken text that was played
+        (see ``backend.voice.timeline.heard_text``). Only its word count is used,
+        so whitespace differences don't matter. A reply can span several
+        assistant messages (text, tool call, more text): messages that were
+        heard in full stay as they are; the one cut off ends with
+        "[user interrupted]"; later ones lose their text. Tool calls and
+        signature-carrying parts are always kept, so tool pairs stay intact.
         """
-        for message in reversed(session.recent_turns):
-            if message.turn_id == turn_id and message.role == "assistant" and any(
-                isinstance(p, TextPart) for p in message.parts
-            ):
-                heard = truncated_text.rstrip()
-                new_text = f"{heard} {INTERRUPTED_MARKER}" if heard else INTERRUPTED_MARKER
-                new_parts = []
-                replaced = False
-                for part in message.parts:
-                    if isinstance(part, TextPart):
-                        if not replaced:
-                            new_parts.append(part.model_copy(update={"text": new_text}))
-                            replaced = True
-                        elif part.provider_metadata:
-                            # keep signature-bearing parts, drop their unheard text
-                            new_parts.append(part.model_copy(update={"text": ""}))
-                    else:
-                        new_parts.append(part)
-                message.parts = new_parts
-                message.interrupted = True
-                if session.active_turn_id == turn_id:
-                    session.active_turn_id = None
-                return
-        raise KeyError(f"no assistant text in turn {turn_id!r}")
+        replies = [
+            m
+            for m in session.recent_turns
+            if m.turn_id == turn_id and m.role == "assistant" and any(isinstance(p, TextPart) for p in m.parts)
+        ]
+        if not replies:
+            raise KeyError(f"no assistant text in turn {turn_id!r}")
+        remaining = len(heard_text.split())
+        cut = False
+        for index, message in enumerate(replies):
+            words = message.text.split()
+            is_last = index == len(replies) - 1
+            if not cut and (remaining > len(words) or (remaining == len(words) and not is_last)):
+                remaining -= len(words)  # heard in full
+                continue
+            if not cut:
+                heard = " ".join(words[:remaining])
+                _replace_text(message, f"{heard} {INTERRUPTED_MARKER}" if heard else INTERRUPTED_MARKER)
+                cut = True
+            else:
+                _replace_text(message, "")
+            message.interrupted = True
+        if session.active_turn_id == turn_id:
+            session.active_turn_id = None
 
     def close_session(self, session: SessionState, summary_text: str) -> ProjectState:
         project = self.get_project(session.user_id, session.project_id)

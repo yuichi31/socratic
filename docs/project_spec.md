@@ -68,9 +68,10 @@ To keep local development effortless while leaving the door open for commerciali
 ### A. Voice Pipeline & Barge-In
 
 * **Choice:** **Modular Pipeline (`STT -> LLM -> TTS`)** over WebSockets—not native Speech-to-Speech.
-  * **STT:** Groq Whisper or Deepgram Nova (~200–300ms).
+  * **STT:** Gemini `gemini-3.5-transcribe` (one finished utterance per request; `custom_vocabulary` hook for slide terms). Swappable via `STTProvider`.
   * **Brain:** Model-agnostic router defaulting to Gemini (strong reasoning, native vision, reliable structured outputs).
-  * **TTS:** Streaming sentence-by-sentence TTS (Cartesia Sonic, ElevenLabs Flash, or OpenAI TTS).
+  * **TTS:** Gemini `gemini-3.8-flash-lite-tts`, streamed sentence by sentence as 24 kHz L16 PCM; delivery cues via `speech_metadata`. Swappable via `TTSProvider`.
+  * One `GEMINI_API_KEY` covers brain, STT and TTS (speech clients use `api_version="v1beta"`). Decided Nov 2026; see `docs/phase1_notes.md`.
 * **How Barge-In Works Cleanly:**
   1. Browser runs **Silero VAD** while TTS audio is playing (with `echoCancellation: true`; headphones recommended for crispest detection).
   2. Every assistant turn carries a `turn_id` stored in `SessionState.active_turn_id`. When user speech triggers mid-playback, the browser immediately kills `AudioContext` (0ms cutoff) and sends `{ "type": "interrupt", "turn_id": "...", "spoken_ms": 4200 }`.
