@@ -1,0 +1,43 @@
+# CLAUDE.md — AI Socratic Voice Tutor
+
+Read `docs/project_spec.md` before planning or changing architecture. It is the source of truth for scope, state design, and phase boundaries.
+
+## Verification Commands (`uv` Standardized)
+Run these before considering any task done and include their exact output in your final summary:
+- Offline unit & integration tests: `uv run pytest -v`
+- Offline deterministic plumbing evals (once `evals/run_evals.py` exists): `uv run python evals/run_evals.py --mode mock`
+
+**Live Evals Are Manual Only:** Do **not** run `uv run python evals/run_evals.py --mode live` automatically during routine tasks (it incurs API cost and varies run-to-run). Run live evals only when explicitly asked.
+
+## Eval Integrity Rule (Strict)
+- **Never edit eval fixtures, expected outputs, rubric assertions, or mock scripts to make a failing eval or test pass.** Fix the production code or prompt logic instead. If a fixture itself has a genuine bug, stop and ask before changing it.
+
+## Architectural Invariants (Do Not Break)
+1. **Model-Agnostic Routing & Thought-Signature Safety (Gemini Default):**
+   - Never call a provider SDK (`google-genai`, `openai`, `anthropic`) directly inside agents, endpoints, or services.
+   - Route every LLM call through `backend/llm/router.py` using canonical parts (`TextPart`, `ImagePart`, `ToolCallPart`, `ToolResultPart`). Tool forcing uses the canonical `tool_choice` (`"auto" | "none" | {"tool": name}`); only provider adapters translate it (Gemini: `AUTO` / `NONE` / `ANY` + `allowed_function_names`).
+   - Every canonical content part MUST preserve an opaque `provider_metadata: dict[str, Any] | None` field so Gemini 3 thought signatures survive history round-trips intact.
+   - Default provider is Gemini via `google-genai`. Read role-to-model mappings (`teacher_fast`, `qa_vision`, `deep_grader`, `scribe_fast`) from `backend/config.py` / `.env`—never hardcode model names across modules.
+2. **Strict Two-Tier State Separation:**
+   - `ProjectState` is persistent and keyed by `(user_id, project_id)`: holds `syllabus`, `misconceptions`, `notes_markdown`, `citations`, `assignments`, `last_slide_index`, and `rolling_summary`.
+   - `SessionState` is ephemeral and keyed by `session_id -> project_id`: holds `mode`, `current_slide_index`, `probe_attempts`, `active_turn_id`, `last_whiteboard_hash`, `last_whiteboard_summary`, `pending_events`, and `recent_turns` (max 8 verbatim turns).
+   - Never persist ephemeral turn/barge-in flags in `ProjectState`; never rely on `SessionState` for cross-session memory.
+3. **Local-First, Commercialization-Ready Boundaries:**
+   - All asset I/O (PDFs, slide PNGs, canvas PNGs) MUST go through `backend/storage/base.py` (`StorageBackend` -> `LocalDiskStorage`). No raw `open()` asset paths inside business logic.
+   - All DB persistence MUST use SQLModel/SQLAlchemy with Postgres-compatible types (running on SQLite locally). Every DB table MUST include `user_id: str` (defaulting to `"local"`).
+   - Use permissively licensed **`pypdfium2`** for both rendering and text extraction—never introduce AGPL `pymupdf` (`fitz`), and don't add `pypdf`. Tests generate PDFs with `reportlab` (dev-only dependency).
+4. **Dual-Clock Tools, Context Hygiene & Anti-Loop Logic:**
+   - **Synchronous state tools** (`record_turn_assessment`, `log_misconception`, `update_syllabus_depth`) execute inline without fake `job_id`s.
+   - **Asynchronous background tools** (`draw_diagram`, `fact_check_slide`) dispatch through `JobRegistry`, return `{"status": "dispatched", "job_id": "..."}`, and append updates to `SessionState.pending_events`.
+   - Never force monolithic JSON wrappers around the Teacher's spoken reply (that breaks Phase 1 TTS streaming); read answer classification from `record_turn_assessment`.
+   - **Two-step turn in `SOCRATIC_PROBE`:** step 1 forces `tool_choice={"tool": "record_turn_assessment"}` and applies the state transition; step 2 generates the reply under the updated directive with `tool_choice="auto"` and with `record_turn_assessment` removed from its tool list. Other modes are single-step.
+   - Attach the current slide PNG to the active turn. Attach the whiteboard PNG when `whiteboard_hash` changed **OR** when `mode == WHITEBOARD_CRITIQUE`, and keep `last_whiteboard_summary` updated. Strip image bytes from older turns in `recent_turns`.
+   - A *turn* is one user message plus every model/tool message up to the next user message. Trim `recent_turns` to the last 8 **whole** turns, so no orphaned tool messages or broken signature chains remain.
+   - On `probe_attempts == 1`, probe narrower with an analogy; on `probe_attempts >= 2`, switch to `EXPLAIN`, explain directly without quizzing, and reset `probe_attempts = 0`, all within the same turn as the assessment that triggered it.
+   - Drive `TeacherAgent` via compact mode directives (`CALIBRATE`, `EXPLAIN`, `SOCRATIC_PROBE`, `WHITEBOARD_CRITIQUE`, `ASSIGNMENT_DEBRIEF`)—no mega-prompts.
+
+## Repo Layout & Scope Discipline
+- Target layout: `backend/{config.py,db,storage,ingestion,llm,state,agents,jobs}`, `evals/{fixtures,run_evals.py}`, `tests/`, `docs/`.
+- Build strictly within the requested pass/phase. Do not scaffold frontend apps, audio/WebSocket loops, or future-phase workers unless explicitly asked.
+- Standardize on `uv` and `pyproject.toml`. Never read or commit `.env`; maintain `.env.example`.
+- `uv add` is not pre-approved: say why a new package is needed when you ask.
