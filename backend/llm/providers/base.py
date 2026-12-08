@@ -23,6 +23,8 @@ class BaseLLMProvider(ABC):
     ``tool_choice``: "auto" (model decides), "none" (no tool calls) or
     ``ForcedTool(name)`` (must call exactly that tool).
     ``response_schema``: JSON schema for a structured (JSON) text reply.
+    ``thinking_level``: canonical reasoning effort ("minimal" | "low" |
+    "medium" | "high"), or None for the model's default.
 
     ``stream`` yields TextDelta events as text arrives, then one final
     ModelResponse with the complete message. The default implementation
@@ -41,6 +43,7 @@ class BaseLLMProvider(ABC):
         tools: Optional[Sequence[ToolDefinition]] = None,
         tool_choice: ToolChoice = "auto",
         response_schema: Optional[dict[str, Any]] = None,
+        thinking_level: Optional[str] = None,
     ) -> ModelResponse: ...
 
     async def stream(
@@ -51,9 +54,15 @@ class BaseLLMProvider(ABC):
         system: Optional[str] = None,
         tools: Optional[Sequence[ToolDefinition]] = None,
         tool_choice: ToolChoice = "auto",
+        thinking_level: Optional[str] = None,
     ) -> AsyncIterator[StreamEvent]:
         response = await self.generate(
-            model=model, messages=messages, system=system, tools=tools, tool_choice=tool_choice
+            model=model,
+            messages=messages,
+            system=system,
+            tools=tools,
+            tool_choice=tool_choice,
+            thinking_level=thinking_level,
         )
         if response.text:
             yield TextDelta(text=response.text)

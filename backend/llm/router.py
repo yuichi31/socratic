@@ -54,6 +54,7 @@ class ModelRouter:
             tools=tools,
             tool_choice=tool_choice,
             response_schema=response_schema,
+            thinking_level=self.settings.thinking_for(role),
         )
 
     async def stream(
@@ -67,6 +68,11 @@ class ModelRouter:
     ) -> AsyncIterator[StreamEvent]:
         provider, model = self.resolve(role)
         async for event in provider.stream(
-            model=model, messages=messages, system=system, tools=tools, tool_choice=tool_choice
+            model=model,
+            messages=messages,
+            system=system,
+            tools=tools,
+            tool_choice=tool_choice,
+            thinking_level=self.settings.thinking_for(role),
         ):
             yield event

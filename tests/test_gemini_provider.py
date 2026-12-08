@@ -237,3 +237,10 @@ def test_client_factory_sets_api_version():
 def test_requires_api_key_without_client():
     with pytest.raises(Exception, match="GEMINI_API_KEY"):
         GeminiProvider(api_key=None)
+
+
+def test_build_config_maps_thinking_level():
+    cfg = build_config(system=None, tools=None, tool_choice="auto", response_schema=None, thinking_level="medium")
+    assert cfg.thinking_config.thinking_level == types.ThinkingLevel.MEDIUM
+    plain = build_config(system=None, tools=None, tool_choice="auto", response_schema=None)
+    assert plain.thinking_config is None

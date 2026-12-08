@@ -15,6 +15,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 Role = Literal["teacher_fast", "qa_vision", "deep_grader", "scribe_fast"]
 ROLES: tuple[Role, ...] = ("teacher_fast", "qa_vision", "deep_grader", "scribe_fast")
 
+# Canonical reasoning-effort levels. Provider adapters translate them
+# (Gemini: ThinkingConfig.thinking_level). Thinking tokens bill as output and
+# delay the first spoken word, so this is the main cost/latency knob.
+ThinkingLevel = Literal["minimal", "low", "medium", "high"]
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -35,6 +40,14 @@ class Settings(BaseSettings):
     qa_vision_provider: Optional[str] = None
     deep_grader_provider: Optional[str] = None
     scribe_fast_provider: Optional[str] = None
+
+    # Thinking level for every role unless a role overrides it. None = the
+    # model's own default (high on Gemini 4, which is slow and costly for voice).
+    thinking_level: Optional[ThinkingLevel] = "medium"
+    teacher_fast_thinking_level: Optional[ThinkingLevel] = None
+    qa_vision_thinking_level: Optional[ThinkingLevel] = None
+    deep_grader_thinking_level: Optional[ThinkingLevel] = None
+    scribe_fast_thinking_level: Optional[ThinkingLevel] = None
 
     # Speech (Phase 1). Same GEMINI_API_KEY; the speech models need the v1beta API.
     stt_provider: str = "gemini"
@@ -58,6 +71,9 @@ class Settings(BaseSettings):
 
     def provider_for(self, role: Role) -> str:
         return getattr(self, f"{role}_provider") or self.llm_provider
+
+    def thinking_for(self, role: Role) -> Optional[ThinkingLevel]:
+        return getattr(self, f"{role}_thinking_level") or self.thinking_level
 
 
 @lru_cache

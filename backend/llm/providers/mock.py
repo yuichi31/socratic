@@ -38,6 +38,7 @@ class RecordedRequest:
     tool_choice: ToolChoice
     response_schema: Optional[dict[str, Any]] = None
     streamed: bool = False
+    thinking_level: Optional[str] = None
 
     @property
     def tool_names(self) -> list[str]:
@@ -63,7 +64,9 @@ class MockProvider(BaseLLMProvider):
         return response.model_copy(deep=True)
 
     @staticmethod
-    def _record(model, messages, system, tools, tool_choice, response_schema=None, streamed=False) -> RecordedRequest:
+    def _record(
+        model, messages, system, tools, tool_choice, response_schema=None, streamed=False, thinking_level=None
+    ) -> RecordedRequest:
         return RecordedRequest(
             model=model,
             messages=[m.model_copy(deep=True) for m in messages],
@@ -72,6 +75,7 @@ class MockProvider(BaseLLMProvider):
             tool_choice=tool_choice,
             response_schema=response_schema,
             streamed=streamed,
+            thinking_level=thinking_level,
         )
 
     async def generate(
@@ -83,8 +87,11 @@ class MockProvider(BaseLLMProvider):
         tools: Optional[Sequence[ToolDefinition]] = None,
         tool_choice: ToolChoice = "auto",
         response_schema: Optional[dict[str, Any]] = None,
+        thinking_level: Optional[str] = None,
     ) -> ModelResponse:
-        return self._next(self._record(model, messages, system, tools, tool_choice, response_schema))
+        return self._next(
+            self._record(model, messages, system, tools, tool_choice, response_schema, thinking_level=thinking_level)
+        )
 
     async def stream(
         self,
@@ -94,8 +101,11 @@ class MockProvider(BaseLLMProvider):
         system: Optional[str] = None,
         tools: Optional[Sequence[ToolDefinition]] = None,
         tool_choice: ToolChoice = "auto",
+        thinking_level: Optional[str] = None,
     ) -> AsyncIterator[StreamEvent]:
-        response = self._next(self._record(model, messages, system, tools, tool_choice, streamed=True))
+        response = self._next(
+            self._record(model, messages, system, tools, tool_choice, streamed=True, thinking_level=thinking_level)
+        )
         for piece in re.findall(r"\S+\s*", response.text):
             if self.chunk_delay:
                 await asyncio.sleep(self.chunk_delay)

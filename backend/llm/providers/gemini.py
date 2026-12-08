@@ -126,10 +126,13 @@ def build_config(
     tools: Optional[Sequence[ToolDefinition]],
     tool_choice: ToolChoice,
     response_schema: Optional[dict[str, Any]],
+    thinking_level: Optional[str] = None,
 ) -> types.GenerateContentConfig:
     kwargs: dict[str, Any] = {
         "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True),
     }
+    if thinking_level:
+        kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=thinking_level.upper())
     if system:
         kwargs["system_instruction"] = system
     if tools:
@@ -221,9 +224,14 @@ class GeminiProvider(BaseLLMProvider):
         tools: Optional[Sequence[ToolDefinition]] = None,
         tool_choice: ToolChoice = "auto",
         response_schema: Optional[dict[str, Any]] = None,
+        thinking_level: Optional[str] = None,
     ) -> ModelResponse:
         config = build_config(
-            system=system, tools=tools, tool_choice=tool_choice, response_schema=response_schema
+            system=system,
+            tools=tools,
+            tool_choice=tool_choice,
+            response_schema=response_schema,
+            thinking_level=thinking_level,
         )
         response = await self.client.aio.models.generate_content(
             model=model, contents=to_gemini_contents(messages), config=config
@@ -238,13 +246,16 @@ class GeminiProvider(BaseLLMProvider):
         system: Optional[str] = None,
         tools: Optional[Sequence[ToolDefinition]] = None,
         tool_choice: ToolChoice = "auto",
+        thinking_level: Optional[str] = None,
     ) -> AsyncIterator[StreamEvent]:
         """Yield text as it arrives, then the complete message.
 
         Parts are kept exactly as Gemini sent them, chunk by chunk (no merging),
         so a thought signature stays on the part it arrived with.
         """
-        config = build_config(system=system, tools=tools, tool_choice=tool_choice, response_schema=None)
+        config = build_config(
+            system=system, tools=tools, tool_choice=tool_choice, response_schema=None, thinking_level=thinking_level
+        )
         chunks = await self.client.aio.models.generate_content_stream(
             model=model, contents=to_gemini_contents(messages), config=config
         )

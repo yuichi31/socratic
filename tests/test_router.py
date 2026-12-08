@@ -69,3 +69,13 @@ async def test_stream_passes_through_provider_events(settings):
     events = [e async for e in ModelRouter(settings, {"mock": mock}).stream("teacher_fast", MSG)]
     assert "".join(e.text for e in events if isinstance(e, TextDelta)) == "one two three"
     assert isinstance(events[-1], ModelResponse) and mock.requests[0].streamed
+
+
+async def test_thinking_level_reaches_provider_for_generate_and_stream(settings):
+    settings = settings.model_copy(update={"thinking_level": "medium", "deep_grader_thinking_level": "high"})
+    mock = MockProvider().push(reply("a"), reply("b"))
+    router = ModelRouter(settings, {"mock": mock})
+    await router.generate("deep_grader", MSG)
+    async for _ in router.stream("teacher_fast", MSG):
+        pass
+    assert [(r.thinking_level, r.streamed) for r in mock.requests] == [("high", False), ("medium", True)]
