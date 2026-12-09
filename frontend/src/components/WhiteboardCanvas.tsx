@@ -68,15 +68,15 @@ export const WhiteboardCanvas = forwardRef<WhiteboardHandle, Props>(function Whi
     <div className="whiteboard-canvas">
       <Suspense fallback={<p className="muted">Loading whiteboard…</p>}>
         <Excalidraw
-          excalidrawAPI={(api) => {
-            apiRef.current = api as unknown as ExcalidrawAPI;
+          excalidrawAPI={(api: unknown) => {
+            apiRef.current = api as ExcalidrawAPI;
             onReady?.();
           }}
           UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false } }}
-          onChange={(elements) => {
+          onChange={(elements: readonly { version: number }[]) => {
             // Excalidraw fires onChange for pointer moves and UI state too; react
             // only when the drawing itself changed.
-            const v = elements.reduce((sum, e) => sum + e.version, 0);
+            const v = elements.reduce((sum: number, e: { version: number }) => sum + e.version, 0);
             if (v !== version.current) {
               version.current = v;
               onDrawingChange?.();
