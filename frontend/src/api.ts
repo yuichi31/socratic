@@ -20,6 +20,25 @@ export interface Chapter {
   key_concepts: string[];
 }
 
+export interface Citation {
+  slide_index: number;
+  claim: string;
+  verdict: "supported" | "outdated" | "incorrect" | "unclear";
+  note: string;
+  sources: { title: string; url: string }[];
+  checked_at: string;
+}
+
+export interface Diagram {
+  diagram_id: string;
+  slide_index: number;
+  title: string;
+  caption: string;
+  format: "mermaid" | "svg";
+  source: string;
+  created_at: string;
+}
+
 export interface ProjectDetail extends ProjectSummary {
   slides: { index: number; text: string }[];
   rolling_summary: string;
@@ -28,6 +47,28 @@ export interface ProjectDetail extends ProjectSummary {
   target_depth: Depth | null;
   baseline: string;
   exam_unlocked: boolean;
+  notes_markdown: string;
+  citations: Citation[];
+  diagrams: Diagram[];
+}
+
+export interface SessionUsage {
+  session_id: string;
+  started_at: string | null;
+  turns: number;
+  avg_first_audio_ms: number | null;
+  avg_stt_ms: number | null;
+  calls: number;
+  failed_calls: number;
+  cost_usd: number;
+  thinking_tokens: number;
+}
+
+export interface ProjectUsage {
+  project_id: string;
+  sessions: SessionUsage[];
+  calls: number;
+  cost_usd: number;
 }
 
 export type ItemKind = "short_answer" | "fill_blank" | "whiteboard" | "teach_back";
@@ -81,6 +122,7 @@ export interface Health {
   ok: boolean;
   llm_configured: boolean;
   speech_configured: boolean;
+  models?: Record<string, string | null>;
 }
 
 const send = (method: string, body?: unknown): RequestInit => ({
@@ -128,6 +170,7 @@ export const api = {
     fetch(`/api/projects/${enc(id)}/assignments/${enc(assignmentId)}/submit`, send("POST", { answers })).then((r) =>
       json<PublicAssignment>(r),
     ),
+  usage: (id: string) => fetch(`/api/projects/${enc(id)}/usage`).then((r) => json<ProjectUsage>(r)),
   slideUrl: (projectId: string, index: number) =>
     `/api/projects/${encodeURIComponent(projectId)}/slides/${index}.png`,
   sessionUrl: (projectId: string) => {

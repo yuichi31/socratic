@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { api, type Health, type ItemSubmission, type PublicAssignment } from "../api";
 import { useProject } from "../session/useProject";
 import { useTutorSession } from "../session/useTutorSession";
 import { AssignmentPanel } from "./assignment/AssignmentPanel";
 import { Composer } from "./Composer";
 import { CoursePanel } from "./CoursePanel";
+import { JobChips, StatsBadge } from "./SessionMeters";
 import { SlideViewer } from "./SlideViewer";
 import { TranscriptPanel } from "./TranscriptPanel";
 import { WhiteboardDrawer } from "./WhiteboardDrawer";
+
+// The Notes tab pulls in a Markdown renderer; load it on first use.
+const NotesPanel = lazy(() => import("./NotesPanel").then((m) => ({ default: m.NotesPanel })));
 
 const MODE_LABEL: Record<string, string> = {
   CALIBRATE: "Getting to know you",
@@ -17,7 +21,7 @@ const MODE_LABEL: Record<string, string> = {
   ASSIGNMENT_DEBRIEF: "Debriefing",
 };
 
-type Tab = "conversation" | "course" | "assignment";
+type Tab = "conversation" | "course" | "notes" | "assignment";
 
 interface Props {
   projectId: string;
@@ -27,8 +31,9 @@ interface Props {
 
 /**
  * Slide on the left; on the right, tabs for the conversation, the course
- * (outline, depth, checkpoints, exam) and the open assignment. Whiteboard
- * drawer on top.
+ * (outline, depth, checkpoints, exam), notes (Scribe notes, fact-checks,
+ * diagrams) and the open assignment. Whiteboard drawer on top; tutor diagrams
+ * open it and land beside the student's drawing.
  */
 export function StudyView({ projectId, health, onBack }: Props) {
   const session = useTutorSession(projectId);
@@ -40,20 +45,29 @@ export function StudyView({ projectId, health, onBack }: Props) {
   const [hideSlide, setHideSlide] = useState(false);
   const open: PublicAssignment | undefined = course.assignments.find((a) => a.assignment_id === openId);
 
-  // The tutor's tools can change calibration, depth or misconceptions: refresh after each turn.
+  // The tutor's tools and background jobs change calibration, depth, misconceptions,
+  // notes and fact-checks: refresh after each turn and each finished job.
   const { refresh } = course;
   useEffect(() => {
-    if (view.turnsCompleted > 0) refresh().catch(() => undefined);
-  }, [view.turnsCompleted, refresh]);
+    if (view.turnsCompleted > 0 || view.jobsFinished > 0) refresh().catch(() => undefined);
+  }, [view.turnsCompleted, view.jobsFinished, refresh]);
 
+  // Sketching puts the tutor in WHITEBOARD_CRITIQUE; opening the board to show a
+  // tutor diagram doesn't.
+  const [critiquing, setCritiquing] = useState(false);
   const openBoard = useCallback(() => {
     setBoardOpen(true);
+    setCritiquing(true);
     session.setMode("WHITEBOARD_CRITIQUE");
   }, [session]);
   const closeBoard = useCallback(() => {
     setBoardOpen(false);
-    session.setMode("EXPLAIN");
-  }, [session]);
+    if (critiquing) session.setMode("EXPLAIN");
+    setCritiquing(false);
+  }, [session, critiquing]);
+  useEffect(() => {
+    if (view.pendingDiagrams.length > 0) setBoardOpen(true);
+  }, [view.pendingDiagrams.length]);
 
   const showAssignment = (id: string | undefined) => {
     if (!id) return;
@@ -81,8 +95,10 @@ export function StudyView({ projectId, health, onBack }: Props) {
         {view.mode === "SOCRATIC_PROBE" && view.probeAttempts > 0 && (
           <span className="badge muted">attempt {view.probeAttempts + 1}</span>
         )}
+        <StatsBadge stats={view.stats} />
         <span className={`conn ${view.connected ? "on" : "off"}`}>{view.connected ? "connected" : "offline"}</span>
       </header>
+      <JobChips jobs={view.jobs} />
 
       {health && !health.llm_configured && (
         <div className="banner">
@@ -93,6 +109,7 @@ export function StudyView({ projectId, health, onBack }: Props) {
       {errors.length > 0 && (
         <div className="banner error" role="alert">
           {errors[errors.length - 1]}
+          {view.retryText && !course.error && <button onClick={() => void session.retry()}>Try again</button>}
           <button className="ghost" onClick={() => { session.dismissErrors(); course.clearError(); }}>Dismiss</button>
         </div>
       )}
@@ -106,6 +123,7 @@ export function StudyView({ projectId, health, onBack }: Props) {
           <nav className="tabs" role="tablist">
             <button role="tab" aria-selected={tab === "conversation"} onClick={() => setTab("conversation")}>Conversation</button>
             <button role="tab" aria-selected={tab === "course"} onClick={() => setTab("course")}>Course</button>
+            <button role="tab" aria-selected={tab === "notes"} onClick={() => setTab("notes")}>Notes</button>
             {open && <button role="tab" aria-selected={tab === "assignment"} onClick={() => setTab("assignment")}>
               {open.kind === "final_exam" ? "Exam" : "Checkpoint"}
             </button>}
@@ -126,6 +144,17 @@ export function StudyView({ projectId, health, onBack }: Props) {
               onOpenAssignment={showAssignment}
             />
           )}
+          {tab === "notes" && course.project && (
+            <Suspense fallback={<p className="muted">Loading notes…</p>}>
+            <NotesPanel
+              notes={course.project.notes_markdown ?? ""}
+              citations={course.project.citations ?? []}
+              diagrams={course.project.diagrams ?? []}
+              onGoToSlide={session.goToSlide}
+              onShowDiagram={(d) => void session.showDiagram(d.format, d.source, d.title, d.caption)}
+            />
+            </Suspense>
+          )}
           {tab === "assignment" && open && (
             <AssignmentPanel
               key={open.assignment_id + open.status}
@@ -141,7 +170,13 @@ export function StudyView({ projectId, health, onBack }: Props) {
       </main>
 
       <Composer mic={view.mic} disabled={!view.connected} onToggleMic={session.toggleMic} onSend={session.sendText} onOpenWhiteboard={openBoard} />
-      <WhiteboardDrawer open={boardOpen} onClose={closeBoard} onSend={(png) => session.sendWhiteboard(png)} />
+      <WhiteboardDrawer
+        open={boardOpen}
+        onClose={closeBoard}
+        onSend={(png) => session.sendWhiteboard(png)}
+        pending={view.pendingDiagrams}
+        onPlaced={session.diagramsPlaced}
+      />
     </div>
   );
 }

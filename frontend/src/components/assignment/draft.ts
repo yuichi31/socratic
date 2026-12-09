@@ -31,7 +31,7 @@ export function isAnswered(item: PublicItem, draft: Draft | undefined, hasDrawin
 export async function buildSubmission(
   items: PublicItem[],
   drafts: Record<string, Draft>,
-  canvases: Record<string, WhiteboardHandle | null>,
+  canvases: Record<string, Pick<WhiteboardHandle, "exportPng"> | null>,
 ): Promise<Record<string, ItemSubmission>> {
   const out: Record<string, ItemSubmission> = {};
   for (const item of items) {

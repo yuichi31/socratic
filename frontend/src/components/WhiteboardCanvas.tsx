@@ -1,30 +1,41 @@
 import { forwardRef, lazy, Suspense, useImperativeHandle, useRef } from "react";
 import "@excalidraw/excalidraw/index.css";
+import { placeBeside, type SceneElement, type SceneFiles } from "../whiteboard/diagrams";
 
 // Excalidraw is large; it loads the first time any canvas mounts.
 const Excalidraw = lazy(() => import("@excalidraw/excalidraw").then((m) => ({ default: m.Excalidraw })));
 
 type ExcalidrawAPI = {
-  getSceneElements: () => readonly { version: number }[];
+  getSceneElements: () => readonly SceneElement[];
   getAppState: () => Record<string, unknown>;
   getFiles: () => Record<string, unknown>;
+  updateScene: (scene: { elements: readonly unknown[] }) => void;
+  addFiles: (files: unknown[]) => void;
+  scrollToContent: (target?: readonly unknown[], opts?: { fitToContent?: boolean; animate?: boolean }) => void;
 };
 
 export interface WhiteboardHandle {
   /** PNG of the current drawing, or null when the canvas is empty. */
   exportPng: () => Promise<Blob | null>;
+  /** Add elements (e.g. a tutor diagram) beside the current drawing and scroll to them. */
+  addElements: (elements: readonly SceneElement[], files: SceneFiles) => void;
 }
 
 interface Props {
   /** Called when the drawing itself changes (not on pointer moves or UI state). */
   onDrawingChange?: () => void;
+  /** Called once the canvas is ready to take elements. */
+  onReady?: () => void;
 }
 
 /**
  * One Excalidraw canvas with PNG export. Used by the tutor's whiteboard drawer,
  * whiteboard-challenge items and the final exam's teach-back.
  */
-export const WhiteboardCanvas = forwardRef<WhiteboardHandle, Props>(function WhiteboardCanvas({ onDrawingChange }, ref) {
+export const WhiteboardCanvas = forwardRef<WhiteboardHandle, Props>(function WhiteboardCanvas(
+  { onDrawingChange, onReady },
+  ref,
+) {
   const apiRef = useRef<ExcalidrawAPI | null>(null);
   const version = useRef(0);
 
@@ -41,13 +52,26 @@ export const WhiteboardCanvas = forwardRef<WhiteboardHandle, Props>(function Whi
         mimeType: "image/png",
       });
     },
+    addElements: (elements, files) => {
+      const api = apiRef.current;
+      if (!api) return;
+      const fileList = Object.values(files);
+      if (fileList.length) api.addFiles(fileList);
+      const existing = api.getSceneElements().filter((e) => !(e as { isDeleted?: boolean }).isDeleted);
+      const placed = placeBeside(existing, elements);
+      api.updateScene({ elements: [...api.getSceneElements(), ...placed] });
+      api.scrollToContent(placed, { fitToContent: true, animate: true });
+    },
   }));
 
   return (
     <div className="whiteboard-canvas">
       <Suspense fallback={<p className="muted">Loading whiteboard…</p>}>
         <Excalidraw
-          excalidrawAPI={(api) => (apiRef.current = api as unknown as ExcalidrawAPI)}
+          excalidrawAPI={(api) => {
+            apiRef.current = api as unknown as ExcalidrawAPI;
+            onReady?.();
+          }}
           UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false } }}
           onChange={(elements) => {
             // Excalidraw fires onChange for pointer moves and UI state too; react

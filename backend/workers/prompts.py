@@ -12,8 +12,9 @@ VISUAL_SYSTEM = (
 
 MERMAID_RULES = (
     "Write Mermaid source (no ``` fences). Use ONLY `flowchart TD`, `flowchart LR`, `sequenceDiagram` or "
-    "`classDiagram`. At most 12 nodes. Labels of 1-5 words; put any label containing punctuation in double "
-    'quotes, e.g. A["CPU (core 0)"]. No styling, classDef, click, links, HTML or %%{init}%% directives.'
+    "`classDiagram`. At most 12 nodes. Labels of 1-5 words. In flowcharts, put a node label containing "
+    'punctuation in double quotes, e.g. A["CPU (core 0)"]; never quote sequenceDiagram message text (quotes are '
+    "shown literally there). No styling, classDef, click, links, HTML or %%{init}%% directives."
 )
 
 SVG_RULES = (

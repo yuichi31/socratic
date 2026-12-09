@@ -6,18 +6,33 @@
 //   2. VAD confirms speech  -> stop audio, send {interrupt, turn_id, spoken_ms}
 //      VAD misfire (cough)  -> resume tutor audio
 //   3. utterance ends       -> send it as WAV; the server transcribes it
+//
+// Diagrams (the Visual Worker): the server sends diagram_render; we render it
+// (Mermaid -> Excalidraw shapes, or SVG) and send back a PNG for its vision
+// check. When it passes, "diagram" arrives and the cached rendering is queued
+// for the whiteboard (pendingDiagrams).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { Mic } from "../audio/mic";
 import { PcmPlayer } from "../audio/player";
 import { blobToBase64, bytesToBase64 } from "../audio/wav";
-import type { ClientMessage, ServerMessage, TutorMode } from "../protocol";
+import type { ClientMessage, ServerMessage, SessionStats, TutorMode } from "../protocol";
+import { renderDiagram, type RenderedDiagram } from "../whiteboard/diagrams";
+import { upsertJob, type JobView } from "./jobs";
 import { appendTutorText, markInterrupted, type TranscriptEntry } from "./transcript";
 
 export type { TranscriptEntry } from "./transcript";
 
 export type MicState = "off" | "starting" | "listening" | "hearing" | "error";
+
+/** A diagram that passed the vision check, waiting to be placed on the whiteboard. */
+export interface PendingDiagram {
+  key: string;
+  title: string;
+  caption: string;
+  rendered: RenderedDiagram;
+}
 
 export interface SessionView {
   connected: boolean;
@@ -31,6 +46,11 @@ export interface SessionView {
   errors: string[];
   mic: MicState;
   turnsCompleted: number; // bumps on every turn_end (lets the UI refresh project data)
+  jobs: JobView[];
+  jobsFinished: number; // bumps when a background job finishes (refresh notes/citations)
+  stats: SessionStats | null;
+  retryText: string | null; // what to resend when the last turn failed before the tutor spoke
+  pendingDiagrams: PendingDiagram[];
 }
 
 const INITIAL: SessionView = {
@@ -45,6 +65,11 @@ const INITIAL: SessionView = {
   errors: [],
   mic: "off",
   turnsCompleted: 0,
+  jobs: [],
+  jobsFinished: 0,
+  stats: null,
+  retryText: null,
+  pendingDiagrams: [],
 };
 
 export function useTutorSession(projectId: string) {
@@ -54,6 +79,7 @@ export function useTutorSession(projectId: string) {
   const mic = useRef(new Mic());
   const activeTurn = useRef<string | null>(null); // latest turn (for routing audio)
   const generating = useRef(false); // server still producing the active turn
+  const renders = useRef(new Map<string, RenderedDiagram>()); // `${job_id}:${attempt}` -> rendering
 
   const send = useCallback((message: ClientMessage) => {
     if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(message));
@@ -102,11 +128,58 @@ export function useTutorSession(projectId: string) {
         break;
       case "error":
         if (msg.turn_id) generating.current = false;
-        setView((v) => ({ ...v, thinking: false }));
+        setView((v) => ({ ...v, thinking: false, retryText: msg.retry_text ?? null }));
         pushError(msg.message);
         break;
+      case "job": {
+        const finished = msg.status !== "dispatched";
+        setView((v) => ({
+          ...v,
+          jobs: upsertJob(v.jobs, msg),
+          jobsFinished: v.jobsFinished + (finished ? 1 : 0),
+        }));
+        break;
+      }
+      case "diagram_render":
+        void renderForCheck(msg.job_id, msg.attempt, msg.format, msg.source);
+        break;
+      case "diagram":
+        void queueDiagram(msg.job_id, msg.attempt, msg.format, msg.source, msg.title, msg.caption);
+        break;
+      case "stats": {
+        const { type: _type, ...stats } = msg;
+        setView((v) => ({ ...v, stats }));
+        break;
+      }
     }
+    // renderForCheck / queueDiagram only use refs and setView, so they are stable
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pushError]);
+
+  // --- diagrams --------------------------------------------------------------
+
+  async function renderForCheck(jobId: string, attempt: number, format: "mermaid" | "svg", source: string) {
+    try {
+      const rendered = await renderDiagram(format, source);
+      renders.current.set(`${jobId}:${attempt}`, rendered);
+      send({ type: "diagram_rendered", job_id: jobId, attempt, png: await blobToBase64(rendered.png) });
+    } catch (err) {
+      send({ type: "diagram_rendered", job_id: jobId, attempt, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  async function queueDiagram(
+    jobId: string, attempt: number, format: "mermaid" | "svg", source: string, title: string, caption: string,
+  ) {
+    const key = `${jobId}:${attempt}`;
+    try {
+      const rendered = renders.current.get(key) ?? (await renderDiagram(format, source));
+      renders.current.delete(key);
+      setView((v) => ({ ...v, pendingDiagrams: [...v.pendingDiagrams, { key, title, caption, rendered }] }));
+    } catch (err) {
+      pushError(`Couldn't show the diagram: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
 
   // --- connection ----------------------------------------------------------
 
@@ -145,8 +218,33 @@ export function useTutorSession(projectId: string) {
   const sendText = useCallback(async (text: string) => {
     await player.current.unlock();
     interruptTutor();
+    setView((v) => ({ ...v, retryText: null }));
     send({ type: "text", text });
   }, [interruptTutor, send]);
+
+  /** Resend what the student said when the last turn failed before the tutor answered. */
+  const retry = useCallback(async () => {
+    const text = view.retryText;
+    if (!text) return;
+    setView((v) => ({ ...v, errors: [], retryText: null }));
+    await sendText(text);
+  }, [view.retryText, sendText]);
+
+  /** Show a saved diagram again (Notes tab). */
+  const showDiagram = useCallback(async (format: "mermaid" | "svg", source: string, title: string, caption: string) => {
+    try {
+      const rendered = await renderDiagram(format, source);
+      const key = `saved:${Date.now()}`;
+      setView((v) => ({ ...v, pendingDiagrams: [...v.pendingDiagrams, { key, title, caption, rendered }] }));
+    } catch (err) {
+      pushError(`Couldn't show the diagram: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, [pushError]);
+
+  /** The whiteboard placed these diagrams. */
+  const diagramsPlaced = useCallback((keys: string[]) => {
+    setView((v) => ({ ...v, pendingDiagrams: v.pendingDiagrams.filter((d) => !keys.includes(d.key)) }));
+  }, []);
 
   const toggleMic = useCallback(async () => {
     if (view.mic === "listening" || view.mic === "hearing") {
@@ -191,7 +289,7 @@ export function useTutorSession(projectId: string) {
     send({ type: "whiteboard", png: await blobToBase64(png), summary: summary ?? null });
   }, [send]);
 
-  const dismissErrors = useCallback(() => setView((v) => ({ ...v, errors: [] })), []);
+  const dismissErrors = useCallback(() => setView((v) => ({ ...v, errors: [], retryText: null })), []);
 
   /** Ask the tutor to go through a graded assignment's mistakes. */
   const debrief = useCallback(async (assignmentId: string) => {
@@ -206,5 +304,8 @@ export function useTutorSession(projectId: string) {
     setView((v) => ({ ...v, mic: "off" }));
   }, []);
 
-  return { view, sendText, toggleMic, goToSlide, setMode, sendWhiteboard, dismissErrors, debrief, stopMic };
+  return {
+    view, sendText, toggleMic, goToSlide, setMode, sendWhiteboard, dismissErrors, debrief, stopMic,
+    retry, showDiagram, diagramsPlaced,
+  };
 }

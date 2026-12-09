@@ -16,7 +16,8 @@ export type ClientMessage =
   | { type: "slide"; index: number }
   | { type: "whiteboard"; png: string; summary?: string | null }
   | { type: "mode"; mode: TutorMode }
-  | { type: "debrief"; assignment_id: string };
+  | { type: "debrief"; assignment_id: string }
+  | { type: "diagram_rendered"; job_id: string; attempt: number; png?: string | null; error?: string | null };
 
 // server -> client
 export type ServerMessage =
@@ -35,4 +36,43 @@ export type ServerMessage =
   | { type: "audio"; turn_id: string; seq: number; sample_rate: number; data: string }
   | { type: "turn_end"; turn_id: string; mode: TutorMode; probe_attempts: number; tool_calls: string[] }
   | { type: "interrupted"; turn_id: string; heard_text: string }
-  | { type: "error"; message: string; turn_id?: string | null; fatal: boolean };
+  | { type: "error"; message: string; turn_id?: string | null; fatal: boolean; retry_text?: string | null }
+  | { type: "job"; job_id: string; kind: string; status: JobStatus; summary?: string | null; error?: string | null }
+  | { type: "diagram_render"; job_id: string; attempt: number; format: DiagramFormat; source: string }
+  | {
+      type: "diagram";
+      job_id: string;
+      attempt: number;
+      diagram_id: string;
+      slide_index: number;
+      format: DiagramFormat;
+      source: string;
+      title: string;
+      caption: string;
+    }
+  | ({ type: "stats" } & SessionStats);
+
+export type JobStatus = "dispatched" | "completed" | "failed" | "cancelled";
+export type DiagramFormat = "mermaid" | "svg";
+
+export interface TurnStats {
+  turn_id: string;
+  stt_ms?: number | null;
+  first_sentence_ms?: number | null;
+  first_audio_ms?: number | null;
+  total_ms?: number | null;
+  model_calls: number;
+}
+
+export interface SessionStats {
+  cost_usd: number;
+  calls: number;
+  failed_calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  thinking_tokens: number;
+  search_queries: number;
+  unpriced_calls: number;
+  by_role: Record<string, number>;
+  last_turn?: TurnStats | null;
+}
