@@ -75,6 +75,12 @@ MUTANTS = [
         'return {"status": "dispatched", "job_id": job.job_id}',
         'return {"status": "done"}',
     ),
+    Mutant(
+        "grader verdict ignores the partial threshold",
+        "backend/curriculum/grading.py",
+        'return "partial" if score >= PARTIAL_AT else "incorrect"',
+        'return "incorrect"',
+    ),
 ]
 
 
