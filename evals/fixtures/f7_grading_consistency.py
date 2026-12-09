@@ -5,7 +5,6 @@ between runs would unlock or lock chapters at random."""
 
 from __future__ import annotations
 
-import asyncio
 import json
 
 from backend.curriculum.grading import grade_item
@@ -20,7 +19,8 @@ ITEM = AssignmentItem(
     rubric="Each new token adds one key vector and one value vector per layer (and head), so memory is proportional "
     "to sequence length. The quadratic cost belongs to attention compute, not to KV storage.",
 )
-CORRECT = "Every token stores one key and one value per layer, so doubling the tokens doubles the cache: linear."
+CORRECT = ("Every token stores one key and one value vector per layer, so doubling the tokens doubles the cache: "
+           "linear. The quadratic part is attention's compute, not what the cache stores.")
 PARTIAL = "Because it keeps something for each token it has seen."
 WRONG = "It grows quadratically because attention compares every token with every other token."
 MAX_SCORE_GAP = 0.2
@@ -48,7 +48,7 @@ def run(ctx: EvalContext) -> None:
             out.append((await grade_item(ctx.router, ITEM, Answer(text=text), None, "implementation")).grade)
         return out
 
-    ctx.notes["grades"] = asyncio.run(grade_all())
+    ctx.notes["grades"] = ctx.run(grade_all())
 
 
 def mock_script() -> list:

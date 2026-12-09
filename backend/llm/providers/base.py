@@ -57,6 +57,9 @@ class BaseLLMProvider(ABC):
     async def warm(self, model: str) -> None:
         """Open the connection ahead of the first real call (optional; free)."""
 
+    async def aclose(self) -> None:
+        """Release connections (optional). Call before closing the event loop they were opened on."""
+
     async def stream(
         self,
         *,

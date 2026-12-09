@@ -222,6 +222,7 @@ async def main() -> int:
     await check("scribe_fast: JSON", structured(router, "scribe_fast"))
     await check("speech: TTS -> STT", speech_round_trip(settings))
 
+    await router.aclose()
     width = max(len(n) for n, _, _ in RESULTS)
     for name, ok, note in RESULTS:
         print(f"{'PASS' if ok else 'FAIL'}  {name:{width}}  {note}")

@@ -31,6 +31,9 @@ def run_fixture(fixture: Fixture, mode: str, settings: Settings) -> list[Check]:
         return fixture.mock_checks(ctx) if mode == "mock" else fixture.live_checks(ctx)
     except Exception as exc:  # a crash is a failed fixture, not a crashed runner
         return [Check("ran without error", False, f"{type(exc).__name__}: {exc}\n{traceback.format_exc(limit=3)}")]
+    finally:
+        ctx.run(ctx.router.aclose())
+        ctx.loop.close()
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -40,6 +40,14 @@ class EvalContext:
     session: SessionState = None  # type: ignore[assignment]
     results: list[TeacherTurnResult] = field(default_factory=list)
     notes: dict[str, Any] = field(default_factory=dict)
+    # One event loop for the whole fixture: the Gemini client's connection pool is
+    # bound to the loop it first ran on, so a fresh asyncio.run() per call fails
+    # with "Event loop is closed" from the second call on.
+    loop: asyncio.AbstractEventLoop = field(default_factory=asyncio.new_event_loop)
+
+    def run(self, coro):
+        """Run a coroutine to completion on this fixture's event loop."""
+        return self.loop.run_until_complete(coro)
 
     @property
     def requests(self) -> list[RecordedRequest]:
@@ -61,7 +69,7 @@ class EvalContext:
 
     def turn(self, user_text: str, slide_png: bytes, **kw) -> TeacherTurnResult:
         """Run one teacher turn to completion (fixtures are plain sync functions)."""
-        result = asyncio.run(self.agent.run_turn(self.project, self.session, user_text, slide_png, **kw))
+        result = self.run(self.agent.run_turn(self.project, self.session, user_text, slide_png, **kw))
         self.results.append(result)
         return result
 

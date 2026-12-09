@@ -80,6 +80,11 @@ class ModelRouter:
                 raise RoutingError(f"provider {name!r} is not registered")
         return self._providers[name]
 
+    async def aclose(self) -> None:
+        """Close every provider's connections (scripts and evals that own their event loop)."""
+        for provider in self._providers.values():
+            await provider.aclose()
+
     async def warm(self, role: Role) -> None:
         """Best-effort: open the role's connection before the first turn."""
         provider, model = self.resolve(role)

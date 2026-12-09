@@ -317,6 +317,9 @@ class GeminiProvider(BaseLLMProvider):
         # A metadata lookup: free, and it leaves a pooled HTTPS connection open.
         await self.client.aio.models.get(model=model)
 
+    async def aclose(self) -> None:
+        await self.client.aio.aclose()
+
     async def stream(
         self,
         *,
