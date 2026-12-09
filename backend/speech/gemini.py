@@ -137,8 +137,10 @@ class GeminiTTS(TTSProvider):
     async def warm(self) -> None:
         await _warm(self.client, self.model)
 
-    async def synthesize(self, text: str, *, style: Optional[str] = None) -> AsyncIterator[AudioChunk]:
-        contents, config = tts_request(text, style or self.default_style, self.voice)
+    async def synthesize(
+        self, text: str, *, style: Optional[str] = None, voice: Optional[str] = None
+    ) -> AsyncIterator[AudioChunk]:
+        contents, config = tts_request(text, style or self.default_style, voice or self.voice)
         produced = False
         for attempt in range(MAX_RETRIES + 1):
             events = None

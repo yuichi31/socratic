@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { api, type Health, type ItemSubmission, type PublicAssignment } from "../api";
 import { useProject } from "../session/useProject";
-import { useTutorSession } from "../session/useTutorSession";
+import { useTutorSession, VOICE_OPTIONS } from "../session/useTutorSession";
 import { AssignmentPanel } from "./assignment/AssignmentPanel";
 import { Composer } from "./Composer";
 import { CoursePanel } from "./CoursePanel";
@@ -36,8 +36,7 @@ function formatRate(rate: number): string {
 }
 
 /**
- * Slide deck on the left; glass workspace tabs on the right (conversation,
- * course outline/checkpoints, notes/citations, active assignment).
+ * Slide deck + transparent annotation/whiteboard overlays on the left; glass workspace tabs on the right.
  */
 export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }: Props) {
   const session = useTutorSession(projectId, { llmConfigured: Boolean(health?.llm_configured) });
@@ -45,6 +44,7 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
   const { view } = session;
   const [tab, setTab] = useState<Tab>("conversation");
   const [boardOpen, setBoardOpen] = useState(false);
+  const [annotating, setAnnotating] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [hideSlide, setHideSlide] = useState(false);
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
@@ -65,6 +65,7 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
   // tutor diagram doesn't.
   const [critiquing, setCritiquing] = useState(false);
   const openBoard = useCallback(() => {
+    setAnnotating(false);
     setBoardOpen(true);
     setCritiquing(true);
     session.setMode("WHITEBOARD_CRITIQUE");
@@ -74,8 +75,24 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
     if (critiquing) session.setMode("EXPLAIN");
     setCritiquing(false);
   }, [session, critiquing]);
+  const toggleAnnotate = useCallback(() => {
+    setAnnotating((prev) => {
+      const next = !prev;
+      if (next) {
+        setBoardOpen(false);
+        setCritiquing(false);
+        session.setMode("WHITEBOARD_CRITIQUE");
+      } else {
+        session.setMode("EXPLAIN");
+      }
+      return next;
+    });
+  }, [session]);
   useEffect(() => {
-    if (view.pendingDiagrams.length > 0) setBoardOpen(true);
+    if (view.pendingDiagrams.length > 0) {
+      setAnnotating(false);
+      setBoardOpen(true);
+    }
   }, [view.pendingDiagrams.length]);
   useEffect(() => {
     if (tab !== "assignment") setHideSlide(false);
@@ -156,6 +173,19 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
         >
           Auto
         </button>
+        <select
+          className="voice-select small"
+          value={session.voice}
+          onChange={(e) => session.setVoice(e.target.value)}
+          aria-label="Professor voice"
+          title="Choose professor voice"
+        >
+          {VOICE_OPTIONS.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.label}
+            </option>
+          ))}
+        </select>
         <label className="speed-control" title="Tutor speech speed">
           <span className="muted small">Speed</span>
           <input
@@ -197,10 +227,20 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
             projectId={projectId}
             index={view.slideIndex}
             total={view.totalSlides}
+            annotating={annotating}
             onNavigate={session.goToSlide}
             onNarrate={health?.llm_configured ? session.narrateCurrentSlide : undefined}
+            onToggleAnnotate={toggleAnnotate}
+            onSendAnnotation={session.sendWhiteboard}
           />
           {hideSlide && <div className="slide-cover">Slide hidden: answer from memory.</div>}
+          <WhiteboardDrawer
+            open={boardOpen}
+            onClose={closeBoard}
+            onSend={(png) => session.sendWhiteboard(png)}
+            pending={view.pendingDiagrams}
+            onPlaced={session.diagramsPlaced}
+          />
         </div>
         <div className={darkMode ? "side dark-chat" : "side"}>
           <div className="tabs-bar">
@@ -282,13 +322,6 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
         onToggleMic={session.toggleMic}
         onSend={session.sendText}
         onOpenWhiteboard={openBoard}
-      />
-      <WhiteboardDrawer
-        open={boardOpen}
-        onClose={closeBoard}
-        onSend={(png) => session.sendWhiteboard(png)}
-        pending={view.pendingDiagrams}
-        onPlaced={session.diagramsPlaced}
       />
     </div>
   );

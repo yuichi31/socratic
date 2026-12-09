@@ -251,13 +251,35 @@ button.on { background: var(--accent-solid); border-color: var(--accent-solid); 
 .slide-pane > .slide-viewer { flex: 1; }
 .slide-viewer { display: flex; flex-direction: column; min-height: 0; gap: 0.55rem; align-items: center; }
 .slide-frame {
-  flex: 1; width: 100%; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0.35rem;
+  position: relative; flex: 1; width: 100%; min-height: 0;
+  display: flex; align-items: center; justify-content: center; padding: 0.35rem;
 }
 .slide-frame img {
   max-width: 100%; max-height: 100%; object-fit: contain; background: #ffffff;
   border-radius: 12px; border: 1px solid var(--line); box-shadow: var(--shadow-md);
 }
 .slide-img { animation: slideIn 0.22s var(--ease) both; }
+.slide-annotator-canvas {
+  position: absolute; z-index: 6; border-radius: 12px; touch-action: none;
+}
+.slide-annotator-canvas.interactive { cursor: crosshair; pointer-events: auto; }
+.slide-annotator-canvas.passive { pointer-events: none; }
+.annotator-bar {
+  position: absolute; top: 0.65rem; left: 50%; transform: translateX(-50%); z-index: 12;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 0.35rem; padding: 0.32rem 0.6rem;
+  width: max-content; max-width: calc(100% - 1.5rem);
+  border-radius: 16px;
+}
+.annotator-bar .annotator-status {
+  font-size: 0.78rem; color: var(--accent); padding: 0 0.25rem; white-space: nowrap;
+}
+.annotator-tools, .annotator-colors { display: flex; align-items: center; gap: 0.25rem; }
+.color-dot {
+  width: 1.05rem; height: 1.05rem; min-width: 1.05rem; padding: 0; border-radius: 50%;
+  border: 2px solid transparent; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+.color-dot.selected { border-color: #ffffff; box-shadow: 0 0 0 2px var(--ink); transform: scale(1.1); }
 .slide-progress { width: min(320px, 80%); height: 3px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .slide-progress-fill { height: 100%; background: var(--accent-solid); transition: width 0.28s var(--ease); }
 .slide-nav {
@@ -354,14 +376,16 @@ button.on { background: var(--accent-solid); border-color: var(--accent-solid); 
 .mic.hearing .dot { background: #dc2626; box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.22); }
 .mic.error .dot { background: var(--error); }
 
-/* whiteboard drawer */
+/* whiteboard overlay (confined inside .slide-pane so chat stays visible) */
 .whiteboard {
-  position: fixed; inset: 7vh 4vw; z-index: 30; display: flex; flex-direction: column;
+  position: absolute; inset: 0.35rem; z-index: 25; display: flex; flex-direction: column;
   background: var(--glass-strong); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.28);
-  transform: translateY(110vh) scale(0.98); transition: transform 0.28s var(--ease), visibility 0.28s; visibility: hidden;
+  border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.24);
+  transform: translateY(16px) scale(0.98); opacity: 0;
+  transition: transform 0.24s var(--ease), opacity 0.2s ease, visibility 0.24s; visibility: hidden;
 }
-.whiteboard.open { transform: none; visibility: visible; }
+.whiteboard.open { transform: none; opacity: 1; visibility: visible; }
+.whiteboard.open.translucent { opacity: 0.86; }
 .whiteboard header { display: flex; align-items: center; gap: 0.75rem; padding: 0.65rem 1rem; border-bottom: 1px solid var(--line); }
 .whiteboard .canvas { flex: 1; min-height: 0; position: relative; }
 
@@ -445,7 +469,12 @@ button.on { background: var(--accent-solid); border-color: var(--accent-solid); 
 .badge.verdict-unclear { background: var(--bg); color: var(--muted); }
 .diagram-list { margin: 0; padding-left: 1.1rem; }
 
-/* Speech speed slider & scoped dark-chat overrides */
+/* Voice picker, speed slider & scoped dark-chat overrides */
+.voice-select {
+  font: inherit; font-size: 0.82rem; padding: 0.24rem 0.55rem; border-radius: 999px;
+  background: var(--panel); color: var(--ink); border: 1px solid var(--line); cursor: pointer;
+}
+.voice-select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .speed-control { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
 .speed-control input[type="range"] {
   -webkit-appearance: none; appearance: none; width: 5.2rem; height: 4px;

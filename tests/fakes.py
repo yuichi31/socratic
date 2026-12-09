@@ -33,11 +33,15 @@ class FakeTTS(TTSProvider):
     delay: float = 0.0
     fail: bool = False
     spoken: list = field(default_factory=list)
+    styles: list = field(default_factory=list)
+    voices: list = field(default_factory=list)
 
-    async def synthesize(self, text: str, *, style: Optional[str] = None):
+    async def synthesize(self, text: str, *, style: Optional[str] = None, voice: Optional[str] = None):
         if self.fail:
             raise SpeechError("TTS down")
         self.spoken.append(text)
+        self.styles.append(style)
+        self.voices.append(voice)
         samples = int(RATE * MS_PER_WORD / 1000) * len(text.split())
         for _ in range(2):  # two chunks per sentence
             if self.delay:

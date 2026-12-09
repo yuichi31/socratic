@@ -1,16 +1,31 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { api } from "../api";
+import { SlideAnnotator } from "./SlideAnnotator";
 
 interface Props {
   projectId: string;
   index: number;
   total: number;
+  annotating?: boolean;
   onNavigate: (index: number) => void;
   onNarrate?: () => void;
+  onToggleAnnotate?: () => void;
+  onSendAnnotation?: (png: Blob, summary?: string) => Promise<void> | void;
 }
 
-/** The current slide, preloading neighbours for instant transitions and crisp navigation. */
-export function SlideViewer({ projectId, index, total, onNavigate, onNarrate }: Props) {
+/** The current slide, preloading neighbours for instant transitions, plus inline slide annotation. */
+export function SlideViewer({
+  projectId,
+  index,
+  total,
+  annotating = false,
+  onNavigate,
+  onNarrate,
+  onToggleAnnotate,
+  onSendAnnotation,
+}: Props) {
+  const imgRef = useRef<HTMLImageElement>(null);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -40,7 +55,24 @@ export function SlideViewer({ projectId, index, total, onNavigate, onNarrate }: 
     <section className="slide-viewer">
       <div className="slide-frame">
         {total > 0 ? (
-          <img key={`${projectId}:${index}`} className="slide-img" src={api.slideUrl(projectId, index)} alt={`Slide ${index + 1}`} />
+          <>
+            <img
+              ref={imgRef}
+              key={`${projectId}:${index}`}
+              className="slide-img"
+              src={api.slideUrl(projectId, index)}
+              alt={`Slide ${index + 1}`}
+            />
+            {onSendAnnotation && onToggleAnnotate && (
+              <SlideAnnotator
+                active={annotating}
+                slideIndex={index}
+                imgRef={imgRef}
+                onSend={onSendAnnotation}
+                onClose={onToggleAnnotate}
+              />
+            )}
+          </>
         ) : (
           <p className="muted">This deck has no slides.</p>
         )}
@@ -58,6 +90,17 @@ export function SlideViewer({ projectId, index, total, onNavigate, onNarrate }: 
         <button className="nav-btn" onClick={() => onNavigate(index + 1)} disabled={index >= total - 1} aria-label="Next slide">
           →
         </button>
+        {onToggleAnnotate && total > 0 && (
+          <button
+            type="button"
+            className={annotating ? "ghost small toggle-pill on" : "ghost small toggle-pill"}
+            aria-pressed={annotating}
+            onClick={onToggleAnnotate}
+            title="Draw directly on top of the slide"
+          >
+            Annotate
+          </button>
+        )}
         {onNarrate && total > 0 && (
           <button type="button" className="ghost small narrate-btn" onClick={onNarrate} title="Have the professor explain this slide now">
             Narrate

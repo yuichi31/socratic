@@ -53,6 +53,7 @@ from backend.jobs.registry import JobRegistry
 from backend.llm.history import strip_images, trim_and_sanitize_turns
 from backend.llm.providers.base import ProviderError
 from backend.llm.router import ModelRouter
+from backend.speech.cadence import CadenceParser, default_cadence, strip_cadence_tag
 from backend.llm.schemas import (
     CanonicalMessage,
     ForcedTool,
@@ -84,6 +85,7 @@ class TeacherTurnResult:
     failed: bool = False  # a model call failed before anything was spoken; the turn was not recorded
     calibrated: bool = False  # set_calibration succeeded this turn
     misconception_logged: bool = False  # the assessment step logged a misconception
+    cadence: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -91,6 +93,7 @@ class SentenceEvent:
     turn_id: str
     seq: int  # 0-based position of this sentence in the turn
     text: str
+    cadence: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -258,21 +261,45 @@ class TeacherAgent:
                 turn.result.calibrated = True
             return outcome
 
+        chapter = (
+            turn.ctx.project.chapter(turn.ctx.session.active_chapter_id)
+            if turn.ctx.session.active_chapter_id
+            else turn.ctx.project.chapter_for_slide(turn.ctx.session.current_slide_index)
+        )
+        fallback_cadence = default_cadence(turn.result.directive, chapter.depth if chapter else None)
+
         for step in range(MAX_REPLY_STEPS):
             choice: ToolChoice = "none" if step == MAX_REPLY_STEPS - 1 else "auto"
             splitter = SentenceSplitter()
+            parser = CadenceParser() if not turn.spoken and turn.result.cadence is None else None
             message: Optional[CanonicalMessage] = None
             async for event in self._stream(turn, turn.result.directive, tools, choice):
                 if isinstance(event, TextDelta):
-                    turn.in_flight += event.text
-                    for sentence in splitter.feed(event.text):
-                        yield self._emit(turn, sentence)
+                    chunk = parser.feed(event.text) if parser is not None else event.text
+                    if parser is not None and parser.cadence and turn.result.cadence is None:
+                        turn.result.cadence = parser.cadence
+                    if chunk:
+                        turn.in_flight += chunk
+                        for sentence in splitter.feed(chunk):
+                            yield self._emit(turn, sentence, fallback_cadence)
                 else:
                     message = event.message.model_copy(update={"turn_id": turn.turn_id})
+            if parser is not None:
+                tail = parser.flush()
+                if tail:
+                    turn.in_flight += tail
+                    for sentence in splitter.feed(tail):
+                        yield self._emit(turn, sentence, fallback_cadence)
             for sentence in splitter.flush():
-                yield self._emit(turn, sentence)
+                yield self._emit(turn, sentence, fallback_cadence)
             if message is None:
                 raise ProviderError("provider stream ended without a final ModelResponse")
+            if parser is not None:
+                parsed, message = self._strip_message_cadence(message)
+                if parsed and turn.result.cadence is None:
+                    turn.result.cadence = parsed
+            if turn.result.cadence is None:
+                turn.result.cadence = fallback_cadence
             turn.messages.append(message)
             turn.in_flight = ""
             if not message.tool_calls:
@@ -298,10 +325,30 @@ class TeacherAgent:
     # building blocks
 
     @staticmethod
-    def _emit(turn: _Turn, sentence: str) -> SentenceEvent:
-        event = SentenceEvent(turn.turn_id, len(turn.spoken), sentence)
+    def _emit(turn: _Turn, sentence: str, default: Optional[str] = None) -> SentenceEvent:
+        cadence = turn.result.cadence or default
+        turn.result.cadence = cadence
+        event = SentenceEvent(turn.turn_id, len(turn.spoken), sentence, cadence=cadence)
         turn.spoken.append(sentence)
         return event
+
+    @staticmethod
+    def _strip_message_cadence(message: CanonicalMessage) -> tuple[Optional[str], CanonicalMessage]:
+        parts = []
+        found: Optional[str] = None
+        done = False
+        for part in message.parts:
+            if not done and isinstance(part, TextPart) and part.text:
+                done = True
+                found, clean = strip_cadence_tag(part.text)
+                if found is not None:
+                    if clean or part.provider_metadata:
+                        parts.append(part.model_copy(update={"text": clean}))
+                    continue
+            parts.append(part)
+        if found is None:
+            return None, message
+        return found, message.model_copy(update={"parts": parts})
 
     def _request(self, turn: _Turn, directive: str) -> tuple[list[CanonicalMessage], str]:
         turn.result.model_calls += 1

@@ -48,6 +48,7 @@ from backend.jobs.registry import Job, JobContext
 from backend.llm.router import ModelCallError
 from backend.services import Services
 from backend.speech.base import SpeechError
+from backend.speech.cadence import VALID_VOICES, style_for_cadence
 from backend.state.models import Diagram, ProjectState, SessionState, TutorMode
 from backend.telemetry import TurnTimings, tag
 from backend.voice import protocol as p
@@ -107,6 +108,7 @@ class VoiceSession:
         self._turn_start = 0.0
         self._covered_slides: set[int] = set()
         self._deck_outline: Optional[str] = None
+        self._voice: Optional[str] = None
 
     @classmethod
     def start(cls, services: Services, project_id: str, send: Send, user_id: str = "local") -> "VoiceSession":
@@ -226,6 +228,13 @@ class VoiceSession:
         if mode != TutorMode.ASSIGNMENT_DEBRIEF:
             self.session.debrief_assignment_id = None
         await self._send_state()
+
+    async def on_voice(self, voice: str) -> None:
+        if voice not in VALID_VOICES:
+            await self.send(p.ErrorMessage(message=f"Unknown voice {voice!r}"))
+            return
+        self._voice = voice
+        self._tts_broken = False
 
     async def on_debrief(self, assignment_id: str) -> None:
         """Switch to ASSIGNMENT_DEBRIEF for a graded assignment and let the tutor open the debrief."""
@@ -416,7 +425,11 @@ class VoiceSession:
         if self._tts_broken or self._turn_tts_failed:
             return
         try:
-            async for chunk in self.services.tts.synthesize(sentence.text):
+            style = style_for_cadence(sentence.cadence, self.services.settings.tts_style)
+            kwargs: dict = {"style": style}
+            if self._voice:
+                kwargs["voice"] = self._voice
+            async for chunk in self.services.tts.synthesize(sentence.text, **kwargs):
                 self._timeline.add_audio(sentence.seq, sentence.text, chunk.duration_ms)
                 if self._timings is not None and self._timings.turn_id == turn_id and self._timings.first_audio_ms is None:
                     self._timings.first_audio_ms = _ms(self._turn_start)

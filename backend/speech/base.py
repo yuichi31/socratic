@@ -62,7 +62,7 @@ class TTSProvider(ABC):
     """Text-to-speech for one sentence, streamed as PCM chunks."""
 
     @abstractmethod
-    def synthesize(self, text: str, *, style: Optional[str] = None) -> AsyncIterator[AudioChunk]:
+    def synthesize(self, text: str, *, style: Optional[str] = None, voice: Optional[str] = None) -> AsyncIterator[AudioChunk]:
         """``text`` is spoken verbatim. ``style`` carries delivery cues (tone,
         pace) out of band, so they are never read aloud."""
 

@@ -56,6 +56,11 @@ class StartLecture(BaseModel):
     type: Literal["start_lecture"] = "start_lecture"
 
 
+class SetVoice(BaseModel):
+    type: Literal["voice"] = "voice"
+    voice: str
+
+
 class Whiteboard(BaseModel):
     type: Literal["whiteboard"] = "whiteboard"
     png: str  # base64 PNG snapshot of the canvas
@@ -85,7 +90,7 @@ class DiagramRendered(BaseModel):
 
 
 ClientMessage = Annotated[
-    Union[Utterance, UserText, Interrupt, SetSlide, StartLecture, Whiteboard, SetMode, Debrief, DiagramRendered],
+    Union[Utterance, UserText, Interrupt, SetSlide, StartLecture, SetVoice, Whiteboard, SetMode, Debrief, DiagramRendered],
     Field(discriminator="type"),
 ]
 CLIENT_MESSAGES = TypeAdapter(ClientMessage)
@@ -101,6 +106,7 @@ class SessionInfo(BaseModel):
     total_slides: int
     slide_index: int
     mode: TutorMode
+    voice: str = "Orus"
 
 
 class StateUpdate(BaseModel):
@@ -217,7 +223,7 @@ ServerMessage = Union[
 ]
 
 CLIENT_TYPES = (
-    "utterance", "text", "interrupt", "slide", "start_lecture", "whiteboard", "mode", "debrief", "diagram_rendered",
+    "utterance", "text", "interrupt", "slide", "start_lecture", "voice", "whiteboard", "mode", "debrief", "diagram_rendered",
 )
 SERVER_TYPES = (
     "session", "state", "transcript", "sentence", "audio", "turn_end", "interrupted", "error",

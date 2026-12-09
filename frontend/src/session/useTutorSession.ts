@@ -74,7 +74,20 @@ const INITIAL: SessionView = {
 
 const RATE_KEY = "socratic:playbackRate";
 const AUTO_NARRATE_KEY = "socratic:autoNarrate";
+const VOICE_KEY = "socratic:voice";
 const DEFAULT_RATE = 1.2;
+const DEFAULT_VOICE = "Orus";
+
+export const VOICE_OPTIONS = [
+  { id: "Orus", label: "Orus · Crisp" },
+  { id: "Charon", label: "Charon · Calm" },
+  { id: "Sadaltager", label: "Sadaltager · Deep" },
+  { id: "Puck", label: "Puck · Upbeat" },
+  { id: "Fenrir", label: "Fenrir · Lively" },
+  { id: "Kore", label: "Kore · Female" },
+] as const;
+
+const VALID_VOICE_IDS = new Set<string>(VOICE_OPTIONS.map((v) => v.id));
 
 function readSavedRate(): number {
   try {
@@ -95,6 +108,16 @@ function readAutoNarrate(): boolean {
   }
 }
 
+function readSavedVoice(): string {
+  try {
+    const raw = localStorage.getItem(VOICE_KEY);
+    if (raw && VALID_VOICE_IDS.has(raw)) return raw;
+  } catch {
+    /* ignore */
+  }
+  return DEFAULT_VOICE;
+}
+
 export interface SessionOptions {
   llmConfigured?: boolean;
 }
@@ -103,6 +126,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
   const [view, setView] = useState<SessionView>(INITIAL);
   const [playbackRate, setPlaybackRateState] = useState<number>(readSavedRate);
   const [autoNarrate, setAutoNarrateState] = useState<boolean>(readAutoNarrate);
+  const [voice, setVoiceState] = useState<string>(readSavedVoice);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const ws = useRef<WebSocket | null>(null);
   const player = useRef(new PcmPlayer());
@@ -114,6 +138,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
   const lectureStarted = useRef(false);
   const slideTimer = useRef<number | null>(null);
   const llmConfiguredRef = useRef(Boolean(opts?.llmConfigured));
+  const voiceRef = useRef(voice);
   const renders = useRef(new Map<string, RenderedDiagram>()); // `${job_id}:${attempt}` -> rendering
   const fatalClosed = useRef(false);
   const reconnectAttempt = useRef(0);
@@ -123,6 +148,10 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
   useEffect(() => {
     llmConfiguredRef.current = Boolean(opts?.llmConfigured);
   }, [opts?.llmConfigured]);
+
+  useEffect(() => {
+    voiceRef.current = voice;
+  }, [voice]);
 
   useEffect(() => {
     const currentPlayer = player.current;
@@ -170,6 +199,18 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(message));
   }, []);
 
+  const setVoice = useCallback((next: string) => {
+    if (!VALID_VOICE_IDS.has(next)) return;
+    voiceRef.current = next;
+    setVoiceState(next);
+    try {
+      localStorage.setItem(VOICE_KEY, next);
+    } catch {
+      /* ignore */
+    }
+    send({ type: "voice", voice: next });
+  }, [send]);
+
   const pushError = useCallback((message: string) => {
     setView((v) => ({ ...v, errors: [...v.errors.slice(-4), message] }));
   }, []);
@@ -180,6 +221,9 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     switch (msg.type) {
       case "session":
         reconnectAttempt.current = 0;
+        if (voiceRef.current && msg.voice !== voiceRef.current) {
+          send({ type: "voice", voice: voiceRef.current });
+        }
         setView((v) => ({ ...v, connected: true, title: msg.title, totalSlides: msg.total_slides,
           slideIndex: msg.slide_index, mode: msg.mode }));
         break;
@@ -263,7 +307,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     }
     // renderForCheck / queueDiagram only use refs and setView, so they are stable
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pushError]);
+  }, [pushError, send]);
 
   // --- diagrams --------------------------------------------------------------
 
@@ -515,8 +559,8 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
   }, []);
 
   return {
-    view, playbackRate, setPlaybackRate, autoNarrate, setAutoNarrate, audioBlocked, unlockAudio,
-    narrateCurrentSlide, sendText, toggleMic, goToSlide, setMode, sendWhiteboard,
+    view, playbackRate, setPlaybackRate, autoNarrate, setAutoNarrate, voice, setVoice,
+    audioBlocked, unlockAudio, narrateCurrentSlide, sendText, toggleMic, goToSlide, setMode, sendWhiteboard,
     dismissErrors, debrief, stopMic, retry, reconnect, showDiagram, diagramsPlaced,
   };
 }

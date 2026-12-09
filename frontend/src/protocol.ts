@@ -15,6 +15,7 @@ export type ClientMessage =
   | { type: "interrupt"; turn_id: string; spoken_ms: number }
   | { type: "slide"; index: number; narrate?: boolean }
   | { type: "start_lecture" }
+  | { type: "voice"; voice: string }
   | { type: "whiteboard"; png: string; summary?: string | null }
   | { type: "mode"; mode: TutorMode }
   | { type: "debrief"; assignment_id: string }
@@ -30,6 +31,7 @@ export type ServerMessage =
       total_slides: number;
       slide_index: number;
       mode: TutorMode;
+      voice?: string;
     }
   | { type: "state"; mode: TutorMode; slide_index: number; probe_attempts: number }
   | { type: "transcript"; turn_id: string; text: string }

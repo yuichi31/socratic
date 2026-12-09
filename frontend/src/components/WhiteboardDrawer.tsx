@@ -12,17 +12,16 @@ interface Props {
 }
 
 /**
- * Pop-up whiteboard for talking with the tutor. "Show the tutor" sends a PNG
- * snapshot; while the drawer is open for sketching the tutor is in
- * WHITEBOARD_CRITIQUE mode, so the sketch goes with every turn. Tutor diagrams
- * are placed beside the drawing as editable shapes. Stays mounted once opened,
- * so the drawing survives closing the drawer.
+ * Slide-pane whiteboard overlay for Excalidraw sketches & professor diagrams.
+ * Confined to the left pane so the conversation stays visible on the right.
  */
 export function WhiteboardDrawer({ open, onClose, onSend, pending, onPlaced }: Props) {
   const canvas = useRef<WhiteboardHandle>(null);
   const [loaded, setLoaded] = useState(false);
   const [ready, setReady] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [translucent, setTranslucent] = useState(false);
+
   useEffect(() => {
     if (open || pending.length) setLoaded(true);
   }, [open, pending.length]);
@@ -32,7 +31,7 @@ export function WhiteboardDrawer({ open, onClose, onSend, pending, onPlaced }: P
     if (!ready || pending.length === 0 || !canvas.current) return;
     for (const diagram of pending) canvas.current.addElements(diagram.rendered.elements, diagram.rendered.files);
     const last = pending[pending.length - 1];
-    setStatus(`Tutor added: ${last.title}${last.caption ? ` - ${last.caption}` : ""}`);
+    setStatus(`Professor added: ${last.title}${last.caption ? ` - ${last.caption}` : ""}`);
     onPlaced(pending.map((d) => d.key));
   }, [ready, pending, onPlaced]);
 
@@ -43,22 +42,37 @@ export function WhiteboardDrawer({ open, onClose, onSend, pending, onPlaced }: P
       return;
     }
     await onSend(png);
-    setStatus("Sent. Ask the tutor about it.");
+    setStatus("Sent. Ask the professor about it.");
   };
 
   return (
-    <aside className={`whiteboard ${open ? "open" : ""}`} aria-hidden={!open}>
+    <aside className={`whiteboard ${open ? "open" : ""} ${translucent ? "translucent" : ""}`} aria-hidden={!open}>
       <header>
         <strong>Whiteboard</strong>
-        <span className="muted">{status}</span>
+        <span className="muted small">{status}</span>
         <div className="spacer" />
+        <button
+          type="button"
+          className={translucent ? "ghost small toggle-pill on" : "ghost small toggle-pill"}
+          aria-pressed={translucent}
+          onClick={() => setTranslucent((t) => !t)}
+          title="Make whiteboard translucent to peek at slide behind it"
+        >
+          Peek
+        </button>
         <button onClick={share}>Show the tutor</button>
         <button className="ghost" onClick={onClose}>
           Close
         </button>
       </header>
       <div className="canvas">
-        {loaded && <WhiteboardCanvas ref={canvas} onReady={() => setReady(true)} onDrawingChange={() => setStatus((s) => (s?.startsWith("Tutor added") ? s : null))} />}
+        {loaded && (
+          <WhiteboardCanvas
+            ref={canvas}
+            onReady={() => setReady(true)}
+            onDrawingChange={() => setStatus((s) => (s?.startsWith("Professor added") ? s : null))}
+          />
+        )}
       </div>
     </aside>
   );

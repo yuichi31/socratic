@@ -55,11 +55,14 @@ class MeteredTTS(TTSProvider):
     async def warm(self) -> None:
         await self.inner.warm()
 
-    async def synthesize(self, text: str, *, style: Optional[str] = None) -> AsyncIterator[AudioChunk]:
+    async def synthesize(
+        self, text: str, *, style: Optional[str] = None, voice: Optional[str] = None
+    ) -> AsyncIterator[AudioChunk]:
         start, first, seconds = time.perf_counter(), None, 0.0
         ok, error = True, None
         try:
-            async for chunk in self.inner.synthesize(text, style=style):
+            kwargs = {"voice": voice} if voice is not None else {}
+            async for chunk in self.inner.synthesize(text, style=style, **kwargs):
                 if first is None:
                     first = (time.perf_counter() - start) * 1000
                 seconds += chunk.duration_ms / 1000
