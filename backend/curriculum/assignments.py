@@ -158,7 +158,8 @@ async def generate_exam(router: ModelRouter, project: ProjectState) -> Assignmen
 async def _generate_items(router: ModelRouter, prompt: str, allowed: set[str]) -> list[AssignmentItem]:
     try:
         generated = await generate_json(
-            router, "deep_grader", [TextPart(text=prompt)], SCHEMA, GeneratedAssignment, system=prompts.CURRICULUM_SYSTEM
+            router, "deep_grader", [TextPart(text=prompt)], SCHEMA, GeneratedAssignment,
+            system=prompts.CURRICULUM_SYSTEM, purpose="curriculum.assignment",
         )
     except StructuredOutputError as exc:
         raise AssignmentGenerationError(str(exc)) from exc

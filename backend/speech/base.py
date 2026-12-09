@@ -11,15 +11,22 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import AsyncIterator, Optional, Sequence
 
+from backend.llm.schemas import TokenUsage
+
 
 class SpeechError(RuntimeError):
-    pass
+    """A speech call failed. ``retryable``: rate limit, server error or timeout."""
+
+    def __init__(self, message: str, *, retryable: bool = False) -> None:
+        super().__init__(message)
+        self.retryable = retryable
 
 
 @dataclass(frozen=True)
 class Transcript:
     text: str
     language_code: Optional[str] = None
+    tokens: Optional[TokenUsage] = None  # as reported by the vendor, when it reports them
 
 
 @dataclass(frozen=True)
@@ -47,6 +54,9 @@ class STTProvider(ABC):
         """``custom_vocabulary`` biases recognition toward terms such as
         technical words from the current slide."""
 
+    async def warm(self) -> None:
+        """Open the connection ahead of the first utterance (optional)."""
+
 
 class TTSProvider(ABC):
     """Text-to-speech for one sentence, streamed as PCM chunks."""
@@ -55,3 +65,7 @@ class TTSProvider(ABC):
     def synthesize(self, text: str, *, style: Optional[str] = None) -> AsyncIterator[AudioChunk]:
         """``text`` is spoken verbatim. ``style`` carries delivery cues (tone,
         pace) out of band, so they are never read aloud."""
+
+    async def warm(self) -> None:
+        """Open the connection ahead of the first sentence (optional). Measured:
+        first audio ~1.0 s on a cold connection, ~0.5 s warm."""

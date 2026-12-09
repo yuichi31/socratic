@@ -14,7 +14,11 @@ from backend.llm.schemas import (
 
 
 class ProviderError(RuntimeError):
-    pass
+    """A model call failed. Adapters raise this (or a subclass), never SDK errors."""
+
+
+class TransientProviderError(ProviderError):
+    """Worth retrying: rate limit (429), server error (5xx), timeout, dropped connection."""
 
 
 class BaseLLMProvider(ABC):
@@ -25,6 +29,9 @@ class BaseLLMProvider(ABC):
     ``response_schema``: JSON schema for a structured (JSON) text reply.
     ``thinking_level``: canonical reasoning effort ("minimal" | "low" |
     "medium" | "high"), or None for the model's default.
+    ``grounded``: let the model search the web (Gemini: Google Search
+    grounding); the response's ``sources`` list what it used. Not combined
+    with ``tools``.
 
     ``stream`` yields TextDelta events as text arrives, then one final
     ModelResponse with the complete message. The default implementation
@@ -44,7 +51,11 @@ class BaseLLMProvider(ABC):
         tool_choice: ToolChoice = "auto",
         response_schema: Optional[dict[str, Any]] = None,
         thinking_level: Optional[str] = None,
+        grounded: bool = False,
     ) -> ModelResponse: ...
+
+    async def warm(self, model: str) -> None:
+        """Open the connection ahead of the first real call (optional; free)."""
 
     async def stream(
         self,

@@ -65,3 +65,26 @@ DIRECTIVES: dict[str, str] = {
 
 def tag(key: str) -> str:
     return f"[DIRECTIVE: {key}]"
+
+
+def directive_text(key: str, misconception_logged: bool = False) -> str:
+    """The directive for ``key``. Once the assessment step has recorded the
+    misconception, the instruction to call log_misconception is dropped:
+    otherwise the reply tends to open with that tool call, and nothing is
+    spoken until a second model call returns (measured: +1.5-2 s)."""
+    text = DIRECTIVES[key]
+    if not misconception_logged:
+        return text
+    return _drop_log_instruction(text)
+
+
+def _drop_log_instruction(text: str) -> str:
+    lines = []
+    for line in text.split("\n"):
+        parts = [p for p in line.split(". ") if "log_misconception" not in p]
+        joined = ". ".join(parts).strip()
+        if joined and not joined.endswith((".", ":", "?", "]")):
+            joined += "."
+        if joined:
+            lines.append(joined)
+    return "\n".join(lines)

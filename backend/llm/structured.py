@@ -33,12 +33,14 @@ async def generate_json(
     model: type[T],
     *,
     system: str | None = None,
+    purpose: str | None = None,
 ) -> T:
-    """``parts`` are canonical parts for one user message (text and images)."""
+    """``parts`` are canonical parts for one user message (text and images).
+    ``purpose`` labels the call in telemetry."""
     messages = [CanonicalMessage(role="user", parts=list(parts))]
     last_error = ""
     for _ in range(MAX_ATTEMPTS):
-        response = await router.generate(role, messages, system=system, response_schema=schema)
+        response = await router.generate(role, messages, system=system, response_schema=schema, purpose=purpose)
         raw = response.text.strip()
         try:
             return model.model_validate(json.loads(raw))

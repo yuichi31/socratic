@@ -12,8 +12,15 @@ from typing import Literal, Optional
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-Role = Literal["teacher_fast", "qa_vision", "deep_grader", "scribe_fast"]
-ROLES: tuple[Role, ...] = ("teacher_fast", "qa_vision", "deep_grader", "scribe_fast")
+Role = Literal["teacher_fast", "assessor_fast", "qa_vision", "deep_grader", "scribe_fast"]
+ROLES: tuple[Role, ...] = ("teacher_fast", "assessor_fast", "qa_vision", "deep_grader", "scribe_fast")
+
+# assessor_fast classifies the student's answer before the teacher replies
+# (step 1 of a SOCRATIC_PROBE turn). It blocks the reply, so it should be the
+# fastest model that classifies reliably. Unset, it falls back to the teacher's
+# model and thinking level. Measured 2026-12-09: Flash-Lite at "minimal" took
+# 0.77 s vs 1.9 s for Hydrogen at "low", same accuracy on 8 test answers.
+FALLBACK_ROLE: dict[str, Role] = {"assessor_fast": "teacher_fast"}
 
 # Canonical reasoning-effort levels. Provider adapters translate them
 # (Gemini: ThinkingConfig.thinking_level). Thinking tokens bill as output and
@@ -32,11 +39,13 @@ class Settings(BaseSettings):
     gemini_api_key: Optional[str] = None
 
     teacher_fast_model: Optional[str] = None
+    assessor_fast_model: Optional[str] = None
     qa_vision_model: Optional[str] = None
     deep_grader_model: Optional[str] = None
     scribe_fast_model: Optional[str] = None
 
     teacher_fast_provider: Optional[str] = None
+    assessor_fast_provider: Optional[str] = None
     qa_vision_provider: Optional[str] = None
     deep_grader_provider: Optional[str] = None
     scribe_fast_provider: Optional[str] = None
@@ -45,9 +54,20 @@ class Settings(BaseSettings):
     # model's own default (high on Gemini 4, which is slow and costly for voice).
     thinking_level: Optional[ThinkingLevel] = "medium"
     teacher_fast_thinking_level: Optional[ThinkingLevel] = None
+    assessor_fast_thinking_level: Optional[ThinkingLevel] = None
     qa_vision_thinking_level: Optional[ThinkingLevel] = None
     deep_grader_thinking_level: Optional[ThinkingLevel] = None
     scribe_fast_thinking_level: Optional[ThinkingLevel] = None
+
+    # Resilience. A call that times out or hits a rate limit / server error is
+    # retried with backoff, at most model_max_retries times. Timeouts are per
+    # attempt; for streamed calls they bound each wait (first token, then gaps).
+    teacher_fast_timeout_s: float = 45
+    assessor_fast_timeout_s: float = 20
+    qa_vision_timeout_s: float = 60
+    deep_grader_timeout_s: float = 120
+    scribe_fast_timeout_s: float = 60
+    model_max_retries: int = 2
 
     # Speech (Phase 1). Same GEMINI_API_KEY; the speech models need the v1beta API.
     stt_provider: str = "gemini"
@@ -66,14 +86,24 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/socratic.db"
     storage_dir: str = "./data/storage"
 
+    def _effective(self, role: Role) -> Role:
+        """The role whose model settings apply: a role with no model of its own
+        borrows its fallback's model, provider and thinking level."""
+        if getattr(self, f"{role}_model") is None and role in FALLBACK_ROLE:
+            return FALLBACK_ROLE[role]
+        return role
+
     def model_for(self, role: Role) -> Optional[str]:
-        return getattr(self, f"{role}_model")
+        return getattr(self, f"{self._effective(role)}_model")
 
     def provider_for(self, role: Role) -> str:
-        return getattr(self, f"{role}_provider") or self.llm_provider
+        return getattr(self, f"{self._effective(role)}_provider") or self.llm_provider
 
     def thinking_for(self, role: Role) -> Optional[ThinkingLevel]:
-        return getattr(self, f"{role}_thinking_level") or self.thinking_level
+        return getattr(self, f"{self._effective(role)}_thinking_level") or self.thinking_level
+
+    def timeout_for(self, role: Role) -> float:
+        return getattr(self, f"{role}_timeout_s")
 
 
 @lru_cache

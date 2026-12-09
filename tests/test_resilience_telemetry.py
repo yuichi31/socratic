@@ -1,0 +1,146 @@
+"""Retries, timeouts, error translation, pricing and usage recording (no network)."""
+
+import asyncio
+from datetime import date
+
+import pytest
+from google.genai import errors as genai_errors
+
+from backend.db import init_db, make_engine
+from backend.llm.providers import MockProvider
+from backend.llm.providers.base import ProviderError, TransientProviderError
+from backend.llm.providers.gemini import translate_error
+from backend.llm.providers.mock import reply
+from backend.llm.router import ModelCallError, ModelRouter
+from backend.llm.schemas import CanonicalMessage, ModelResponse, TextPart, TokenUsage
+from backend.telemetry import UsageRecorder, tag
+from backend.telemetry.pricing import cost_usd, price_for
+
+pytestmark = pytest.mark.anyio
+MSG = [CanonicalMessage(role="user", parts=[TextPart(text="hi")])]
+
+
+async def _no_sleep(_):
+    return None
+
+
+def _raise(exc):
+    def item(_req):
+        raise exc
+
+    return item
+
+
+@pytest.fixture
+def recorder(settings):
+    engine = make_engine(settings.database_url)
+    init_db(engine)
+    return UsageRecorder(engine)
+
+
+async def test_transient_errors_are_retried_then_succeed(settings, recorder):
+    mock = MockProvider().push(_raise(TransientProviderError("503")), _raise(TransientProviderError("429")), reply("ok"))
+    router = ModelRouter(settings, {"mock": mock}, recorder=recorder, sleep=_no_sleep)
+    with tag(session_id="s1"):
+        response = await router.generate("teacher_fast", MSG, purpose="test.retry")
+    assert response.text == "ok" and len(mock.requests) == 3
+    totals = recorder.session_totals("s1")
+    assert totals.calls == 1 and totals.failed_calls == 0
+
+
+async def test_gives_up_after_max_retries_with_retryable_error(settings, recorder):
+    mock = MockProvider().push(*[_raise(TransientProviderError("503 UNAVAILABLE"))] * 3)
+    router = ModelRouter(settings, {"mock": mock}, recorder=recorder, sleep=_no_sleep)
+    with pytest.raises(ModelCallError) as info, tag(session_id="s2"):
+        await router.generate("teacher_fast", MSG)
+    assert info.value.retryable and "3 attempts" in str(info.value)
+    assert recorder.session_totals("s2").failed_calls == 1
+
+
+async def test_permanent_errors_are_not_retried(settings):
+    mock = MockProvider().push(_raise(ProviderError("400 bad request")), reply("never"))
+    router = ModelRouter(settings, {"mock": mock}, sleep=_no_sleep)
+    with pytest.raises(ProviderError):
+        await router.generate("teacher_fast", MSG)
+    assert len(mock.requests) == 1
+
+
+async def test_timeout_counts_as_transient(settings):
+    class Slow(MockProvider):
+        async def generate(self, **kwargs):
+            await asyncio.sleep(5)
+
+    settings = settings.model_copy(update={"teacher_fast_timeout_s": 0.05, "model_max_retries": 1})
+    router = ModelRouter(settings, {"mock": Slow()}, sleep=_no_sleep)
+    with pytest.raises(ModelCallError, match="no response within"):
+        await router.generate("teacher_fast", MSG)
+
+
+async def test_stream_is_not_retried_after_text_was_yielded(settings):
+    class HalfStream(MockProvider):
+        attempts = 0
+
+        async def stream(self, **kwargs):
+            HalfStream.attempts += 1
+            from backend.llm.schemas import TextDelta
+
+            yield TextDelta(text="Hello ")
+            raise TransientProviderError("connection reset")
+
+    router = ModelRouter(settings, {"mock": HalfStream()}, sleep=_no_sleep)
+    got = []
+    with pytest.raises(ModelCallError):
+        async for event in router.stream("teacher_fast", MSG):
+            got.append(event)
+    assert HalfStream.attempts == 1 and len(got) == 1
+
+
+async def test_stream_is_retried_when_nothing_was_yielded(settings):
+    class FailsFirst(MockProvider):
+        attempts = 0
+
+        async def stream(self, **kwargs):
+            FailsFirst.attempts += 1
+            if FailsFirst.attempts == 1:
+                raise TransientProviderError("503")
+            from backend.llm.schemas import TextDelta
+
+            yield TextDelta(text="hi")
+            yield reply("hi")
+
+    router = ModelRouter(settings, {"mock": FailsFirst()}, sleep=_no_sleep)
+    events = [e async for e in router.stream("teacher_fast", MSG)]
+    assert FailsFirst.attempts == 2 and events[-1].text == "hi"
+
+
+def test_gemini_errors_translate_to_transient_or_permanent():
+    unavailable = genai_errors.ServerError(503, {"error": {"code": 503, "status": "UNAVAILABLE", "message": "busy"}})
+    billing = genai_errors.ClientError(402, {"error": {"code": 402, "status": "RESOURCE_EXHAUSTED", "message": "no credit"}})
+    assert isinstance(translate_error(unavailable), TransientProviderError)
+    permanent = translate_error(billing)
+    assert type(permanent) is ProviderError and "AI Studio" in str(permanent)
+    assert isinstance(translate_error(TimeoutError("read timed out")), TransientProviderError)
+
+
+def test_prices_follow_their_effective_dates():
+    assert price_for("gemini-3.8-flash", date(2026, 12, 31)).input == 0.75
+    assert price_for("gemini-3.8-flash", date(2027, 1, 1)).input == 1.50
+    assert price_for("unknown-model", date(2026, 12, 9)) is None
+    tokens = TokenUsage(input_tokens=1_000_000, output_tokens=100_000, thinking_tokens=100_000, cached_tokens=200_000)
+    # Hydrogen: 800k fresh x $1.50 + 200k cached x $0.075 + 200k out x $7.50
+    assert cost_usd("gemini-4-hydrogen", tokens, date(2026, 12, 9)) == pytest.approx(1.2 + 0.015 + 1.5)
+
+
+async def test_project_usage_groups_by_session(settings, recorder):
+    mock = MockProvider().push(
+        ModelResponse(message=reply("a").message, tokens=TokenUsage(input_tokens=1000, output_tokens=100)),
+        ModelResponse(message=reply("b").message, tokens=TokenUsage(input_tokens=1000, output_tokens=100)),
+    )
+    settings = settings.model_copy(update={"teacher_fast_model": "gemini-4-hydrogen"})
+    router = ModelRouter(settings, {"mock": mock}, recorder=recorder)
+    for session in ("s_a", "s_b"):
+        with tag(session_id=session, project_id="deck"):
+            await router.generate("teacher_fast", MSG, purpose="teacher.reply")
+    usage = recorder.project_usage("deck")
+    assert {s["session_id"] for s in usage["sessions"]} == {"s_a", "s_b"}
+    assert usage["calls"] == 2 and usage["cost_usd"] == pytest.approx(2 * (1000 * 1.5 + 100 * 7.5) / 1e6)

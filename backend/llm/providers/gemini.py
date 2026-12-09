@@ -10,6 +10,10 @@ sent back. Parts that carry only a signature are kept as empty TextParts.
 Function-call ids: Gemini may or may not return an id. Canonical ToolCallParts
 always get an id; the native one (or None) is kept in
 ``provider_metadata["gemini"]["id"]`` and is the only id ever sent back.
+
+Errors: SDK and HTTP errors are translated (``translate_error``) into
+``TransientProviderError`` (429, 5xx, timeouts: the router retries these) or
+``ProviderError`` (everything else, e.g. 400 bad request, 402 billing).
 """
 
 from __future__ import annotations
@@ -19,22 +23,79 @@ import uuid
 from typing import Any, AsyncIterator, Optional, Sequence
 
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types
 
-from backend.llm.providers.base import BaseLLMProvider, ProviderError
+from backend.llm.providers.base import BaseLLMProvider, ProviderError, TransientProviderError
 from backend.llm.schemas import (
     CanonicalMessage,
     ForcedTool,
     ImagePart,
     ModelResponse,
+    Source,
     StreamEvent,
     TextDelta,
     TextPart,
+    TokenUsage,
     ToolCallPart,
     ToolChoice,
     ToolDefinition,
     ToolResultPart,
 )
+
+RETRYABLE_CODES = frozenset({408, 429, 500, 502, 503, 504})
+
+
+def translate_error(exc: BaseException) -> ProviderError:
+    """Map an SDK / transport exception to the canonical error types."""
+    if isinstance(exc, ProviderError):
+        return exc
+    if isinstance(exc, genai_errors.APIError):
+        message = f"Gemini {exc.code} {exc.status or ''}: {getattr(exc, 'message', None) or exc}".strip()
+        if exc.code == 402:
+            message += " (top up prepaid credits in AI Studio -> Billing)"
+        cls = TransientProviderError if exc.code in RETRYABLE_CODES else ProviderError
+        return cls(message)
+    if _is_transport_error(exc):
+        return TransientProviderError(f"Gemini connection problem: {type(exc).__name__}: {exc}")
+    return ProviderError(f"Gemini call failed: {type(exc).__name__}: {exc}")
+
+
+_TRANSPORT_ERROR_NAMES = ("Timeout", "NetworkError", "ConnectError", "ReadError", "RemoteProtocolError")
+
+
+def _is_transport_error(exc: BaseException) -> bool:
+    """httpx / httpx2 timeouts and dropped connections (matched by class name,
+    because the SDK depends on httpx or httpx2 depending on the Python version)."""
+    names = [cls.__name__ for cls in type(exc).__mro__]
+    return isinstance(exc, (TimeoutError, ConnectionError)) or any(
+        marker in name for name in names for marker in _TRANSPORT_ERROR_NAMES
+    )
+
+
+def tokens_from(usage: Optional[types.GenerateContentResponseUsageMetadata]) -> Optional[TokenUsage]:
+    if usage is None:
+        return None
+    return TokenUsage(
+        input_tokens=(usage.prompt_token_count or 0) + (usage.tool_use_prompt_token_count or 0),
+        output_tokens=usage.candidates_token_count or 0,
+        thinking_tokens=usage.thoughts_token_count or 0,
+        cached_tokens=usage.cached_content_token_count or 0,
+    )
+
+
+def grounding_from(candidate: Optional[types.Candidate]) -> tuple[list[Source], list[str]]:
+    meta = candidate.grounding_metadata if candidate is not None else None
+    if meta is None:
+        return [], []
+    sources, seen = [], set()
+    for chunk in meta.grounding_chunks or []:
+        web = chunk.web
+        if web is None or not web.uri or web.uri in seen:
+            continue
+        seen.add(web.uri)
+        sources.append(Source(title=web.title or web.domain or web.uri, url=web.uri))
+    return sources, list(meta.web_search_queries or [])
 
 NS = "gemini"
 
@@ -127,6 +188,7 @@ def build_config(
     tool_choice: ToolChoice,
     response_schema: Optional[dict[str, Any]],
     thinking_level: Optional[str] = None,
+    grounded: bool = False,
 ) -> types.GenerateContentConfig:
     kwargs: dict[str, Any] = {
         "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True),
@@ -149,6 +211,10 @@ def build_config(
         kwargs["tool_config"] = tool_config_for(tool_choice)
     elif isinstance(tool_choice, ForcedTool):
         raise ValueError(f"tool_choice forces {tool_choice.name!r} but no tools were given")
+    if grounded:
+        if tools:
+            raise ValueError("grounded calls take no function tools")
+        kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
     if response_schema is not None:
         kwargs["response_mime_type"] = "application/json"
         kwargs["response_json_schema"] = response_schema
@@ -198,7 +264,11 @@ def from_gemini_response(response: types.GenerateContentResponse) -> ModelRespon
     candidate = response.candidates[0]
     usage = response.usage_metadata.model_dump(exclude_none=True) if response.usage_metadata else None
     finish = candidate.finish_reason.value if candidate.finish_reason is not None else None
-    return ModelResponse(message=from_gemini_content(candidate.content), finish_reason=finish, usage=usage)
+    sources, queries = grounding_from(candidate)
+    return ModelResponse(
+        message=from_gemini_content(candidate.content), finish_reason=finish, usage=usage,
+        tokens=tokens_from(response.usage_metadata), sources=sources, search_queries=queries,
+    )
 
 
 def make_gemini_client(api_key: Optional[str], api_version: Optional[str] = None) -> genai.Client:
@@ -225,6 +295,7 @@ class GeminiProvider(BaseLLMProvider):
         tool_choice: ToolChoice = "auto",
         response_schema: Optional[dict[str, Any]] = None,
         thinking_level: Optional[str] = None,
+        grounded: bool = False,
     ) -> ModelResponse:
         config = build_config(
             system=system,
@@ -232,11 +303,19 @@ class GeminiProvider(BaseLLMProvider):
             tool_choice=tool_choice,
             response_schema=response_schema,
             thinking_level=thinking_level,
+            grounded=grounded,
         )
-        response = await self.client.aio.models.generate_content(
-            model=model, contents=to_gemini_contents(messages), config=config
-        )
+        try:
+            response = await self.client.aio.models.generate_content(
+                model=model, contents=to_gemini_contents(messages), config=config
+            )
+        except Exception as exc:
+            raise translate_error(exc) from exc
         return from_gemini_response(response)
+
+    async def warm(self, model: str) -> None:
+        # A metadata lookup: free, and it leaves a pooled HTTPS connection open.
+        await self.client.aio.models.get(model=model)
 
     async def stream(
         self,
@@ -256,24 +335,28 @@ class GeminiProvider(BaseLLMProvider):
         config = build_config(
             system=system, tools=tools, tool_choice=tool_choice, response_schema=None, thinking_level=thinking_level
         )
-        chunks = await self.client.aio.models.generate_content_stream(
-            model=model, contents=to_gemini_contents(messages), config=config
-        )
         parts: list = []
         finish: Optional[str] = None
-        usage: Optional[dict] = None
-        async for chunk in chunks:
-            if chunk.usage_metadata:
-                usage = chunk.usage_metadata.model_dump(exclude_none=True)
-            if not chunk.candidates:
-                continue
-            candidate = chunk.candidates[0]
-            if candidate.finish_reason is not None:
-                finish = candidate.finish_reason.value
-            for part in from_gemini_content(candidate.content).parts:
-                parts.append(part)
-                if isinstance(part, TextPart) and part.text:
-                    yield TextDelta(text=part.text)
+        usage_meta: Optional[types.GenerateContentResponseUsageMetadata] = None
+        try:
+            chunks = await self.client.aio.models.generate_content_stream(
+                model=model, contents=to_gemini_contents(messages), config=config
+            )
+            async for chunk in chunks:
+                if chunk.usage_metadata:
+                    usage_meta = chunk.usage_metadata
+                if not chunk.candidates:
+                    continue
+                candidate = chunk.candidates[0]
+                if candidate.finish_reason is not None:
+                    finish = candidate.finish_reason.value
+                for part in from_gemini_content(candidate.content).parts:
+                    parts.append(part)
+                    if isinstance(part, TextPart) and part.text:
+                        yield TextDelta(text=part.text)
+        except Exception as exc:
+            raise translate_error(exc) from exc
         yield ModelResponse(
-            message=CanonicalMessage(role="assistant", parts=parts), finish_reason=finish, usage=usage
+            message=CanonicalMessage(role="assistant", parts=parts), finish_reason=finish,
+            usage=usage_meta.model_dump(exclude_none=True) if usage_meta else None, tokens=tokens_from(usage_meta),
         )

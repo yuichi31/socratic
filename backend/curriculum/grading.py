@@ -141,7 +141,10 @@ async def grade_item(
         if image:
             parts.append(ImagePart(data=image, label="student whiteboard"))
         role = "deep_grader"
-    result = await generate_json(router, role, parts, GRADE_SCHEMA, ModelGrade, system=prompts.CURRICULUM_SYSTEM)  # type: ignore[arg-type]
+    result = await generate_json(
+        router, role, parts, GRADE_SCHEMA, ModelGrade,  # type: ignore[arg-type]
+        system=prompts.CURRICULUM_SYSTEM, purpose=f"grading.{item.kind}",
+    )
     return _from_model(item, result)
 
 

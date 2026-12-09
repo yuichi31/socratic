@@ -29,6 +29,11 @@ ASYNC_TOOLS = frozenset({"draw_diagram", "fact_check_slide"})
 class RecordTurnAssessment(BaseModel):
     assessment: Literal["correct", "partial", "incorrect", "no_idea"]
     reason: str = ""
+    misconception: str = Field(
+        default="",
+        description="only when the answer is incorrect: the specific wrong belief it shows, in one sentence; "
+        "otherwise empty",
+    )
 
 
 class LogMisconception(BaseModel):
@@ -67,7 +72,8 @@ ARG_MODELS: dict[str, type[BaseModel]] = {
 }
 
 _DESCRIPTIONS = {
-    ASSESS: "Classify the student's latest answer to your last question. Call this before replying.",
+    ASSESS: "Classify the student's latest answer to your last question. Call this before replying. "
+    "If the answer is incorrect because of a specific wrong belief, state it in misconception.",
     "log_misconception": "Record a specific misconception the student showed, so it is reviewed later.",
     "update_syllabus_depth": "Set the target depth for a chapter when the student asks for more or less depth.",
     CALIBRATE: "Record the student's target depth for the whole deck and what they already know. "
@@ -123,21 +129,23 @@ class ToolExecutor:
             return {"status": "error", "error": exc.errors(include_url=False, include_context=False)}
 
         if call.name in ASYNC_TOOLS:
-            job = self.jobs.dispatch(session, call.name, args.model_dump())
+            payload = args.model_dump()
+            payload.setdefault("slide_index", session.current_slide_index)  # where the student was looking
+            job = self.jobs.dispatch(session, call.name, payload)
             return {"status": "dispatched", "job_id": job.job_id}
         if isinstance(args, LogMisconception):
             chapter_id = args.chapter_id or session.active_chapter_id
-            return self._apply(
+            return self.apply(
                 project,
                 lambda p: record_misconception(p, chapter_id, args.concept, args.description, session.current_slide_index),
             )
         if isinstance(args, UpdateSyllabusDepth):
-            return self._apply(project, lambda p: set_chapter_depth(p, args.chapter_id, args.depth))
+            return self.apply(project, lambda p: set_chapter_depth(p, args.chapter_id, args.depth))
         if isinstance(args, SetCalibration):
-            return self._apply(project, lambda p: apply_calibration(p, args.target_depth, args.baseline))
+            return self.apply(project, lambda p: apply_calibration(p, args.target_depth, args.baseline))
         raise AssertionError(call.name)  # pragma: no cover
 
-    def _apply(self, project: ProjectState, change: Callable[[ProjectState], dict]) -> dict:
+    def apply(self, project: ProjectState, change: Callable[[ProjectState], dict]) -> dict:
         """Apply a progress rule to the stored project (so concurrent writers aren't
         overwritten), then refresh the in-memory copy the turn is using."""
         if self.state_manager is None:

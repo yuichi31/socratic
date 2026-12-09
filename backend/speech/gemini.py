@@ -11,19 +11,32 @@ headerless 16-bit PCM (``audio/L16;codec=pcm;rate=24000``). A WAV header, if
 one ever appears, is stripped.
 
 Both use a client created with ``api_version="v1beta"`` (SPEECH_API_VERSION).
+
+Transient failures (429, 5xx, timeouts) are retried: STT up to twice, TTS
+only before any audio has been produced (so a sentence is never spoken twice).
 """
 
 from __future__ import annotations
 
+import asyncio
 from typing import AsyncIterator, Optional, Sequence
 
 from google import genai
 from google.genai import types
 
+from backend.llm.providers.base import TransientProviderError
+from backend.llm.providers.gemini import tokens_from, translate_error
 from backend.speech.audio import rate_from_mime, split_wav
 from backend.speech.base import AudioChunk, SpeechError, STTProvider, Transcript, TTSProvider
 
 DEFAULT_TTS_RATE = 24000
+MAX_RETRIES = 2
+RETRY_DELAYS = (0.5, 1.5)
+
+
+def speech_error(what: str, exc: BaseException) -> SpeechError:
+    translated = translate_error(exc)
+    return SpeechError(f"{what} failed: {translated}", retryable=isinstance(translated, TransientProviderError))
 
 
 def transcription_config(
@@ -74,32 +87,52 @@ class GeminiSTT(STTProvider):
         language_codes: Optional[Sequence[str]] = None,
     ) -> Transcript:
         config = transcription_config(custom_vocabulary, language_codes or self.default_language_codes)
-        try:
-            response = await self.client.aio.models.generate_content(
-                model=self.model,
-                contents=[types.Part.from_bytes(data=audio, mime_type=mime_type)],
-                config=config,
-            )
-        except Exception as exc:
-            raise SpeechError(f"transcription failed: {exc}") from exc
-        return Transcript(text=(response.text or "").strip())
+        for attempt in range(MAX_RETRIES + 1):
+            try:
+                response = await self.client.aio.models.generate_content(
+                    model=self.model,
+                    contents=[types.Part.from_bytes(data=audio, mime_type=mime_type)],
+                    config=config,
+                )
+                break
+            except Exception as exc:
+                error = speech_error("transcription", exc)
+                if not error.retryable or attempt == MAX_RETRIES:
+                    raise error from exc
+                await asyncio.sleep(RETRY_DELAYS[attempt])
+        return Transcript(text=(response.text or "").strip(), tokens=tokens_from(response.usage_metadata))
+
+    async def warm(self) -> None:
+        await _warm(self.client, self.model)
+
+
+async def _warm(client: genai.Client, model: str) -> None:
+    await client.aio.models.get(model=model)
 
 
 class GeminiTTS(TTSProvider):
     def __init__(self, client: genai.Client, model: str, voice: str, default_style: Optional[str] = None) -> None:
         self.client, self.model, self.voice, self.default_style = client, model, voice, default_style
 
+    async def warm(self) -> None:
+        await _warm(self.client, self.model)
+
     async def synthesize(self, text: str, *, style: Optional[str] = None) -> AsyncIterator[AudioChunk]:
         contents, config = tts_request(text, style or self.default_style, self.voice)
-        try:
-            stream = await self.client.aio.models.generate_content_stream(
-                model=self.model, contents=contents, config=config
-            )
-            async for chunk in stream:
-                audio = audio_from_chunk(chunk)
-                if audio is not None:
-                    yield audio
-        except SpeechError:
-            raise
-        except Exception as exc:
-            raise SpeechError(f"speech synthesis failed: {exc}") from exc
+        produced = False
+        for attempt in range(MAX_RETRIES + 1):
+            try:
+                stream = await self.client.aio.models.generate_content_stream(
+                    model=self.model, contents=contents, config=config
+                )
+                async for chunk in stream:
+                    audio = audio_from_chunk(chunk)
+                    if audio is not None:
+                        produced = True
+                        yield audio
+                return
+            except Exception as exc:
+                error = speech_error("speech synthesis", exc)
+                if produced or not error.retryable or attempt == MAX_RETRIES:
+                    raise error from exc
+                await asyncio.sleep(RETRY_DELAYS[attempt])

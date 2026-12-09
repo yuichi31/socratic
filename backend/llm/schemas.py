@@ -107,10 +107,29 @@ class TextDelta(BaseModel):
     text: str
 
 
+class TokenUsage(BaseModel):
+    """Provider-neutral token counts for one call (adapters fill this in)."""
+
+    input_tokens: int = 0  # everything sent, including cached tokens
+    output_tokens: int = 0  # visible output (text, tool calls, audio)
+    thinking_tokens: int = 0  # billed as output
+    cached_tokens: int = 0  # part of input_tokens served from cache
+
+
+class Source(BaseModel):
+    """A web page a grounded answer relied on."""
+
+    title: str
+    url: str
+
+
 class ModelResponse(BaseModel):
     message: CanonicalMessage
     finish_reason: Optional[str] = None
-    usage: Optional[dict[str, Any]] = None
+    usage: Optional[dict[str, Any]] = None  # raw, provider-specific; for debugging only
+    tokens: Optional[TokenUsage] = None
+    sources: list[Source] = Field(default_factory=list)  # set when the call was grounded in web search
+    search_queries: list[str] = Field(default_factory=list)
 
     @property
     def text(self) -> str:

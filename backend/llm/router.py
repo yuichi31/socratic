@@ -1,22 +1,66 @@
-"""Single entry point for every LLM call: role -> (provider, model)."""
+"""Single entry point for every LLM call: role -> (provider, model).
+
+On top of routing, every call gets:
+  * the role's thinking level (``Settings.thinking_for``);
+  * a per-attempt timeout (``Settings.timeout_for``);
+  * retries with jittered backoff on ``TransientProviderError`` and timeouts
+    (``Settings.model_max_retries``). A stream is only retried if it failed
+    before yielding anything, so text is never duplicated;
+  * a telemetry record (tokens, cost, latency, attempts), when a
+    ``UsageRecorder`` is attached. Session / turn / purpose come from
+    ``backend.telemetry.tag`` scopes set by the caller.
+"""
 
 from __future__ import annotations
 
-from typing import Any, AsyncIterator, Optional, Sequence
+import asyncio
+import random
+import time
+from typing import Any, AsyncIterator, Awaitable, Callable, Optional, Sequence
 
 from backend.config import ROLES, Role, Settings
-from backend.llm.providers.base import BaseLLMProvider, ProviderError
-from backend.llm.schemas import CanonicalMessage, ModelResponse, StreamEvent, ToolChoice, ToolDefinition
+from backend.llm.providers.base import BaseLLMProvider, ProviderError, TransientProviderError
+from backend.llm.schemas import (
+    CanonicalMessage,
+    ModelResponse,
+    StreamEvent,
+    TextDelta,
+    ToolChoice,
+    ToolDefinition,
+)
+from backend.telemetry.recorder import CallOutcome, UsageRecorder
 
 
 class RoutingError(ProviderError):
     pass
 
 
+class ModelCallError(ProviderError):
+    """A call still failed after its retries. ``retryable`` means trying again later may work."""
+
+    def __init__(self, message: str, *, retryable: bool) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+
+
+def backoff_seconds(attempt: int) -> float:
+    """Delay before retry number ``attempt`` (1-based): ~0.6 s, ~1.2 s, ~2.4 s ... capped at 8 s."""
+    return min(0.6 * 2 ** (attempt - 1), 8.0) + random.uniform(0, 0.3)
+
+
 class ModelRouter:
-    def __init__(self, settings: Settings, providers: Optional[dict[str, BaseLLMProvider]] = None) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        providers: Optional[dict[str, BaseLLMProvider]] = None,
+        *,
+        recorder: Optional[UsageRecorder] = None,
+        sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep,
+    ) -> None:
         self.settings = settings
+        self.recorder = recorder
         self._providers: dict[str, BaseLLMProvider] = dict(providers or {})
+        self._sleep = sleep
 
     def resolve(self, role: Role) -> tuple[BaseLLMProvider, str]:
         if role not in ROLES:
@@ -36,6 +80,11 @@ class ModelRouter:
                 raise RoutingError(f"provider {name!r} is not registered")
         return self._providers[name]
 
+    async def warm(self, role: Role) -> None:
+        """Best-effort: open the role's connection before the first turn."""
+        provider, model = self.resolve(role)
+        await provider.warm(model)
+
     async def generate(
         self,
         role: Role,
@@ -45,17 +94,48 @@ class ModelRouter:
         tools: Optional[Sequence[ToolDefinition]] = None,
         tool_choice: ToolChoice = "auto",
         response_schema: Optional[dict[str, Any]] = None,
+        grounded: bool = False,
+        purpose: Optional[str] = None,
     ) -> ModelResponse:
+        """``purpose`` labels the call in telemetry (e.g. "grading.short_answer")."""
         provider, model = self.resolve(role)
-        return await provider.generate(
-            model=model,
-            messages=messages,
-            system=system,
-            tools=tools,
-            tool_choice=tool_choice,
-            response_schema=response_schema,
-            thinking_level=self.settings.thinking_for(role),
-        )
+        timeout = self.settings.timeout_for(role)
+        start, attempts = time.perf_counter(), 0
+        while True:
+            attempts += 1
+            try:
+                response = await asyncio.wait_for(
+                    provider.generate(
+                        model=model,
+                        messages=messages,
+                        system=system,
+                        tools=tools,
+                        tool_choice=tool_choice,
+                        response_schema=response_schema,
+                        thinking_level=self.settings.thinking_for(role),
+                        grounded=grounded,
+                    ),
+                    timeout,
+                )
+            except asyncio.TimeoutError:
+                error: ProviderError = TransientProviderError(f"no response within {timeout:.0f} s")
+            except TransientProviderError as exc:
+                error = exc
+            except asyncio.CancelledError:
+                self._record(role, model, start, attempts, purpose, ok=True, error="cancelled")
+                raise
+            except Exception as exc:
+                self._record(role, model, start, attempts, purpose, ok=False, error=str(exc))
+                raise
+            else:
+                self._record(
+                    role, model, start, attempts, purpose,
+                    tokens=response.tokens, search_queries=len(response.search_queries),
+                )
+                return response
+            if attempts > self.settings.model_max_retries:
+                raise self._give_up(role, model, start, attempts, purpose, error)
+            await self._sleep(backoff_seconds(attempts))
 
     async def stream(
         self,
@@ -65,14 +145,81 @@ class ModelRouter:
         system: Optional[str] = None,
         tools: Optional[Sequence[ToolDefinition]] = None,
         tool_choice: ToolChoice = "auto",
+        purpose: Optional[str] = None,
     ) -> AsyncIterator[StreamEvent]:
         provider, model = self.resolve(role)
-        async for event in provider.stream(
-            model=model,
-            messages=messages,
-            system=system,
-            tools=tools,
-            tool_choice=tool_choice,
-            thinking_level=self.settings.thinking_for(role),
-        ):
-            yield event
+        timeout = self.settings.timeout_for(role)
+        start, attempts = time.perf_counter(), 0
+        while True:
+            attempts += 1
+            yielded, first_token_ms, final = False, None, None
+            events = provider.stream(
+                model=model,
+                messages=messages,
+                system=system,
+                tools=tools,
+                tool_choice=tool_choice,
+                thinking_level=self.settings.thinking_for(role),
+            ).__aiter__()
+            try:
+                while True:
+                    try:
+                        event = await asyncio.wait_for(events.__anext__(), timeout)
+                    except StopAsyncIteration:
+                        break
+                    if isinstance(event, TextDelta) and first_token_ms is None:
+                        first_token_ms = (time.perf_counter() - start) * 1000
+                    if isinstance(event, ModelResponse):
+                        final = event
+                    yielded = True
+                    yield event
+            except asyncio.TimeoutError:
+                error: ProviderError = TransientProviderError(f"stream stalled for {timeout:.0f} s")
+            except TransientProviderError as exc:
+                error = exc
+            except (asyncio.CancelledError, GeneratorExit):
+                self._record(
+                    role, model, start, attempts, purpose, ok=True, error="cancelled", first_token_ms=first_token_ms
+                )
+                raise
+            except Exception as exc:
+                self._record(
+                    role, model, start, attempts, purpose, ok=False, error=str(exc), first_token_ms=first_token_ms
+                )
+                raise
+            else:
+                self._record(
+                    role, model, start, attempts, purpose, first_token_ms=first_token_ms,
+                    tokens=final.tokens if final else None,
+                )
+                return
+            finally:
+                aclose = getattr(events, "aclose", None)
+                if aclose is not None:
+                    try:
+                        await aclose()
+                    except Exception:  # pragma: no cover - best effort cleanup
+                        pass
+            if yielded or attempts > self.settings.model_max_retries:
+                raise self._give_up(role, model, start, attempts, purpose, error, first_token_ms)
+            await self._sleep(backoff_seconds(attempts))
+
+    # helpers
+
+    def _give_up(
+        self, role: str, model: str, start: float, attempts: int, purpose: Optional[str], error: ProviderError,
+        first_token_ms: Optional[float] = None,
+    ) -> ModelCallError:
+        self._record(role, model, start, attempts, purpose, ok=False, error=str(error), first_token_ms=first_token_ms)
+        tries = f"{attempts} attempt{'s' if attempts > 1 else ''}"
+        return ModelCallError(f"{role} ({model}) failed after {tries}: {error}", retryable=True)
+
+    def _record(
+        self, role: str, model: str, start: float, attempts: int, purpose: Optional[str], **fields
+    ) -> None:
+        if self.recorder is None:
+            return
+        self.recorder.record_call(
+            CallOutcome(role=role, model=model, latency_ms=(time.perf_counter() - start) * 1000, attempts=attempts,
+                        purpose=purpose, **fields)
+        )

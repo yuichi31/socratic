@@ -2,11 +2,14 @@
 
 A turn has up to two phases:
 
-1. **Assessment** (SOCRATIC_PROBE only). One non-streamed call that is forced
-   to call ``record_turn_assessment``. The policy (``policy.apply_assessment``)
+1. **Assessment** (SOCRATIC_PROBE only). One non-streamed call, on the
+   ``assessor_fast`` role (a small fast model), forced to call
+   ``record_turn_assessment``. The policy (``policy.apply_assessment``)
    updates ``probe_attempts`` / ``mode`` and picks the directive for the reply.
    Because this happens *before* the reply is written, a circuit-breaker trip
-   changes the reply in the same turn, not the next one.
+   changes the reply in the same turn, not the next one. An incorrect answer's
+   misconception is logged here too, so the reply doesn't open with a
+   ``log_misconception`` call (which would delay speech by a whole model call).
 2. **Reply**. Streamed, ``tool_choice="auto"``, with ``record_turn_assessment``
    removed so an answer is never counted twice. Text is cut into sentences
    (``SentenceEvent``) as it arrives, so speech can start before the reply is
@@ -15,6 +18,10 @@ A turn has up to two phases:
 
 ``stream_turn`` yields SentenceEvents, then one TurnDone. ``run_turn`` is the
 same thing without streaming, for evals and tests.
+
+Failure: if a model call fails before anything was spoken, the turn is not
+recorded and ``mode`` / ``probe_attempts`` are restored, so the student can
+simply try again.
 
 Cancellation (barge-in): cancelling the task that consumes ``stream_turn``
 still records the turn. Finished steps are kept as they are; the step in flight
@@ -37,10 +44,11 @@ from dataclasses import dataclass, field
 from typing import AsyncIterator, Optional, Sequence, Union
 
 from backend.agents.context import TurnContext, update_whiteboard, user_message
-from backend.agents.directives import DIRECTIVES
+from backend.agents.directives import directive_text
 from backend.agents.policy import Transition, apply_assessment, next_mode_after_reply
 from backend.agents.sentences import SentenceSplitter
 from backend.agents.tools import ASSESS, CALIBRATE, ToolExecutor, parse_args, tool_definitions
+from backend.curriculum.progress import record_misconception
 from backend.jobs.registry import JobRegistry
 from backend.llm.history import strip_images, trim_and_sanitize_turns
 from backend.llm.router import ModelRouter
@@ -72,7 +80,9 @@ class TeacherTurnResult:
     tool_calls: list[str] = field(default_factory=list)
     model_calls: int = 0
     cancelled: bool = False
+    failed: bool = False  # a model call failed before anything was spoken; the turn was not recorded
     calibrated: bool = False  # set_calibration succeeded this turn
+    misconception_logged: bool = False  # the assessment step logged a misconception
 
 
 @dataclass(frozen=True)
@@ -113,10 +123,12 @@ class TeacherAgent:
         *,
         state_manager: Optional[StateManager] = None,
         role: str = "teacher_fast",
+        assessor_role: str = "assessor_fast",
     ) -> None:
         self.router = router
         self.jobs = jobs
         self.role = role
+        self.assessor_role = assessor_role
         self.tools = ToolExecutor(jobs, state_manager)
 
     async def run_turn(self, *args, **kwargs) -> TeacherTurnResult:
@@ -151,22 +163,34 @@ class TeacherAgent:
         )
 
         finished = False
+        before = (session.mode, session.probe_attempts)
         try:
             if session.mode == TutorMode.SOCRATIC_PROBE:
                 await self._assessment_phase(turn)
             async for sentence in self._reply_phase(turn):
                 yield sentence
             finished = True
+        except Exception:
+            if not turn.spoken:
+                # Nothing was said: forget the turn so a retry starts clean.
+                turn.result.failed = True
+                session.mode, session.probe_attempts = before
+                session.active_turn_id = None
+            raise
         finally:
             # Runs on normal completion, cancellation (barge-in) and errors alike,
             # so the session never loses a turn the student partly heard.
-            if not finished:
+            if turn.result.failed:
+                pass
+            elif not finished:
                 turn.result.cancelled = True
                 if turn.in_flight.strip():
                     turn.messages.append(
                         CanonicalMessage(role="assistant", parts=[TextPart(text=turn.in_flight.strip())], turn_id=turn_id)
                     )
-            self._finish(turn)
+                self._finish(turn)
+            else:
+                self._finish(turn)
         yield TurnDone(turn.result)
 
     # phases
@@ -186,13 +210,25 @@ class TeacherAgent:
             except Exception as exc:  # malformed arguments: report back, carry on unassessed
                 return {"status": "error", "error": str(exc)}
             transition = apply_assessment(turn.ctx.session, args.assessment)
-            return {
+            outcome = {
                 "status": "recorded",
                 "assessment": transition.assessment,
                 "probe_attempt": transition.attempt,
                 "circuit_breaker": transition.tripped,
-                "next_instruction": DIRECTIVES[transition.directive],
             }
+            if args.assessment == "incorrect" and args.misconception.strip():
+                session = turn.ctx.session
+                logged = self.tools.apply(
+                    turn.ctx.project,
+                    lambda p: record_misconception(
+                        p, session.active_chapter_id, args.misconception.strip()[:80], args.misconception.strip(),
+                        session.current_slide_index,
+                    ),
+                )
+                outcome["misconception"] = logged.get("status")
+                turn.result.misconception_logged = True
+            outcome["next_instruction"] = directive_text(transition.directive, turn.result.misconception_logged)
+            return outcome
 
         self._run_tool_calls(turn, message, handle)
         if transition is not None:
@@ -257,15 +293,16 @@ class TeacherAgent:
     def _request(self, turn: _Turn, directive: str) -> tuple[list[CanonicalMessage], str]:
         turn.result.model_calls += 1
         history = trim_and_sanitize_turns(turn.ctx.session.recent_turns + turn.messages, MAX_RECENT_TURNS)
-        return history, turn.ctx.system_prompt(directive)
+        return history, turn.ctx.system_prompt(directive, turn.result.misconception_logged)
 
     async def _generate(
         self, turn: _Turn, directive: str, tools: Sequence[ToolDefinition], tool_choice: ToolChoice
     ) -> CanonicalMessage:
-        """One non-streamed model call; appends and returns the assistant message."""
+        """The assessment call (non-streamed, on the assessor role); appends and returns the assistant message."""
         history, system = self._request(turn, directive)
         response: ModelResponse = await self.router.generate(
-            self.role, history, system=system, tools=tools, tool_choice=tool_choice  # type: ignore[arg-type]
+            self.assessor_role, history, system=system, tools=tools, tool_choice=tool_choice,  # type: ignore[arg-type]
+            purpose="teacher.assess",
         )
         message = response.message.model_copy(update={"turn_id": turn.turn_id})
         turn.messages.append(message)
@@ -273,7 +310,10 @@ class TeacherAgent:
 
     def _stream(self, turn: _Turn, directive: str, tools: Sequence[ToolDefinition], tool_choice: ToolChoice):
         history, system = self._request(turn, directive)
-        return self.router.stream(self.role, history, system=system, tools=tools, tool_choice=tool_choice)  # type: ignore[arg-type]
+        return self.router.stream(
+            self.role, history, system=system, tools=tools, tool_choice=tool_choice,  # type: ignore[arg-type]
+            purpose="teacher.reply",
+        )
 
     @staticmethod
     def _run_tool_calls(turn: _Turn, message: CanonicalMessage, handle) -> None:

@@ -114,5 +114,6 @@ async def generate_syllabus(
         SCHEMA,
         ProposedSyllabus,
         system=prompts.CURRICULUM_SYSTEM,
+        purpose="curriculum.syllabus",
     )
     return normalize_chapters(proposed.chapters, len(slides), depth)

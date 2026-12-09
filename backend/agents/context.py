@@ -15,7 +15,7 @@ import hashlib
 from dataclasses import dataclass
 from typing import Optional
 
-from backend.agents.directives import BASE, DIRECTIVES
+from backend.agents.directives import BASE, directive_text
 from backend.curriculum.models import Answer, Assignment, AssignmentItem
 from backend.llm.schemas import CanonicalMessage, ImagePart, TextPart
 from backend.state.models import ProjectState, SessionState, TutorMode
@@ -65,9 +65,9 @@ class TurnContext:
     delivered_events: list[str]  # pending events snapshotted at turn start
     slide_text: Optional[str] = None
 
-    def system_prompt(self, directive: str) -> str:
+    def system_prompt(self, directive: str, misconception_logged: bool = False) -> str:
         lines = "\n".join(f"- {line}" for line in self._context_lines())
-        return f"{BASE}\n\n{DIRECTIVES[directive]}\n\nContext:\n{lines}"
+        return f"{BASE}\n\n{directive_text(directive, misconception_logged)}\n\nContext:\n{lines}"
 
     def _context_lines(self) -> list[str]:
         p, s = self.project, self.session
