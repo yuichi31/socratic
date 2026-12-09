@@ -9,6 +9,13 @@ Turn flow:
   server  transcript -> sentence(seq 0) -> audio(seq 0)... -> sentence(seq 1) -> ... -> turn_end
   client  interrupt {turn_id, spoken_ms}   (student spoke over the tutor)
   server  interrupted {turn_id, heard_text}
+  server  stats                              (after each turn: session cost, last turn's latency)
+
+Background jobs (any time):
+  server  job {job_id, kind, status}          (dispatched / completed / failed / cancelled)
+  server  diagram_render {job_id, attempt, format, source}
+  client  diagram_rendered {job_id, attempt, png | error}   (the browser drew it; PNG for the vision check)
+  server  diagram {...}                       (passed the check: pin it on the whiteboard)
 """
 
 from __future__ import annotations
@@ -62,8 +69,19 @@ class Debrief(BaseModel):
     assignment_id: str
 
 
+class DiagramRendered(BaseModel):
+    """The browser's rendering of a ``diagram_render`` request: a PNG, or why it failed."""
+
+    type: Literal["diagram_rendered"] = "diagram_rendered"
+    job_id: str
+    attempt: int = Field(ge=1)
+    png: Optional[str] = None  # base64 PNG
+    error: Optional[str] = None
+
+
 ClientMessage = Annotated[
-    Union[Utterance, UserText, Interrupt, SetSlide, Whiteboard, SetMode, Debrief], Field(discriminator="type")
+    Union[Utterance, UserText, Interrupt, SetSlide, Whiteboard, SetMode, Debrief, DiagramRendered],
+    Field(discriminator="type"),
 ]
 CLIENT_MESSAGES = TypeAdapter(ClientMessage)
 
@@ -127,11 +145,74 @@ class ErrorMessage(BaseModel):
     message: str
     turn_id: Optional[str] = None
     fatal: bool = False
+    retry_text: Optional[str] = None  # what the student said, when the turn can simply be sent again
+
+
+class JobUpdate(BaseModel):
+    type: Literal["job"] = "job"
+    job_id: str
+    kind: str  # draw_diagram | fact_check_slide | scribe_notes
+    status: Literal["dispatched", "completed", "failed", "cancelled"]
+    summary: Optional[str] = None
+    error: Optional[str] = None
+
+
+class DiagramRender(BaseModel):
+    """Ask the browser to render a diagram and send back a PNG (``diagram_rendered``)."""
+
+    type: Literal["diagram_render"] = "diagram_render"
+    job_id: str
+    attempt: int
+    format: Literal["mermaid", "svg"]
+    source: str
+
+
+class DiagramReady(BaseModel):
+    """A diagram that passed the vision check: pin it on the whiteboard."""
+
+    type: Literal["diagram"] = "diagram"
+    job_id: str
+    attempt: int
+    diagram_id: str
+    slide_index: int
+    format: Literal["mermaid", "svg"]
+    source: str
+    title: str
+    caption: str = ""
+
+
+class TurnStats(BaseModel):
+    turn_id: str
+    stt_ms: Optional[float] = None
+    first_sentence_ms: Optional[float] = None  # utterance received -> first tutor sentence
+    first_audio_ms: Optional[float] = None  # utterance received -> first audio sent
+    total_ms: Optional[float] = None
+    model_calls: int = 0
+
+
+class StatsMessage(BaseModel):
+    """Running totals for this session, sent after every turn."""
+
+    type: Literal["stats"] = "stats"
+    cost_usd: float
+    calls: int
+    failed_calls: int
+    input_tokens: int
+    output_tokens: int
+    thinking_tokens: int
+    search_queries: int
+    unpriced_calls: int
+    by_role: dict[str, float] = Field(default_factory=dict)
+    last_turn: Optional[TurnStats] = None
 
 
 ServerMessage = Union[
-    SessionInfo, StateUpdate, TranscriptMessage, SentenceMessage, AudioMessage, TurnEnd, Interrupted, ErrorMessage
+    SessionInfo, StateUpdate, TranscriptMessage, SentenceMessage, AudioMessage, TurnEnd, Interrupted, ErrorMessage,
+    JobUpdate, DiagramRender, DiagramReady, StatsMessage,
 ]
 
-CLIENT_TYPES = ("utterance", "text", "interrupt", "slide", "whiteboard", "mode", "debrief")
-SERVER_TYPES = ("session", "state", "transcript", "sentence", "audio", "turn_end", "interrupted", "error")
+CLIENT_TYPES = ("utterance", "text", "interrupt", "slide", "whiteboard", "mode", "debrief", "diagram_rendered")
+SERVER_TYPES = (
+    "session", "state", "transcript", "sentence", "audio", "turn_end", "interrupted", "error",
+    "job", "diagram_render", "diagram", "stats",
+)

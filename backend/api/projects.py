@@ -16,11 +16,12 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, Response, Upl
 from pydantic import BaseModel
 from sqlmodel import Session
 
+from backend.config import ROLES
 from backend.ingestion import IngestionError, LibreOfficeNotFound, convert_pptx_to_pdf, ingest_pdf
 from backend.ingestion.pptx import ConversionError
 from backend.services import Services
 from backend.state.manager import ProjectNotFound
-from backend.state.models import SyllabusNode
+from backend.state.models import Citation, Diagram, SyllabusNode
 
 router = APIRouter(prefix="/api")
 
@@ -48,6 +49,9 @@ class ProjectDetail(ProjectSummary):
     target_depth: Optional[str]
     baseline: str
     exam_unlocked: bool
+    notes_markdown: str = ""
+    citations: list[Citation] = []
+    diagrams: list[Diagram] = []
 
 
 def services(request: Request) -> Services:
@@ -65,6 +69,7 @@ def health(request: Request) -> dict:
     return {
         "ok": True,
         "llm_configured": bool(s.gemini_api_key and s.teacher_fast_model),
+        "models": {role: s.model_for(role) for role in ROLES} | {"stt": s.stt_model, "tts": s.tts_model},
         "speech_configured": bool(s.gemini_api_key and s.stt_model and s.tts_model),
     }
 
@@ -91,7 +96,21 @@ def get_project(project_id: str, request: Request):
         target_depth=project.target_depth,
         baseline=project.baseline,
         exam_unlocked=project.all_chapters_mastered,
+        notes_markdown=project.notes_markdown,
+        citations=project.citations,
+        diagrams=project.diagrams,
     )
+
+
+@router.get("/projects/{project_id}/usage")
+def project_usage(project_id: str, request: Request) -> dict:
+    """Cost, tokens and latency per study session (newest first) and in total."""
+    svc = services(request)
+    try:
+        svc.state.get_project(USER_ID, project_id)
+    except ProjectNotFound:
+        raise HTTPException(404, f"no project {project_id!r}")
+    return svc.usage.project_usage(project_id)
 
 
 @router.post("/projects", response_model=ProjectSummary, status_code=201)

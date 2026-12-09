@@ -49,7 +49,14 @@ def harness(settings):
     sent: list = []
 
     async def send(message):
-        sent.append(message)
+        # Per-turn stats follow every turn_end; tests of the turn sequence ignore them
+        # (test_stats_follow_each_turn covers them).
+        if message.type != "stats":
+            sent.append(message)
+        else:
+            svc.stats_sent.append(message)
+
+    svc.stats_sent = []
 
     voice = VoiceSession.start(svc, "deck", send)
     voice.session.mode = TutorMode.EXPLAIN
@@ -237,3 +244,75 @@ async def test_stt_is_biased_toward_current_chapter_terms(harness):
     await voice.on_utterance(b"x", "audio/wav")
     await _wait_turn(voice)
     assert seen["vocab"] == ["KV cache"]
+
+
+async def test_stats_follow_each_turn_with_timings_and_calls(harness):
+    voice, mock, _, _, sent, svc = harness
+    mock.push(reply(LONG))
+    await voice.on_text("why is decode slow?")
+    await _wait_turn(voice)
+    await asyncio.sleep(0)
+    stats = svc.stats_sent[-1]
+    assert stats.calls == 1 and stats.failed_calls == 0  # one teacher reply (speech fakes are not metered)
+    assert stats.last_turn.first_sentence_ms is not None and stats.last_turn.first_audio_ms is not None
+    assert stats.last_turn.model_calls == 1
+
+
+async def test_failed_turn_offers_retry_and_leaves_history_clean(harness):
+    voice, mock, _, _, sent, _ = harness
+    voice.session.mode, voice.session.probe_attempts = TutorMode.SOCRATIC_PROBE, 1
+    mock.push(tool_call(ASSESS, assessment="incorrect"))  # then the script runs out: the reply call fails
+    await voice.on_text("it copies the data")
+    await _wait_turn(voice)
+    error = next(m for m in sent if m.type == "error")
+    assert error.retry_text == "it copies the data"
+    assert voice.session.recent_turns == []  # nothing spoken: the turn is forgotten
+    assert (voice.session.mode, voice.session.probe_attempts) == (TutorMode.SOCRATIC_PROBE, 1)
+
+
+async def test_diagram_round_trip_through_the_browser(harness):
+    import json
+
+    voice, mock, _, _, sent, svc = harness
+    mock.push(
+        tool_call("draw_diagram", intent="show decode reading weights", format="mermaid"),
+        reply("I'm sketching that for you."),
+        reply(json.dumps({"title": "Decode", "source": "flowchart LR\n W[Weights]-->T[Token]", "caption": "c"})),
+        reply(json.dumps({"pass": True, "problems": [], "fix": ""})),
+    )
+    await voice.on_text("can you draw it?")
+    await _wait_turn(voice)
+    for _ in range(50):  # the job runs in the background
+        render = next((m for m in sent if m.type == "diagram_render"), None)
+        if render:
+            break
+        await asyncio.sleep(0.01)
+    assert render is not None and render.source.startswith("flowchart LR")
+    await voice.on_diagram_rendered(render.job_id, render.attempt, b"\x89PNG", None)
+    for _ in range(50):
+        if any(m.type == "diagram" for m in sent):
+            break
+        await asyncio.sleep(0.01)
+    ready = next(m for m in sent if m.type == "diagram")
+    assert ready.title == "Decode" and ready.slide_index == 0
+    await asyncio.sleep(0.02)
+    statuses = [m.status for m in sent if m.type == "job" and m.kind == "draw_diagram"]
+    assert statuses == ["dispatched", "completed"]
+    assert any("is now on the whiteboard" in e for e in voice.session.pending_events)
+
+
+async def test_close_writes_notes_and_a_new_summary(harness):
+    import json
+
+    voice, mock, _, _, _, svc = harness
+    mock.push(reply("Decode is memory bound."))
+    await voice.on_text("why is decode slow?")
+    await _wait_turn(voice)
+    mock.push(
+        reply(json.dumps({"bullets": ["Decode is limited by memory reads, not maths."]})),
+        reply(json.dumps({"summary": "Discussed why decode is memory bound (slide 1)."})),
+    )
+    await voice.close()
+    project = svc.state.get_project("local", "deck")
+    assert project.rolling_summary == "Discussed why decode is memory bound (slide 1)."
+    assert "Decode is limited by memory reads" in project.notes_markdown

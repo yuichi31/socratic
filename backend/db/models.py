@@ -27,6 +27,9 @@ class ProjectRecord(SQLModel, table=True):
     misconceptions: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     notes_markdown: str = Field(default="", sa_column=Column(Text, nullable=False))
     citations: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    diagrams: list[dict[str, Any]] = Field(
+        default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]")
+    )
     assignments: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     rolling_summary: str = Field(default="", sa_column=Column(Text, nullable=False))
     baseline: str = Field(default="", sa_column=Column(Text, nullable=False, server_default=""))
@@ -40,3 +43,50 @@ class SlideRecord(SQLModel, table=True):
     slide_index: int = Field(primary_key=True)
     text_content: str = Field(default="", sa_column=Column(Text, nullable=False))
     image_asset_key: str
+
+
+class ModelCallRecord(SQLModel, table=True):
+    """One model or speech call: who made it, what it cost, how long it took."""
+
+    __tablename__ = "model_calls"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: str = Field(default="local", index=True)
+    created_at: str  # ISO-8601 UTC
+    session_id: Optional[str] = Field(default=None, index=True)
+    project_id: Optional[str] = Field(default=None, index=True)
+    turn_id: Optional[str] = None
+    purpose: Optional[str] = None  # e.g. "teacher.reply", "grading.short_answer"
+    role: str  # teacher_fast | qa_vision | deep_grader | scribe_fast | stt | tts
+    model: str
+    ok: bool = True
+    error: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    attempts: int = 1
+    latency_ms: float = 0
+    first_token_ms: Optional[float] = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    thinking_tokens: int = 0
+    cached_tokens: int = 0
+    search_queries: int = 0
+    estimated: bool = False  # token counts estimated (e.g. TTS audio length), not reported
+    cost_usd: Optional[float] = None
+
+
+class TurnMetricRecord(SQLModel, table=True):
+    """Where the time went in one voice turn, from the student's side."""
+
+    __tablename__ = "turn_metrics"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: str = Field(default="local", index=True)
+    created_at: str
+    session_id: str = Field(index=True)
+    project_id: str
+    turn_id: str
+    stt_ms: Optional[float] = None  # utterance received -> transcript
+    first_sentence_ms: Optional[float] = None  # transcript -> first tutor sentence
+    first_audio_ms: Optional[float] = None  # transcript -> first audio chunk sent
+    total_ms: Optional[float] = None  # utterance received -> turn finished
+    model_calls: int = 0
+    interrupted: bool = False

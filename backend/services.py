@@ -25,6 +25,9 @@ from backend.speech.factory import build_stt, build_tts
 from backend.state.manager import StateManager
 from backend.storage.base import StorageBackend
 from backend.storage.local import LocalDiskStorage
+from backend.telemetry.recorder import UsageRecorder
+from backend.telemetry.speech import MeteredSTT, MeteredTTS
+from backend.workers import register_workers
 
 
 @dataclass
@@ -36,6 +39,7 @@ class Services:
     slides: SlideStore
     jobs: JobRegistry
     router: ModelRouter
+    usage: UsageRecorder
     _stt: Optional[STTProvider] = field(default=None, repr=False)
     _tts: Optional[TTSProvider] = field(default=None, repr=False)
 
@@ -51,14 +55,20 @@ class Services:
         engine = make_engine(settings.database_url)
         init_db(engine)
         storage = LocalDiskStorage(settings.storage_dir)
+        usage = UsageRecorder(engine)
+        if router is not None and router.recorder is None:
+            router.recorder = usage
+        jobs = JobRegistry()
+        register_workers(jobs)
         return cls(
             settings=settings,
             engine=engine,
             storage=storage,
             state=StateManager(engine),
             slides=SlideStore(engine, storage),
-            jobs=JobRegistry(),
-            router=router or ModelRouter(settings),
+            jobs=jobs,
+            router=router or ModelRouter(settings, recorder=usage),
+            usage=usage,
             _stt=stt,
             _tts=tts,
         )
@@ -66,11 +76,11 @@ class Services:
     @property
     def stt(self) -> STTProvider:
         if self._stt is None:
-            self._stt = build_stt(self.settings)
+            self._stt = MeteredSTT(build_stt(self.settings), self.usage, self.settings.stt_model or "stt")
         return self._stt
 
     @property
     def tts(self) -> TTSProvider:
         if self._tts is None:
-            self._tts = build_tts(self.settings)
+            self._tts = MeteredTTS(build_tts(self.settings), self.usage, self.settings.tts_model or "tts")
         return self._tts

@@ -41,6 +41,7 @@ async def session_socket(websocket: WebSocket, project_id: str) -> None:
         return
 
     s, project = voice.session, voice.project
+    warm = asyncio.create_task(voice.warm_up())
     await send(
         p.SessionInfo(session_id=s.session_id, project_id=project.project_id, title=project.title,
                       total_slides=project.total_slides, slide_index=s.current_slide_index, mode=s.mode)
@@ -56,6 +57,7 @@ async def session_socket(websocket: WebSocket, project_id: str) -> None:
     except WebSocketDisconnect:
         pass
     finally:
+        warm.cancel()
         await voice.close()
 
 
@@ -74,5 +76,8 @@ async def dispatch(voice: VoiceSession, message) -> None:
         await voice.on_mode(message.mode)
     elif isinstance(message, p.Debrief):
         await voice.on_debrief(message.assignment_id)
+    elif isinstance(message, p.DiagramRendered):
+        png = base64.b64decode(message.png, validate=True) if message.png else None
+        await voice.on_diagram_rendered(message.job_id, message.attempt, png, message.error)
     else:  # pragma: no cover - the union is exhaustive
         raise ValueError(f"unhandled message {message!r}")

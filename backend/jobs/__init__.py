@@ -1,3 +1,3 @@
-from backend.jobs.registry import Job, JobRegistry
+from backend.jobs.registry import Job, JobContext, JobRegistry
 
-__all__ = ["Job", "JobRegistry"]
+__all__ = ["Job", "JobContext", "JobRegistry"]

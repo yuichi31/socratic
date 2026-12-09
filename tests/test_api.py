@@ -47,7 +47,9 @@ def _upload(client, pages=("Prefill is parallel", "Decode is memory bound"), nam
 
 
 def test_health_reports_missing_key(client):
-    assert client.get("/api/health").json() == {"ok": True, "llm_configured": False, "speech_configured": False}
+    body = client.get("/api/health").json()
+    assert body["ok"] and not body["llm_configured"] and not body["speech_configured"]
+    assert body["models"]["teacher_fast"] == "mock-teacher" and body["models"]["assessor_fast"] == "mock-teacher"
 
 
 def test_upload_list_detail_and_slide_png(client):
@@ -156,3 +158,12 @@ def test_curriculum_without_api_key_is_503(settings):
         pid = _upload(c)["project_id"]
         r = c.post(f"/api/projects/{pid}/syllabus")
         assert r.status_code == 503 and "GEMINI_API_KEY" in r.json()["detail"]
+
+
+def test_usage_endpoint_and_phase3_fields(client):
+    pid = client.post("/api/projects", files={"file": ("deck.pdf", _pdf(["Locks"]), "application/pdf")}).json()["project_id"]
+    detail = client.get(f"/api/projects/{pid}").json()
+    assert detail["notes_markdown"] == "" and detail["citations"] == [] and detail["diagrams"] == []
+    usage = client.get(f"/api/projects/{pid}/usage").json()
+    assert usage["calls"] == 0 and usage["sessions"] == []
+    assert client.get("/api/projects/nope/usage").status_code == 404

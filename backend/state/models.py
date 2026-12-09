@@ -49,11 +49,32 @@ class Misconception(BaseModel):
     logged_at_slide: Optional[int] = None
 
 
+class CitationSource(BaseModel):
+    title: str
+    url: str
+
+
 class Citation(BaseModel):
+    """A web fact-check of a claim on a slide (``fact_check_slide``)."""
+
     slide_index: int
     claim: str
-    source_title: str
-    url: str
+    verdict: Literal["supported", "outdated", "incorrect", "unclear"] = "unclear"
+    note: str = ""  # the current, correct information, in a sentence or two
+    sources: list[CitationSource] = Field(default_factory=list)
+    checked_at: str = ""  # ISO-8601 UTC
+
+
+class Diagram(BaseModel):
+    """A diagram the Visual Worker drew and the vision check passed."""
+
+    diagram_id: str
+    slide_index: int
+    title: str
+    caption: str = ""
+    format: Literal["mermaid", "svg"]
+    source: str
+    created_at: str = ""
 
 
 class ProjectState(BaseModel):
@@ -68,6 +89,7 @@ class ProjectState(BaseModel):
     misconceptions: list[Misconception] = Field(default_factory=list)
     notes_markdown: str = ""
     citations: list[Citation] = Field(default_factory=list)
+    diagrams: list[Diagram] = Field(default_factory=list)
     assignments: list[Assignment] = Field(default_factory=list)
     rolling_summary: str = ""
     baseline: str = ""  # what the student said they already know (calibration)

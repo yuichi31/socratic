@@ -16,7 +16,19 @@ records the partial turn), the timeline converts spoken_ms into heard text,
 and the stored reply is cut down to it.
 
 If TTS fails (e.g. no API key), sentences still arrive as text, so the session
-degrades to text instead of stopping.
+degrades to text instead of stopping. If a model call fails before anything
+was said, the error carries ``retry_text`` so the browser can offer "Try again".
+
+Background work (Phase 3), through ``services.jobs``:
+  * the Teacher's async tools (draw_diagram, fact_check_slide) run while it talks;
+    this session is the jobs' browser channel (``request_render`` / ``show_diagram``)
+    and forwards every status change as a ``job`` message;
+  * the Scribe takes notes every few turns and on chapter changes, and writes
+    the rolling summary when the session closes.
+
+Telemetry: every turn runs inside a ``tag(session_id, project_id, turn_id)``
+scope, so its model calls are attributed; the turn's timings are recorded and
+a ``stats`` message follows each turn.
 """
 
 from __future__ import annotations
@@ -24,20 +36,46 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+import time
 import uuid
+from dataclasses import dataclass
 from typing import Awaitable, Callable, Optional
 
 from pydantic import BaseModel
 
 from backend.agents.teacher import SentenceEvent, TeacherAgent, TurnDone
+from backend.jobs.registry import Job, JobContext
+from backend.llm.router import ModelCallError
 from backend.services import Services
-from backend.state.models import ProjectState, SessionState, TutorMode
+from backend.speech.base import SpeechError
+from backend.state.models import Diagram, ProjectState, SessionState, TutorMode
+from backend.telemetry import TurnTimings, tag
 from backend.voice import protocol as p
 from backend.voice.timeline import SpokenTimeline
+from backend.workers.scribe import NOTES_EVERY_TURNS, format_transcript, summarize_session, write_notes
 
 log = logging.getLogger(__name__)
 
 Send = Callable[[BaseModel], Awaitable[None]]
+RENDER_TIMEOUT_S = 30
+CLOSE_TIMEOUT_S = 40  # final notes + summary when the session ends
+
+
+@dataclass
+class RenderResult:
+    png: Optional[bytes] = None
+    error: Optional[str] = None
+
+
+@dataclass
+class LogLine:
+    turn_id: str
+    speaker: str  # "Student" | "Tutor"
+    text: str
+
+
+def _ms(since: float) -> float:
+    return round((time.perf_counter() - since) * 1000, 1)
 
 
 class VoiceSession:
@@ -53,12 +91,32 @@ class VoiceSession:
         self._whiteboard_png: Optional[bytes] = None
         self._whiteboard_summary: Optional[str] = None
         self._tts_broken = False
+        self._renders: dict[tuple[str, int], asyncio.Future] = {}
+        self._log: list[LogLine] = []  # the whole session's conversation, for notes and the summary
+        self._noted_upto = 0  # _log index of the first line the Scribe hasn't seen
+        self._turns_since_notes = 0
+        self._timings: Optional[TurnTimings] = None
+        self._turn_start = 0.0
 
     @classmethod
     def start(cls, services: Services, project_id: str, send: Send, user_id: str = "local") -> "VoiceSession":
         project = services.state.get_project(user_id, project_id)
         session = services.state.start_session(user_id, project_id)
-        return cls(services, project, session, send)
+        voice = cls(services, project, session, send)
+        services.jobs.attach(JobContext(session=session, services=services, client=voice), listener=voice._on_job)
+        return voice
+
+    async def warm_up(self) -> None:
+        """Open model and speech connections before the first turn (best effort, free)."""
+        calls = [self.services.router.warm("teacher_fast"), self.services.router.warm("assessor_fast")]
+        try:
+            calls += [self.services.stt.warm(), self.services.tts.warm()]
+        except Exception:  # speech not configured: the first turn reports it
+            pass
+        results = await asyncio.gather(*calls, return_exceptions=True)
+        for result in results:
+            if isinstance(result, Exception):
+                log.info("warm-up skipped: %s", result)
 
     # inbound
 
@@ -80,6 +138,9 @@ class VoiceSession:
             self.services.state.record_interruption(self.session, turn_id, heard)
         except KeyError:
             pass  # cut off before the tutor said anything
+        for line in self._log:
+            if line.turn_id == turn_id and line.speaker == "Tutor":
+                line.text = f"{heard} [interrupted]" if heard else "[interrupted]"
         await self.send(p.Interrupted(turn_id=turn_id, heard_text=heard))
         await self._send_state()
 
@@ -87,9 +148,12 @@ class VoiceSession:
         if self.project.total_slides and index >= self.project.total_slides:
             await self.send(p.ErrorMessage(message=f"slide {index} is out of range"))
             return
+        previous = self.session.active_chapter_id
         self.session.current_slide_index = index
         chapter = self.project.chapter_for_slide(index)
         self.session.active_chapter_id = chapter.chapter_id if chapter else None
+        if previous and previous != self.session.active_chapter_id:
+            self._take_notes(previous)  # finish the old chapter's notes
         await self._send_state()
 
     async def on_whiteboard(self, png: bytes, summary: Optional[str]) -> None:
@@ -121,11 +185,52 @@ class VoiceSession:
 
         await self._begin_turn(system_note, announce=False)
 
+    async def on_diagram_rendered(self, job_id: str, attempt: int, png: Optional[bytes], error: Optional[str]) -> None:
+        future = self._renders.get((job_id, attempt))
+        if future is not None and not future.done():
+            future.set_result(RenderResult(png=png, error=error))
+
     async def close(self) -> None:
+        """End the session: stop the turn and jobs, take final notes, write the summary."""
         await self._cancel_running()
-        # Phase 3's Scribe will write a real summary here; until then keep the existing one.
+        await self.services.jobs.detach(self.session.session_id)
+        for future in self._renders.values():
+            if not future.done():
+                future.cancel()
+        summary: Optional[str] = None
+        with tag(session_id=self.session.session_id, project_id=self.session.project_id):
+            try:
+                summary = await asyncio.wait_for(self._final_scribe(), CLOSE_TIMEOUT_S)
+            except Exception as exc:  # keep the previous summary rather than lose the session close
+                log.warning("session summary failed: %s", exc)
         project = self.services.state.get_project(self.session.user_id, self.session.project_id)
-        self.services.state.close_session(self.session, project.rolling_summary)
+        self.services.state.close_session(self.session, summary or project.rolling_summary)
+
+    # job channel (used by background workers)
+
+    async def request_render(self, job_id: str, attempt: int, fmt: str, source: str) -> RenderResult:
+        future: asyncio.Future = asyncio.get_running_loop().create_future()
+        self._renders[(job_id, attempt)] = future
+        try:
+            await self.send(p.DiagramRender(job_id=job_id, attempt=attempt, format=fmt, source=source))  # type: ignore[arg-type]
+            return await asyncio.wait_for(future, RENDER_TIMEOUT_S)
+        except asyncio.TimeoutError:
+            return RenderResult(error=f"the browser did not render it within {RENDER_TIMEOUT_S} s")
+        finally:
+            self._renders.pop((job_id, attempt), None)
+
+    async def show_diagram(self, job_id: str, attempt: int, diagram: Diagram) -> None:
+        await self.send(
+            p.DiagramReady(job_id=job_id, attempt=attempt, diagram_id=diagram.diagram_id,
+                           slide_index=diagram.slide_index, format=diagram.format, source=diagram.source,
+                           title=diagram.title, caption=diagram.caption)
+        )
+
+    async def _on_job(self, job: Job) -> None:
+        await self.send(
+            p.JobUpdate(job_id=job.job_id, kind=job.kind, status=job.status,
+                        summary=(job.result or {}).get("summary"), error=job.error)
+        )
 
     # turn pipeline
 
@@ -138,25 +243,42 @@ class VoiceSession:
             await self.on_interrupt(self._turn_id or "", self._timeline.total_ms)
         turn_id = f"turn_{uuid.uuid4().hex[:10]}"
         self._turn_id, self._timeline = turn_id, SpokenTimeline()
+        self._turn_start = time.perf_counter()
+        self._timings = TurnTimings(session_id=self.session.session_id, project_id=self.session.project_id,
+                                    turn_id=turn_id)
         self._task = asyncio.create_task(self._run_turn(turn_id, get_text, announce))
 
     async def _run_turn(self, turn_id: str, get_text, announce: bool = True) -> None:
-        try:
-            text = await get_text(turn_id)
-            if not text:
-                return
-            self._refresh_project()  # pick up outline / grading changes made over REST
-            if announce:
-                await self.send(p.TranscriptMessage(turn_id=turn_id, text=text))
-            await self._generate_and_speak(turn_id, text)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # report, don't kill the session
-            log.exception("turn %s failed", turn_id)
-            await self.send(p.ErrorMessage(message=str(exc), turn_id=turn_id))
+        timings = self._timings
+        text: Optional[str] = None
+        with tag(session_id=self.session.session_id, project_id=self.session.project_id, turn_id=turn_id):
+            try:
+                text = await get_text(turn_id)
+                if not text:
+                    return
+                self._refresh_project()  # pick up outline / grading changes made over REST
+                if announce:
+                    await self.send(p.TranscriptMessage(turn_id=turn_id, text=text))
+                await self._generate_and_speak(turn_id, text)
+            except asyncio.CancelledError:
+                if timings is not None:
+                    timings.interrupted = True
+                raise
+            except Exception as exc:  # report, don't kill the session
+                log.exception("turn %s failed", turn_id)
+                await self.send(p.ErrorMessage(message=self._explain(exc), turn_id=turn_id,
+                                               retry_text=text if text and announce else None))
+            finally:
+                if timings is not None and text:
+                    timings.total_ms = _ms(self._turn_start)
+                    self.services.usage.record_turn(timings)
+        if text:
+            await self._send_stats(timings)
 
     async def _transcribe(self, turn_id: str, audio: bytes, mime_type: str) -> Optional[str]:
         transcript = await self.services.stt.transcribe(audio, mime_type, custom_vocabulary=self._vocabulary() or None)
+        if self._timings is not None:
+            self._timings.stt_ms = _ms(self._turn_start)
         if not transcript.text:
             await self.send(p.TranscriptMessage(turn_id=turn_id, text=""))
             return None
@@ -167,6 +289,7 @@ class VoiceSession:
         slide_png = self.services.slides.png(slide) if slide else None
         whiteboard, summary = self._whiteboard_png, self._whiteboard_summary
         self._whiteboard_summary = None  # a summary describes one snapshot; send it once
+        timings = self._timings
 
         queue: asyncio.Queue[Optional[SentenceEvent]] = asyncio.Queue()
         done: list[TurnDone] = []
@@ -178,6 +301,8 @@ class VoiceSession:
                     slide_text=slide.text if slide else None, turn_id=turn_id,
                 ):
                     if isinstance(event, SentenceEvent):
+                        if timings is not None and timings.first_sentence_ms is None:
+                            timings.first_sentence_ms = _ms(self._turn_start)
                         await self.send(p.SentenceMessage(turn_id=turn_id, seq=event.seq, text=event.text))
                         await queue.put(event)
                     else:
@@ -189,12 +314,19 @@ class VoiceSession:
             while (sentence := await queue.get()) is not None:
                 await self._speak(turn_id, sentence)
 
+        self._log.append(LogLine(turn_id, "Student", user_text))
         await asyncio.gather(produce(), speak())
         result = done[0].result
+        if timings is not None:
+            timings.model_calls = result.model_calls
+        self._log.append(LogLine(turn_id, "Tutor", result.reply_text))
         await self.send(
             p.TurnEnd(turn_id=turn_id, mode=self.session.mode, probe_attempts=self.session.probe_attempts,
                       tool_calls=result.tool_calls)
         )
+        self._turns_since_notes += 1
+        if self._turns_since_notes >= NOTES_EVERY_TURNS:
+            self._take_notes(self.session.active_chapter_id)
 
     async def _speak(self, turn_id: str, sentence: SentenceEvent) -> None:
         if self._tts_broken:
@@ -202,6 +334,8 @@ class VoiceSession:
         try:
             async for chunk in self.services.tts.synthesize(sentence.text):
                 self._timeline.add_audio(sentence.seq, sentence.text, chunk.duration_ms)
+                if self._timings is not None and self._timings.turn_id == turn_id and self._timings.first_audio_ms is None:
+                    self._timings.first_audio_ms = _ms(self._turn_start)
                 await self.send(
                     p.AudioMessage(turn_id=turn_id, seq=sentence.seq, sample_rate=chunk.sample_rate,
                                    data=base64.b64encode(chunk.pcm).decode("ascii"))
@@ -210,6 +344,58 @@ class VoiceSession:
             self._tts_broken = True  # don't retry every sentence; text keeps flowing
             log.warning("TTS unavailable: %s", exc)
             await self.send(p.ErrorMessage(message=f"Speech output unavailable, showing text only: {exc}", turn_id=turn_id))
+
+    # scribe
+
+    def _take_notes(self, chapter_id: Optional[str]) -> None:
+        """Hand the conversation since the last notes to the Scribe (background job)."""
+        lines = self._log[self._noted_upto:]
+        self._noted_upto, self._turns_since_notes = len(self._log), 0
+        if not any(line.speaker == "Student" for line in lines):
+            return
+        transcript = format_transcript((line.speaker, line.text) for line in lines)
+        self.services.jobs.dispatch(
+            self.session, "scribe_notes", {"chapter_id": chapter_id, "transcript": transcript}, announce=False
+        )
+
+    async def _final_scribe(self) -> Optional[str]:
+        """Notes for the last stretch, then the new rolling summary."""
+        lines = self._log[self._noted_upto:]
+        if any(line.speaker == "Student" for line in lines):
+            job = Job(job_id="final_notes", kind="scribe_notes", session_id=self.session.session_id, announce=False,
+                      payload={"chapter_id": self.session.active_chapter_id,
+                               "transcript": format_transcript((line.speaker, line.text) for line in lines)})
+            try:
+                await write_notes(job, JobContext(session=self.session, services=self.services))
+            except Exception as exc:
+                log.warning("final notes failed: %s", exc)
+            self._noted_upto = len(self._log)
+        project = self.services.state.get_project(self.session.user_id, self.session.project_id)
+        project.last_slide_index = self.session.current_slide_index
+        return await summarize_session(self.services, project, [(line.speaker, line.text) for line in self._log])
+
+    # helpers
+
+    @staticmethod
+    def _explain(exc: Exception) -> str:
+        if isinstance(exc, ModelCallError):
+            return f"The tutor couldn't answer: {exc}"
+        if isinstance(exc, SpeechError):
+            return f"Couldn't understand the recording: {exc}"
+        return str(exc) or type(exc).__name__
+
+    async def _send_stats(self, timings: Optional[TurnTimings]) -> None:
+        try:
+            totals = self.services.usage.session_totals(self.session.session_id)
+            last = None
+            if timings is not None:
+                last = p.TurnStats(turn_id=timings.turn_id, stt_ms=timings.stt_ms,
+                                   first_sentence_ms=timings.first_sentence_ms,
+                                   first_audio_ms=timings.first_audio_ms, total_ms=timings.total_ms,
+                                   model_calls=timings.model_calls)
+            await self.send(p.StatsMessage(last_turn=last, **vars(totals)))
+        except Exception:  # pragma: no cover - stats are a convenience
+            log.debug("could not send stats", exc_info=True)
 
     def _vocabulary(self) -> list[str]:
         """Key terms of the current chapter, to bias speech recognition toward them."""
