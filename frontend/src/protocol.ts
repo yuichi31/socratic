@@ -13,7 +13,8 @@ export type ClientMessage =
   | { type: "utterance"; mime_type: string; data: string }
   | { type: "text"; text: string }
   | { type: "interrupt"; turn_id: string; spoken_ms: number }
-  | { type: "slide"; index: number }
+  | { type: "slide"; index: number; narrate?: boolean }
+  | { type: "start_lecture" }
   | { type: "whiteboard"; png: string; summary?: string | null }
   | { type: "mode"; mode: TutorMode }
   | { type: "debrief"; assignment_id: string }

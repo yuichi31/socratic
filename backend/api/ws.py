@@ -73,7 +73,9 @@ async def dispatch(voice: VoiceSession, message) -> None:
     elif isinstance(message, p.Interrupt):
         await voice.on_interrupt(message.turn_id, message.spoken_ms)
     elif isinstance(message, p.SetSlide):
-        await voice.on_slide(message.index)
+        await voice.on_slide(message.index, narrate=message.narrate)
+    elif isinstance(message, p.StartLecture):
+        await voice.on_start_lecture()
     elif isinstance(message, p.Whiteboard):
         await voice.on_whiteboard(base64.b64decode(message.png, validate=True), message.summary)
     elif isinstance(message, p.SetMode):

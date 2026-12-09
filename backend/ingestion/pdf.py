@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 from dataclasses import dataclass
+from typing import Sequence
 
 import pypdfium2 as pdfium
 from sqlmodel import Session, select
@@ -39,6 +40,42 @@ def slide_key(user_id: str, project_id: str, index: int) -> str:
 def _normalise(text: str) -> str:
     lines = (line.rstrip() for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"))
     return "\n".join(lines).strip()
+
+
+def merge_pdfs(blobs: Sequence[bytes]) -> bytes:
+    """Validate one or more PDF blobs and merge them sequentially into a single PDF."""
+    if not blobs:
+        raise IngestionError("upload at least one PDF")
+    if len(blobs) == 1:
+        try:
+            doc = pdfium.PdfDocument(blobs[0])
+        except pdfium.PdfiumError as exc:
+            raise IngestionError(f"not a readable PDF: {exc}") from exc
+        try:
+            if len(doc) == 0:
+                raise IngestionError("PDF has no pages")
+        finally:
+            doc.close()
+        return blobs[0]
+
+    merged = pdfium.PdfDocument.new()
+    try:
+        for blob in blobs:
+            try:
+                src = pdfium.PdfDocument(blob)
+            except pdfium.PdfiumError as exc:
+                raise IngestionError(f"not a readable PDF: {exc}") from exc
+            try:
+                if len(src) == 0:
+                    raise IngestionError("PDF has no pages")
+                merged.import_pages(src)
+            finally:
+                src.close()
+        out = io.BytesIO()
+        merged.save(out)
+        return out.getvalue()
+    finally:
+        merged.close()
 
 
 def ingest_pdf(

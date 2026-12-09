@@ -5,6 +5,11 @@ export interface ProjectSummary {
   title: string;
   total_slides: number;
   last_slide_index: number;
+  target_depth?: Depth | null;
+  chapters_total?: number;
+  chapters_mastered?: number;
+  open_misconceptions?: number;
+  rolling_summary?: string;
 }
 
 export type Depth = "intuition" | "implementation" | "math";
@@ -149,11 +154,30 @@ const enc = encodeURIComponent;
 export const api = {
   health: () => fetch("/api/health").then((r) => json<Health>(r)),
   listProjects: () => fetch("/api/projects").then((r) => json<ProjectSummary[]>(r)),
-  uploadProject: (file: File, title?: string) => {
+  uploadProject: (files: File | File[], title?: string) => {
     const form = new FormData();
-    form.append("file", file);
-    if (title) form.append("title", title);
+    const list = Array.isArray(files) ? files : [files];
+    if (list.length === 1) {
+      form.append("file", list[0]);
+    } else {
+      for (const f of list) form.append("files", f);
+    }
+    if (title?.trim()) form.append("title", title.trim());
     return fetch("/api/projects", { method: "POST", body: form }).then((r) => json<ProjectSummary>(r));
+  },
+  renameProject: (id: string, title: string) =>
+    fetch(`/api/projects/${enc(id)}`, send("PATCH", { title })).then((r) => json<ProjectSummary>(r)),
+  deleteProject: async (id: string): Promise<void> => {
+    const r = await fetch(`/api/projects/${enc(id)}`, send("DELETE"));
+    if (!r.ok) {
+      let detail = r.statusText;
+      try {
+        detail = (await r.json()).detail ?? detail;
+      } catch {
+        /* not JSON */
+      }
+      throw new Error(`${r.status}: ${detail}`);
+    }
   },
   getProject: (id: string) => fetch(`/api/projects/${enc(id)}`).then((r) => json<ProjectDetail>(r)),
   buildSyllabus: (id: string) => fetch(`/api/projects/${enc(id)}/syllabus`, send("POST")).then((r) => json<Chapter[]>(r)),

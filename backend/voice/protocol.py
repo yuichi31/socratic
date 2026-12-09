@@ -49,6 +49,11 @@ class Interrupt(BaseModel):
 class SetSlide(BaseModel):
     type: Literal["slide"] = "slide"
     index: int = Field(ge=0)
+    narrate: bool = False
+
+
+class StartLecture(BaseModel):
+    type: Literal["start_lecture"] = "start_lecture"
 
 
 class Whiteboard(BaseModel):
@@ -80,7 +85,7 @@ class DiagramRendered(BaseModel):
 
 
 ClientMessage = Annotated[
-    Union[Utterance, UserText, Interrupt, SetSlide, Whiteboard, SetMode, Debrief, DiagramRendered],
+    Union[Utterance, UserText, Interrupt, SetSlide, StartLecture, Whiteboard, SetMode, Debrief, DiagramRendered],
     Field(discriminator="type"),
 ]
 CLIENT_MESSAGES = TypeAdapter(ClientMessage)
@@ -211,7 +216,9 @@ ServerMessage = Union[
     JobUpdate, DiagramRender, DiagramReady, StatsMessage,
 ]
 
-CLIENT_TYPES = ("utterance", "text", "interrupt", "slide", "whiteboard", "mode", "debrief", "diagram_rendered")
+CLIENT_TYPES = (
+    "utterance", "text", "interrupt", "slide", "start_lecture", "whiteboard", "mode", "debrief", "diagram_rendered",
+)
 SERVER_TYPES = (
     "session", "state", "transcript", "sentence", "audio", "turn_end", "interrupted", "error",
     "job", "diagram_render", "diagram", "stats",

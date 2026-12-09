@@ -76,7 +76,7 @@ class Settings(BaseSettings):
     tts_model: Optional[str] = None
     stt_language: Optional[str] = None  # BCP-47, e.g. "en-US"; empty = auto-detect
     tts_voice: str = "Kore"
-    tts_style: Optional[str] = "Warm, clear and unhurried, like a patient tutor talking one-on-one."
+    tts_style: Optional[str] = "Clear, lively and brisk, like an engaging tutor talking one-on-one."
     speech_api_version: str = "v1beta"
     stt_timeout_s: float = 30
     tts_timeout_s: float = 30

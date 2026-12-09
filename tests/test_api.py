@@ -206,3 +206,27 @@ def test_websocket_rejects_oversized_messages(client, monkeypatch):
         assert err["type"] == "error" and "large" in err["message"].lower()
         ws.send_text(json.dumps({"type": "mode", "mode": "EXPLAIN"}))
         assert json.loads(ws.receive_text())["type"] == "state"
+
+
+def test_multifile_upload_merges_pages_and_renames(client):
+    r = client.post(
+        "/api/projects",
+        files=[
+            ("files", ("slides.pdf", _pdf(["Credit Default Swaps", "Pricing CDS"]), "application/pdf")),
+            ("files", ("part2.pdf", _pdf(["Hazard Rates"]), "application/pdf")),
+        ],
+    )
+    assert r.status_code == 201, r.text
+    created = r.json()
+    assert created["total_slides"] == 3
+    assert created["title"] == "Credit Default Swaps"
+    pid = created["project_id"]
+    detail = client.get(f"/api/projects/{pid}").json()
+    assert [s["index"] for s in detail["slides"]] == [0, 1, 2]
+    assert "Hazard Rates" in detail["slides"][2]["text"]
+
+    renamed = client.patch(f"/api/projects/{pid}", json={"title": "Fixed Income: CDS"})
+    assert renamed.status_code == 200 and renamed.json()["title"] == "Fixed Income: CDS"
+    assert client.patch(f"/api/projects/{pid}", json={"title": "   "}).status_code == 422
+    assert client.patch("/api/projects/missing", json={"title": "Anything"}).status_code == 404
+

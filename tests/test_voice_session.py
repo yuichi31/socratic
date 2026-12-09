@@ -384,3 +384,35 @@ async def test_on_slide_refreshes_syllabus_and_close_respects_newer_session(harn
     svc.state.update_project("local", "deck", lambda p: setattr(p, "last_slide_index", 0))
     await voice.close()
     assert svc.state.get_project("local", "deck").last_slide_index == 0
+
+
+async def test_start_lecture_and_slide_auto_narration(harness):
+    import json as _json
+    from backend.curriculum.service import CurriculumService
+    from tests.test_curriculum import SYLLABUS
+
+    voice, mock, _, tts, sent, svc = harness
+    mock.push(reply(_json.dumps({"chapters": SYLLABUS["chapters"][:1] + [dict(SYLLABUS["chapters"][1], first_slide=2)]})))
+    await CurriculumService(svc).build_syllabus("deck")
+
+    mock.push(reply("Here I cover LLM inference. Let's examine prefill first."))
+    await voice.on_start_lecture()
+    await _wait_turn(voice)
+
+    req1 = mock.requests[-1]
+    assert voice.session.mode == TutorMode.EXPLAIN
+    assert "Syllabus:" in req1.system and "Full deck overview:" in req1.system
+    assert "1: Prefill is parallel" in req1.system and "2: Decode is memory bound" in req1.system
+    assert "transcript" not in _types(sent)
+    assert len(tts.spoken) == 2
+
+    mock.push(reply("Moving to slide two, my decode step is memory bound."))
+    await voice.on_slide(1, narrate=True)
+    await _wait_turn(voice)
+
+    req2 = mock.requests[-1]
+    assert voice.session.current_slide_index == 1
+    assert "Slides covered this session: 1." in req2.system
+    assert "Moved to slide 2" in req2.messages[-1].text
+    assert "Decode is memory bound" in req2.system
+

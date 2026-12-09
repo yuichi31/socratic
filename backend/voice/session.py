@@ -105,6 +105,8 @@ class VoiceSession:
         self._turns_since_notes = 0
         self._timings: Optional[TurnTimings] = None
         self._turn_start = 0.0
+        self._covered_slides: set[int] = set()
+        self._deck_outline: Optional[str] = None
 
     @classmethod
     def start(cls, services: Services, project_id: str, send: Send, user_id: str = "local") -> "VoiceSession":
@@ -137,6 +139,31 @@ class VoiceSession:
 
         await self._begin_turn(given)
 
+    async def on_start_lecture(self) -> None:
+        """Review the whole deck, syllabus, and prior progress, then open by narrating the current slide."""
+        self._refresh_project()
+        idx = self.session.current_slide_index
+        self.session.mode = TutorMode.EXPLAIN
+        self.session.probe_attempts = 0
+        self.session.debrief_assignment_id = None
+        await self._send_state()
+        if self.project.rolling_summary or idx > 0:
+            prompt = (
+                f"[Resuming lecture] You've reviewed your full deck, syllabus, and what we covered before. "
+                f"Give a 1-sentence recap of where we left off, then narrate your slide {idx + 1} succinctly."
+            )
+        else:
+            prompt = (
+                f"[Opening lecture] You've reviewed your entire deck and syllabus. "
+                f"Open with one crisp sentence framing what you'll cover in your deck, "
+                f"then immediately narrate slide {idx + 1} to begin the lecture."
+            )
+
+        async def opening(turn_id: str) -> str:
+            return prompt
+
+        await self._begin_turn(opening, announce=False)
+
     async def on_interrupt(self, turn_id: str, spoken_ms: float) -> None:
         if turn_id != self._turn_id:
             return  # stale: a newer turn already started
@@ -157,7 +184,7 @@ class VoiceSession:
         await self.send(p.Interrupted(turn_id=turn_id, heard_text=heard))
         await self._send_state()
 
-    async def on_slide(self, index: int) -> None:
+    async def on_slide(self, index: int, narrate: bool = False) -> None:
         self._refresh_project()
         if self.project.total_slides and index >= self.project.total_slides:
             await self.send(p.ErrorMessage(message=f"slide {index} is out of range"))
@@ -171,7 +198,22 @@ class VoiceSession:
         )
         if previous and previous != self.session.active_chapter_id:
             self._take_notes(previous)  # finish the old chapter's notes
-        await self._send_state()
+        if narrate:
+            self.session.mode = TutorMode.EXPLAIN
+            self.session.probe_attempts = 0
+            self.session.debrief_assignment_id = None
+            await self._send_state()
+            prompt = (
+                f"[Moved to slide {index + 1}] Narrate your slide {index + 1} succinctly as its author, "
+                "connecting briefly from what we covered before."
+            )
+
+            async def slide_prompt(turn_id: str) -> str:
+                return prompt
+
+            await self._begin_turn(slide_prompt, announce=False)
+        else:
+            await self._send_state()
 
     async def on_whiteboard(self, png: bytes, summary: Optional[str]) -> None:
         """Store the latest sketch; it goes to the model with the next turn."""
@@ -316,6 +358,11 @@ class VoiceSession:
         done: list[TurnDone] = []
         emitted_any = False
 
+        student_line = LogLine(turn_id, "Student", user_text)
+        self._log.append(student_line)
+        deck_outline = self._build_deck_outline()
+        covered = sorted(self._covered_slides)
+
         async def produce() -> None:
             nonlocal emitted_any
             try:
@@ -324,6 +371,8 @@ class VoiceSession:
                     slide_text=slide.text if slide else None,
                     prev_slide_summary=_one_line(prev_slide),
                     next_slide_summary=_one_line(next_slide),
+                    deck_outline=deck_outline,
+                    covered_slides=covered,
                     turn_id=turn_id,
                 ):
                     if isinstance(event, SentenceEvent):
@@ -341,8 +390,6 @@ class VoiceSession:
             while (sentence := await queue.get()) is not None:
                 await self._speak(turn_id, sentence)
 
-        student_line = LogLine(turn_id, "Student", user_text)
-        self._log.append(student_line)
         try:
             await asyncio.gather(produce(), speak())
         except Exception:
@@ -353,6 +400,7 @@ class VoiceSession:
                     pass
             raise
         result = done[0].result
+        self._covered_slides.add(idx)
         if timings is not None:
             timings.model_calls = result.model_calls
         self._log.append(LogLine(turn_id, "Tutor", result.reply_text))
@@ -414,6 +462,26 @@ class VoiceSession:
         return await summarize_session(self.services, project, [(line.speaker, line.text) for line in self._log])
 
     # helpers
+
+    def _build_deck_outline(self) -> Optional[str]:
+        if self._deck_outline is not None:
+            return self._deck_outline or None
+        slides = self.services.slides.list(self.session.user_id, self.session.project_id)
+        if not slides:
+            self._deck_outline = ""
+            return None
+        parts: list[str] = []
+        total = 0
+        for s in slides:
+            snippet = " ".join((s.text or "").split())[:65]
+            entry = f"{s.index + 1}: {snippet}" if snippet else f"{s.index + 1}: (visual)"
+            if total + len(entry) + 3 > 2400:
+                parts.append(f"... ({len(slides)} slides total)")
+                break
+            parts.append(entry)
+            total += len(entry) + 3
+        self._deck_outline = " | ".join(parts)
+        return self._deck_outline or None
 
     @staticmethod
     def _explain(exc: Exception) -> str:

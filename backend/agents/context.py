@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 from backend.agents.directives import BASE, directive_text
@@ -66,6 +66,8 @@ class TurnContext:
     slide_text: Optional[str] = None
     prev_slide_summary: Optional[str] = None
     next_slide_summary: Optional[str] = None
+    deck_outline: Optional[str] = None
+    covered_slides: list[int] = field(default_factory=list)
 
     def system_prompt(self, directive: str, misconception_logged: bool = False) -> str:
         lines = "\n".join(f"- {line}" for line in self._context_lines())
@@ -80,6 +82,14 @@ class TurnContext:
             f"Deck: {p.title or p.project_id}.",
             f"{slide} (slide_index {s.current_slide_index} in tool calls).",
         ]
+        if p.syllabus:
+            syl = "; ".join(
+                f"{c.chapter_id} \"{c.title}\" (slides {c.slide_range[0] + 1}-{c.slide_range[1] + 1}, {c.mastery_status})"
+                for c in p.syllabus
+            )
+            lines.append(f"Syllabus: {syl}.")
+        if self.deck_outline:
+            lines.append(f"Full deck overview: {self.deck_outline}")
         chapter = p.chapter(s.active_chapter_id) if s.active_chapter_id else p.chapter_for_slide(s.current_slide_index)
         if chapter:
             lines.append(f"Chapter: {chapter.title} (chapter_id: {chapter.chapter_id}, target depth: {chapter.depth}).")
@@ -89,6 +99,9 @@ class TurnContext:
             lines.append(f"Previous slide: {self.prev_slide_summary}")
         if self.next_slide_summary:
             lines.append(f"Next slide (do not spoil yet): {self.next_slide_summary}")
+        if self.covered_slides:
+            covered = ", ".join(str(i + 1) for i in sorted(set(self.covered_slides)))
+            lines.append(f"Slides covered this session: {covered}.")
         if p.rolling_summary:
             lines.append(f"Earlier sessions: {p.rolling_summary}")
         if p.open_misconceptions:

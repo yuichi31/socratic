@@ -9,7 +9,8 @@
 
 export interface Segment {
   start: number; // AudioContext time, seconds
-  duration: number; // seconds
+  duration: number; // playback duration on AudioContext clock, seconds
+  sourceDuration: number; // original 1x audio duration represented by this segment, seconds
 }
 
 export class PlaybackClock {
@@ -22,15 +23,19 @@ export class PlaybackClock {
   }
 
   /** Schedule a segment at the earliest of `now` and the end of the queue. */
-  schedule(now: number, duration: number): number {
+  schedule(now: number, duration: number, sourceDuration: number = duration): number {
     const start = Math.max(now, this.endTime);
-    this.segments.push({ start, duration });
+    this.segments.push({ start, duration, sourceDuration });
     return start;
   }
 
   playedMs(now: number): number {
     let played = 0;
-    for (const s of this.segments) played += Math.min(Math.max(now - s.start, 0), s.duration);
+    for (const s of this.segments) {
+      if (s.duration <= 0) continue;
+      const elapsed = Math.min(Math.max(now - s.start, 0), s.duration);
+      played += (elapsed / s.duration) * s.sourceDuration;
+    }
     return played * 1000;
   }
 

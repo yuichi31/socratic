@@ -26,24 +26,33 @@ type Tab = "conversation" | "course" | "notes" | "assignment";
 interface Props {
   projectId: string;
   health: Health | null;
+  darkMode: boolean;
+  onToggleDark: () => void;
   onBack: () => void;
 }
 
+function formatRate(rate: number): string {
+  return `${rate.toFixed(2).replace(/\.00$/, ".0").replace(/(\.\d)0$/, "$1")}×`;
+}
+
 /**
- * Slide on the left; on the right, tabs for the conversation, the course
- * (outline, depth, checkpoints, exam), notes (Scribe notes, fact-checks,
- * diagrams) and the open assignment. Whiteboard drawer on top; tutor diagrams
- * open it and land beside the student's drawing.
+ * Slide deck on the left; glass workspace tabs on the right (conversation,
+ * course outline/checkpoints, notes/citations, active assignment).
  */
-export function StudyView({ projectId, health, onBack }: Props) {
-  const session = useTutorSession(projectId);
+export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }: Props) {
+  const session = useTutorSession(projectId, { llmConfigured: Boolean(health?.llm_configured) });
   const course = useProject(projectId);
   const { view } = session;
   const [tab, setTab] = useState<Tab>("conversation");
   const [boardOpen, setBoardOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [hideSlide, setHideSlide] = useState(false);
+  const [titleOverride, setTitleOverride] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [draftTitle, setDraftTitle] = useState("");
   const open: PublicAssignment | undefined = course.assignments.find((a) => a.assignment_id === openId);
+
+  const displayTitle = titleOverride ?? (view.title || "…");
 
   // The tutor's tools and background jobs change calibration, depth, misconceptions,
   // notes and fact-checks: refresh after each turn and each finished job.
@@ -78,6 +87,18 @@ export function StudyView({ projectId, health, onBack }: Props) {
     setTab("assignment");
   };
 
+  const commitRename = async () => {
+    const clean = draftTitle.trim();
+    setRenaming(false);
+    if (!clean || clean === displayTitle) return;
+    try {
+      const updated = await api.renameProject(projectId, clean);
+      setTitleOverride(updated.title);
+    } catch {
+      /* ignore transient rename errors */
+    }
+  };
+
   const submit = async (answers: Record<string, ItemSubmission>) => {
     if (!open) return;
     const graded = await api.submit(projectId, open.assignment_id, answers); // errors surface in the panel
@@ -90,14 +111,64 @@ export function StudyView({ projectId, health, onBack }: Props) {
   const errors = [...view.errors, ...(course.error ? [course.error] : [])];
 
   return (
-    <div className="study">
-      <header className="topbar">
-        <button className="ghost" onClick={onBack}>← Decks</button>
-        <h1>{view.title || "…"}</h1>
+    <div className={darkMode ? "study dark-app" : "study"}>
+      <header className="topbar glass-surface">
+        <button className="ghost" onClick={onBack}>← Library</button>
+        {renaming ? (
+          <form
+            className="inline-rename topbar-rename"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void commitRename();
+            }}
+          >
+            <input
+              autoFocus
+              value={draftTitle}
+              onChange={(e) => setDraftTitle(e.target.value)}
+              onBlur={() => void commitRename()}
+              onKeyDown={(e) => e.key === "Escape" && setRenaming(false)}
+              aria-label="Rename topic"
+            />
+          </form>
+        ) : (
+          <h1
+            className="editable-title"
+            title="Click to rename topic"
+            onClick={() => {
+              setDraftTitle(displayTitle);
+              setRenaming(true);
+            }}
+          >
+            {displayTitle}
+          </h1>
+        )}
         <span className={`badge mode-${view.mode}`}>{MODE_LABEL[view.mode] ?? view.mode}</span>
         {view.mode === "SOCRATIC_PROBE" && view.probeAttempts > 0 && (
           <span className="badge muted">attempt {view.probeAttempts + 1}</span>
         )}
+        <button
+          type="button"
+          className={session.autoNarrate ? "ghost small toggle-pill on" : "ghost small toggle-pill"}
+          aria-pressed={session.autoNarrate}
+          onClick={() => session.setAutoNarrate(!session.autoNarrate)}
+          title="Automatically narrate when you flip slides"
+        >
+          Auto
+        </button>
+        <label className="speed-control" title="Tutor speech speed">
+          <span className="muted small">Speed</span>
+          <input
+            type="range"
+            min={0.75}
+            max={2}
+            step={0.05}
+            value={session.playbackRate}
+            onChange={(e) => session.setPlaybackRate(Number(e.target.value))}
+            aria-label="Tutor speech speed"
+          />
+          <span className="speed-val small">{formatRate(session.playbackRate)}</span>
+        </label>
         <StatsBadge stats={view.stats} />
         <span className={`conn ${view.connected ? "on" : "off"}`}>{view.connected ? "connected" : "offline"}</span>
         {!view.connected && (
@@ -122,18 +193,37 @@ export function StudyView({ projectId, health, onBack }: Props) {
 
       <main className="panes">
         <div className="slide-pane">
-          <SlideViewer projectId={projectId} index={view.slideIndex} total={view.totalSlides} onNavigate={session.goToSlide} />
+          <SlideViewer
+            projectId={projectId}
+            index={view.slideIndex}
+            total={view.totalSlides}
+            onNavigate={session.goToSlide}
+            onNarrate={health?.llm_configured ? session.narrateCurrentSlide : undefined}
+          />
           {hideSlide && <div className="slide-cover">Slide hidden: answer from memory.</div>}
         </div>
-        <div className="side">
-          <nav className="tabs" role="tablist">
-            <button role="tab" aria-selected={tab === "conversation"} onClick={() => setTab("conversation")}>Conversation</button>
-            <button role="tab" aria-selected={tab === "course"} onClick={() => setTab("course")}>Course</button>
-            <button role="tab" aria-selected={tab === "notes"} onClick={() => setTab("notes")}>Notes</button>
-            {open && <button role="tab" aria-selected={tab === "assignment"} onClick={() => setTab("assignment")}>
-              {open.kind === "final_exam" ? "Exam" : "Checkpoint"}
-            </button>}
-          </nav>
+        <div className={darkMode ? "side dark-chat" : "side"}>
+          <div className="tabs-bar">
+            <nav className="tabs segmented" role="tablist">
+              <button role="tab" aria-selected={tab === "conversation"} onClick={() => setTab("conversation")}>Conversation</button>
+              <button role="tab" aria-selected={tab === "course"} onClick={() => setTab("course")}>Course</button>
+              <button role="tab" aria-selected={tab === "notes"} onClick={() => setTab("notes")}>Notes</button>
+              {open && (
+                <button role="tab" aria-selected={tab === "assignment"} onClick={() => setTab("assignment")}>
+                  {open.kind === "final_exam" ? "Exam" : "Checkpoint"}
+                </button>
+              )}
+            </nav>
+            <button
+              type="button"
+              className="ghost small theme-toggle"
+              aria-pressed={darkMode}
+              onClick={onToggleDark}
+              title={darkMode ? "Switch chat panel to light mode" : "Switch chat panel to dark mode"}
+            >
+              {darkMode ? "Light" : "Dark"}
+            </button>
+          </div>
           {tab === "conversation" && <TranscriptPanel entries={view.transcript} thinking={view.thinking} />}
           {tab === "course" && course.project && (
             <CoursePanel
@@ -154,13 +244,13 @@ export function StudyView({ projectId, health, onBack }: Props) {
           )}
           {tab === "notes" && course.project && (
             <Suspense fallback={<p className="muted">Loading notes…</p>}>
-            <NotesPanel
-              notes={course.project.notes_markdown ?? ""}
-              citations={course.project.citations ?? []}
-              diagrams={course.project.diagrams ?? []}
-              onGoToSlide={session.goToSlide}
-              onShowDiagram={(d) => void session.showDiagram(d.format, d.source, d.title, d.caption)}
-            />
+              <NotesPanel
+                notes={course.project.notes_markdown ?? ""}
+                citations={course.project.citations ?? []}
+                diagrams={course.project.diagrams ?? []}
+                onGoToSlide={session.goToSlide}
+                onShowDiagram={(d) => void session.showDiagram(d.format, d.source, d.title, d.caption)}
+              />
             </Suspense>
           )}
           {tab === "assignment" && open && (
@@ -177,7 +267,22 @@ export function StudyView({ projectId, health, onBack }: Props) {
         </div>
       </main>
 
-      <Composer mic={view.mic} disabled={!view.connected} onToggleMic={session.toggleMic} onSend={session.sendText} onOpenWhiteboard={openBoard} />
+      {session.audioBlocked && (
+        <div className="audio-unlock-bar">
+          <button type="button" className="audio-unlock" onClick={() => void session.unlockAudio()}>
+            Click to enable professor voice
+          </button>
+        </div>
+      )}
+
+      <Composer
+        mic={view.mic}
+        disabled={!view.connected}
+        dark={darkMode}
+        onToggleMic={session.toggleMic}
+        onSend={session.sendText}
+        onOpenWhiteboard={openBoard}
+      />
       <WhiteboardDrawer
         open={boardOpen}
         onClose={closeBoard}

@@ -28,4 +28,11 @@ describe("PlaybackClock", () => {
     expect(c.playedMs(5)).toBe(0);
     expect(c.endTime).toBe(0);
   });
+
+  it("scales playedMs to original sourceDuration when speed differs from 1x", () => {
+    const c = new PlaybackClock();
+    c.schedule(0, 1.0, 1.5); // 1.5s of 1x audio playing in 1.0s wall-clock
+    expect(c.playedMs(0.5)).toBe(750);
+    expect(c.playedMs(1.0)).toBe(1500);
+  });
 });
