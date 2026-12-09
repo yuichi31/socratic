@@ -125,20 +125,30 @@ class UsageRecorder:
 
     def session_totals(self, session_id: str) -> SessionTotals:
         with Session(self.engine) as db:
-            rows = db.exec(select(ModelCallRecord).where(ModelCallRecord.session_id == session_id)).all()
+            rows = db.exec(
+                select(ModelCallRecord).where(
+                    ModelCallRecord.user_id == self.user_id, ModelCallRecord.session_id == session_id
+                )
+            ).all()
         return _totals(rows)
 
     def project_usage(self, project_id: str) -> dict:
         """Per-session totals and average turn latency for one project, newest first."""
         with Session(self.engine) as db:
             calls = db.exec(
-                select(ModelCallRecord).where(ModelCallRecord.project_id == project_id).order_by(ModelCallRecord.id)
+                select(ModelCallRecord)
+                .where(ModelCallRecord.user_id == self.user_id, ModelCallRecord.project_id == project_id)
+                .order_by(ModelCallRecord.id)
             ).all()
-            turns = db.exec(select(TurnMetricRecord).where(TurnMetricRecord.project_id == project_id)).all()
+            turns = db.exec(
+                select(TurnMetricRecord).where(
+                    TurnMetricRecord.user_id == self.user_id, TurnMetricRecord.project_id == project_id
+                )
+            ).all()
             first_seen = dict(
                 db.exec(
                     select(ModelCallRecord.session_id, func.min(ModelCallRecord.created_at))
-                    .where(ModelCallRecord.project_id == project_id)
+                    .where(ModelCallRecord.user_id == self.user_id, ModelCallRecord.project_id == project_id)
                     .group_by(ModelCallRecord.session_id)
                 ).all()
             )

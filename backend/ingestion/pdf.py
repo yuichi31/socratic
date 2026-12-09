@@ -60,6 +60,9 @@ def ingest_pdf(
         pdf = pdfium.PdfDocument(pdf_bytes)
     except pdfium.PdfiumError as exc:
         raise IngestionError(f"not a readable PDF: {exc}") from exc
+    if len(pdf) == 0:
+        pdf.close()
+        raise IngestionError("PDF has no pages")
 
     slides: list[IngestedSlide] = []
     try:

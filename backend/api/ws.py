@@ -22,6 +22,7 @@ from backend.voice.session import VoiceSession
 
 router = APIRouter()
 log = logging.getLogger(__name__)
+MAX_WS_MESSAGE_CHARS = 20 * 1024 * 1024
 
 
 @router.websocket("/api/session")
@@ -49,6 +50,9 @@ async def session_socket(websocket: WebSocket, project_id: str) -> None:
     try:
         while True:
             raw = await websocket.receive_text()
+            if len(raw) > MAX_WS_MESSAGE_CHARS:
+                await send(p.ErrorMessage(message="message too large"))
+                continue
             try:
                 message = p.CLIENT_MESSAGES.validate_json(raw)
                 await dispatch(voice, message)

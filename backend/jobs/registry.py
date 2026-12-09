@@ -24,7 +24,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Awaitable, Callable, Literal, Optional
 
 from backend.state.models import SessionState
@@ -95,12 +95,15 @@ class JobRegistry:
     async def detach(self, session_id: str) -> None:
         """Stop running jobs for a session and cancel the ones in flight."""
         attachment = self._attached.pop(session_id, None)
-        if attachment is None:
-            return
-        for task in list(attachment.tasks):
-            task.cancel()
-        if attachment.tasks:
-            await asyncio.gather(*attachment.tasks, return_exceptions=True)
+        if attachment is not None:
+            for task in list(attachment.tasks):
+                task.cancel()
+            if attachment.tasks:
+                await asyncio.gather(*attachment.tasks, return_exceptions=True)
+        stale_ids = [jid for jid, job in self._jobs.items() if job.session_id == session_id]
+        for jid in stale_ids:
+            self._jobs.pop(jid, None)
+            self._sessions.pop(jid, None)
 
     # lifecycle
 
@@ -171,10 +174,11 @@ class JobRegistry:
     def _notify(self, attachment: _Attachment, job: Job) -> None:
         if attachment.listener is None:
             return
+        snapshot = replace(job, payload=dict(job.payload), result=dict(job.result) if job.result is not None else None)
 
         async def deliver() -> None:
             try:
-                await attachment.listener(job)  # type: ignore[misc]
+                await attachment.listener(snapshot)  # type: ignore[misc]
             except Exception:  # pragma: no cover - a closed socket must not break the job
                 log.debug("job listener failed", exc_info=True)
 

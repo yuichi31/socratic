@@ -8,6 +8,29 @@ from backend.state import StateManager
 from backend.storage import LocalDiskStorage
 
 
+@pytest.fixture(autouse=True)
+def _clear_api_env(monkeypatch):
+    """Keep offline tests deterministic even when GEMINI_API_KEY or model overrides are set in the shell."""
+    for name in (
+        "GEMINI_API_KEY",
+        "LLM_PROVIDER",
+        "TEACHER_FAST_MODEL",
+        "ASSESSOR_FAST_MODEL",
+        "QA_VISION_MODEL",
+        "DEEP_GRADER_MODEL",
+        "SCRIBE_FAST_MODEL",
+        "STT_MODEL",
+        "TTS_MODEL",
+        "THINKING_LEVEL",
+        "TEACHER_FAST_THINKING_LEVEL",
+        "ASSESSOR_FAST_THINKING_LEVEL",
+        "QA_VISION_THINKING_LEVEL",
+        "DEEP_GRADER_THINKING_LEVEL",
+        "SCRIBE_FAST_THINKING_LEVEL",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def anyio_backend() -> str:
     """Async tests (marked anyio) run on asyncio."""

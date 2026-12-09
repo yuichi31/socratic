@@ -68,10 +68,12 @@ class MeteredTTS(TTSProvider):
             ok, error = False, str(exc)
             raise
         finally:
-            tokens = TokenUsage(
-                input_tokens=max(len(text) // 4, 1) + (len(style) // 4 if style else 0),
-                output_tokens=round(seconds * AUDIO_TOKENS_PER_SECOND),
-            )
+            tokens = None
+            if ok or seconds > 0:
+                tokens = TokenUsage(
+                    input_tokens=max(len(text) // 4, 1) + (len(style) // 4 if style else 0),
+                    output_tokens=round(seconds * AUDIO_TOKENS_PER_SECOND),
+                )
             self.recorder.record_call(
                 CallOutcome(role="tts", model=self.model, latency_ms=(time.perf_counter() - start) * 1000, ok=ok,
                             error=error, first_token_ms=first, tokens=tokens, estimated=True)

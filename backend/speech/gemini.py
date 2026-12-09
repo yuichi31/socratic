@@ -74,9 +74,17 @@ def audio_from_chunk(chunk: types.GenerateContentResponse) -> Optional[AudioChun
 
 
 class GeminiSTT(STTProvider):
-    def __init__(self, client: genai.Client, model: str, default_language_codes: Sequence[str] = ()) -> None:
+    def __init__(
+        self,
+        client: genai.Client,
+        model: str,
+        default_language_codes: Sequence[str] = (),
+        *,
+        timeout_s: float = 30.0,
+    ) -> None:
         self.client, self.model = client, model
         self.default_language_codes = list(default_language_codes)
+        self.timeout_s = timeout_s
 
     async def transcribe(
         self,
@@ -89,10 +97,13 @@ class GeminiSTT(STTProvider):
         config = transcription_config(custom_vocabulary, language_codes or self.default_language_codes)
         for attempt in range(MAX_RETRIES + 1):
             try:
-                response = await self.client.aio.models.generate_content(
-                    model=self.model,
-                    contents=[types.Part.from_bytes(data=audio, mime_type=mime_type)],
-                    config=config,
+                response = await asyncio.wait_for(
+                    self.client.aio.models.generate_content(
+                        model=self.model,
+                        contents=[types.Part.from_bytes(data=audio, mime_type=mime_type)],
+                        config=config,
+                    ),
+                    self.timeout_s,
                 )
                 break
             except Exception as exc:
@@ -111,8 +122,17 @@ async def _warm(client: genai.Client, model: str) -> None:
 
 
 class GeminiTTS(TTSProvider):
-    def __init__(self, client: genai.Client, model: str, voice: str, default_style: Optional[str] = None) -> None:
+    def __init__(
+        self,
+        client: genai.Client,
+        model: str,
+        voice: str,
+        default_style: Optional[str] = None,
+        *,
+        timeout_s: float = 30.0,
+    ) -> None:
         self.client, self.model, self.voice, self.default_style = client, model, voice, default_style
+        self.timeout_s = timeout_s
 
     async def warm(self) -> None:
         await _warm(self.client, self.model)
@@ -121,11 +141,20 @@ class GeminiTTS(TTSProvider):
         contents, config = tts_request(text, style or self.default_style, self.voice)
         produced = False
         for attempt in range(MAX_RETRIES + 1):
+            events = None
             try:
-                stream = await self.client.aio.models.generate_content_stream(
-                    model=self.model, contents=contents, config=config
+                stream = await asyncio.wait_for(
+                    self.client.aio.models.generate_content_stream(
+                        model=self.model, contents=contents, config=config
+                    ),
+                    self.timeout_s,
                 )
-                async for chunk in stream:
+                events = stream.__aiter__()
+                while True:
+                    try:
+                        chunk = await asyncio.wait_for(events.__anext__(), self.timeout_s)
+                    except StopAsyncIteration:
+                        break
                     audio = audio_from_chunk(chunk)
                     if audio is not None:
                         produced = True
@@ -136,3 +165,10 @@ class GeminiTTS(TTSProvider):
                 if produced or not error.retryable or attempt == MAX_RETRIES:
                     raise error from exc
                 await asyncio.sleep(RETRY_DELAYS[attempt])
+            finally:
+                aclose = getattr(events, "aclose", None)
+                if aclose is not None:
+                    try:
+                        await aclose()
+                    except Exception:  # pragma: no cover - best effort cleanup
+                        pass

@@ -6,7 +6,7 @@ from typing import Callable, Optional, TypeVar
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
-from backend.db.models import ProjectRecord
+from backend.db.models import ProjectRecord, SlideRecord
 from backend.llm.schemas import TextPart
 from backend.state.models import ProjectState, SessionState, TutorMode
 
@@ -33,6 +33,12 @@ class SessionStore:
 
     def remove(self, session_id: str) -> None:
         self._sessions.pop(session_id, None)
+
+    def has_other_session(self, user_id: str, project_id: str, exclude_session_id: str) -> bool:
+        return any(
+            s.user_id == user_id and s.project_id == project_id and s.session_id != exclude_session_id
+            for s in self._sessions.values()
+        )
 
     def __contains__(self, session_id: str) -> bool:
         return session_id in self._sessions
@@ -126,6 +132,19 @@ class StateManager:
             rows = db.exec(select(ProjectRecord).where(ProjectRecord.user_id == user_id)).all()
             return [_to_state(r) for r in rows]
 
+    def delete_project(self, user_id: str, project_id: str) -> None:
+        with Session(self.engine) as db:
+            record = db.get(ProjectRecord, (user_id, project_id))
+            if record is None:
+                raise ProjectNotFound(f"{user_id}/{project_id}")
+            slides = db.exec(
+                select(SlideRecord).where(SlideRecord.user_id == user_id, SlideRecord.project_id == project_id)
+            ).all()
+            for slide in slides:
+                db.delete(slide)
+            db.delete(record)
+            db.commit()
+
     # SessionState (ephemeral)
 
     def start_session(self, user_id: str, project_id: str) -> SessionState:
@@ -181,9 +200,12 @@ class StateManager:
             session.active_turn_id = None
 
     def close_session(self, session: SessionState, summary_text: str) -> ProjectState:
+        keep_slide = not self.sessions.has_other_session(session.user_id, session.project_id, session.session_id)
+
         def close(project: ProjectState) -> None:
             project.rolling_summary = summary_text
-            project.last_slide_index = session.current_slide_index
+            if keep_slide:
+                project.last_slide_index = session.current_slide_index
 
         project, _ = self.update_project(session.user_id, session.project_id, close)
         self.sessions.remove(session.session_id)

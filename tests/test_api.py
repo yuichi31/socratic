@@ -167,3 +167,42 @@ def test_usage_endpoint_and_phase3_fields(client):
     usage = client.get(f"/api/projects/{pid}/usage").json()
     assert usage["calls"] == 0 and usage["sessions"] == []
     assert client.get("/api/projects/nope/usage").status_code == 404
+
+
+def test_failed_upload_leaves_no_orphan_and_delete_removes_project(client):
+    assert client.post("/api/projects", files={"file": ("bad.pdf", b"not-a-pdf", "application/pdf")}).status_code == 422
+    assert client.get("/api/projects").json() == []
+
+    pid = _upload(client)["project_id"]
+    assert client.delete(f"/api/projects/{pid}").status_code == 204
+    assert client.get("/api/projects").json() == []
+    assert client.get(f"/api/projects/{pid}").status_code == 404
+    assert client.delete(f"/api/projects/{pid}").status_code == 404
+
+
+def test_submit_rejects_invalid_base64_with_422(client, mock):
+    from tests.test_curriculum import CHECKPOINT, SYLLABUS
+
+    pid = _upload(client)["project_id"]
+    mock.push(reply(json.dumps(SYLLABUS)))
+    client.post(f"/api/projects/{pid}/syllabus")
+    mock.push(reply(json.dumps(CHECKPOINT)))
+    a = client.post(f"/api/projects/{pid}/chapters/ch_1/checkpoint").json()
+    wb = a["items"][2]
+    r = client.post(f"/api/projects/{pid}/assignments/{a['assignment_id']}/submit",
+                    json={"answers": {wb["id"]: {"png": "!!!not-base64!!!"}}})
+    assert r.status_code == 422 and "base64" in r.json()["detail"].lower()
+
+
+def test_websocket_rejects_oversized_messages(client, monkeypatch):
+    from backend.api import ws as ws_mod
+
+    monkeypatch.setattr(ws_mod, "MAX_WS_MESSAGE_CHARS", 128)
+    project = _upload(client)
+    with client.websocket_connect(f"/api/session?project_id={project['project_id']}") as ws:
+        ws.receive_text()
+        ws.send_text(json.dumps({"type": "text", "text": "x" * 200}))
+        err = json.loads(ws.receive_text())
+        assert err["type"] == "error" and "large" in err["message"].lower()
+        ws.send_text(json.dumps({"type": "mode", "mode": "EXPLAIN"}))
+        assert json.loads(ws.receive_text())["type"] == "state"

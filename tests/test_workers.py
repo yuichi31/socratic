@@ -96,6 +96,25 @@ async def test_runner_quiet_jobs_and_detach_cancels():
     await asyncio.wait_for(started.wait(), 1)
     await jobs.detach("s")
     assert job.status == "cancelled" and session.pending_events == []
+    assert jobs.jobs("s") == []
+
+
+async def test_notify_snapshots_job_status():
+    jobs, seen = JobRegistry(), []
+
+    async def fast(job, ctx):
+        return {"summary": "ok"}
+
+    async def listener(job):
+        await asyncio.sleep(0.01)
+        seen.append(job.status)
+
+    session = SessionState(session_id="s", project_id="p")
+    jobs.register("fast", fast)
+    jobs.attach(JobContext(session=session, services=None), listener)
+    jobs.dispatch(session, "fast", {})
+    await asyncio.sleep(0.05)
+    assert seen == ["dispatched", "completed"]
 
 
 async def test_without_attachment_jobs_stay_dispatched():
@@ -109,11 +128,15 @@ async def test_without_attachment_jobs_stay_dispatched():
 
 
 def test_svg_cleaning_removes_active_content_and_requires_viewbox():
-    dirty = ('```svg\n<svg viewBox="0 0 10 10"><script>alert(1)</script><rect onclick="x()" width="5"/>'
-             '<a href="javascript:evil()">x</a><foreignObject><div/></foreignObject></svg>\n```')
+    dirty = ('```svg\n<SVG viewBox="0 0 10 10" onload=x()><script>alert(1)</script><rect onclick="x()" width="5"/>'
+             '<iframe src="https://evil.test"/><a href="javascript:evil()">x</a><a href="data:text/html,1">y</a>'
+             '<foreignObject><div/></foreignObject></SVG>\n```')
     clean = clean_svg(dirty)
-    assert "<script" not in clean and "onclick" not in clean and "javascript:" not in clean
+    assert "<script" not in clean and "onclick" not in clean and "onload" not in clean
+    assert "javascript:" not in clean and "data:" not in clean and "<iframe" not in clean
     assert "foreignObject" not in clean and 'xmlns="http://www.w3.org/2000/svg"' in clean
+    slash_handler = clean_svg('<svg/onload="alert(1)" viewBox="0 0 100 100"><rect width="10" height="10"/></svg>')
+    assert "onload" not in slash_handler.lower()
     with pytest.raises(DiagramError):
         clean_svg("<svg><rect/></svg>")
 

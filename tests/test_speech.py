@@ -149,3 +149,27 @@ def test_heard_text_whole_and_partial_sentences():
     assert t.heard_text(1200) == "Decode reads every weight."
     assert t.heard_text(1900) == "Decode reads every weight. That traffic sets"
     assert t.heard_text(10_000) == t.full_text
+
+
+@pytest.mark.anyio
+async def test_stt_and_tts_timeouts_raise_retryable_speech_error(monkeypatch):
+    import asyncio
+    from backend.speech import gemini as gemini_speech
+
+    monkeypatch.setattr(gemini_speech, "RETRY_DELAYS", (0.0, 0.0))
+
+    class HungModels(FakeModels):
+        async def generate_content(self, **kw):
+            await asyncio.sleep(5)
+
+        async def generate_content_stream(self, **kw):
+            await asyncio.sleep(5)
+
+    with pytest.raises(SpeechError) as stt_err:
+        await GeminiSTT(fake_client(HungModels()), "m", timeout_s=0.02).transcribe(b"x", "audio/wav")
+    assert stt_err.value.retryable
+
+    with pytest.raises(SpeechError) as tts_err:
+        async for _ in GeminiTTS(fake_client(HungModels()), "m", "Kore", timeout_s=0.02).synthesize("hi"):
+            pass
+    assert tts_err.value.retryable

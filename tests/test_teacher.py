@@ -208,6 +208,7 @@ async def test_reply_loop_is_bounded(env):
     mock.push(*[tool_call("draw_diagram", intent=str(i)) for i in range(MAX_REPLY_STEPS + 2)])
     res = await agent.run_turn(project, session, "x", SLIDE)
     assert res.model_calls == MAX_REPLY_STEPS
+    assert mock.requests[-1].tool_choice == "none"
 
 
 @pytest.mark.anyio
@@ -263,11 +264,16 @@ async def test_context_includes_summary_and_open_misconceptions(env, manager):
     manager.save_project(project)  # tools refresh the turn's copy from the DB
     session.mode = TutorMode.EXPLAIN
     mock.push(tool_call("log_misconception", concept="KV", description="quadratic"), reply("ok"), reply("ok"))
-    await agent.run_turn(project, session, "a", SLIDE, slide_text="KV cache slide")
+    await agent.run_turn(
+        project, session, "a", SLIDE, slide_text="KV cache slide",
+        prev_slide_summary="Intro slide", next_slide_summary="Batching slide",
+    )
     await agent.run_turn(project, session, "b", SLIDE)
+    first_sys = mock.requests[0].system
+    assert "chapter_id: ch_1" in first_sys and "Intro slide" in first_sys and "Batching slide" in first_sys
     system = mock.requests[-1].system
     assert "Solid on prefill." in system and "KV: quadratic" in system
-    assert "KV cache slide" in mock.requests[0].system
+    assert "KV cache slide" in first_sys
 
 
 @pytest.mark.anyio
@@ -294,3 +300,15 @@ async def test_set_calibration_tool_ends_calibrate_mode(env, manager):
     assert stored.target_depth == "math" and stored.baseline == "knows transformers"
     assert stored.syllabus[0].depth == "math"
     assert res.calibrated and session.mode == TutorMode.EXPLAIN
+
+
+@pytest.mark.anyio
+async def test_pre_speech_failure_restores_whiteboard_hash(env):
+    from backend.llm.providers.base import ProviderError
+
+    mock, _, agent, project, session = env
+    session.mode = TutorMode.EXPLAIN
+    session.last_whiteboard_hash, session.last_whiteboard_summary = "old-hash", "old summary"
+    with pytest.raises(ProviderError):  # empty script fails before speaking
+        await agent.run_turn(project, session, "look", SLIDE, whiteboard_png=WB, whiteboard_summary="new summary")
+    assert session.last_whiteboard_hash == "old-hash" and session.last_whiteboard_summary == "old summary"

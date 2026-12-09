@@ -68,6 +68,9 @@ export function StudyView({ projectId, health, onBack }: Props) {
   useEffect(() => {
     if (view.pendingDiagrams.length > 0) setBoardOpen(true);
   }, [view.pendingDiagrams.length]);
+  useEffect(() => {
+    if (tab !== "assignment") setHideSlide(false);
+  }, [tab]);
 
   const showAssignment = (id: string | undefined) => {
     if (!id) return;
@@ -97,6 +100,9 @@ export function StudyView({ projectId, health, onBack }: Props) {
         )}
         <StatsBadge stats={view.stats} />
         <span className={`conn ${view.connected ? "on" : "off"}`}>{view.connected ? "connected" : "offline"}</span>
+        {!view.connected && (
+          <button className="ghost small" onClick={session.reconnect}>Reconnect</button>
+        )}
       </header>
       <JobChips jobs={view.jobs} />
 
@@ -136,7 +142,9 @@ export function StudyView({ projectId, health, onBack }: Props) {
               slideIndex={view.slideIndex}
               busy={course.busy}
               onBuildOutline={() => course.run("outline", () => api.buildSyllabus(projectId))}
-              onCalibrate={(d, b) => course.run("calibrate", () => api.calibrate(projectId, d, b)).then(() => session.setMode("EXPLAIN"))}
+              onCalibrate={async (d, b) => {
+                if (await course.run("calibrate", () => api.calibrate(projectId, d, b))) session.setMode("EXPLAIN");
+              }}
               onSetDepth={(c, d) => course.run("depth", () => api.setDepth(projectId, c, d))}
               onGoToSlide={session.goToSlide}
               onCheckpoint={async (c) => showAssignment((await course.run(`checkpoint:${c}`, () => api.createCheckpoint(projectId, c)))?.assignment_id)}

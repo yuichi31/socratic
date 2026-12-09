@@ -18,6 +18,7 @@ from sqlmodel import Session
 
 from backend.config import ROLES
 from backend.ingestion import IngestionError, LibreOfficeNotFound, convert_pptx_to_pdf, ingest_pdf
+from backend.ingestion.pdf import deck_key, slide_key
 from backend.ingestion.pptx import ConversionError
 from backend.services import Services
 from backend.state.manager import ProjectNotFound
@@ -133,8 +134,46 @@ def upload_project(request: Request, file: UploadFile = File(...), title: Option
             ingest_pdf(USER_ID, project_id, data, svc.storage, db)
             db.commit()
     except IngestionError as exc:
+        _cleanup_failed_upload(svc, project_id)
         raise HTTPException(422, str(exc))
+    except Exception:
+        _cleanup_failed_upload(svc, project_id)
+        raise
     return ProjectSummary(**svc.state.get_project(USER_ID, project_id).model_dump())
+
+
+def _cleanup_failed_upload(svc: Services, project_id: str) -> None:
+    try:
+        svc.storage.delete(deck_key(USER_ID, project_id))
+        idx = 0
+        while svc.storage.exists(slide_key(USER_ID, project_id, idx)):
+            svc.storage.delete(slide_key(USER_ID, project_id, idx))
+            idx += 1
+    except Exception:
+        pass
+    try:
+        svc.state.delete_project(USER_ID, project_id)
+    except ProjectNotFound:
+        pass
+
+
+@router.delete("/projects/{project_id}", status_code=204)
+def delete_project(project_id: str, request: Request):
+    svc = services(request)
+    try:
+        project = svc.state.get_project(USER_ID, project_id)
+    except ProjectNotFound:
+        raise HTTPException(404, f"no project {project_id!r}")
+    slides = svc.slides.list(USER_ID, project_id)
+    svc.state.delete_project(USER_ID, project_id)
+    for slide in slides:
+        svc.storage.delete(slide.image_key)
+    if project.deck_asset_key:
+        svc.storage.delete(project.deck_asset_key)
+    for assignment in project.assignments:
+        for answer in assignment.answers.values():
+            if answer.image_key:
+                svc.storage.delete(answer.image_key)
 
 
 def _convert_to_pdf(data: bytes, suffix: str) -> bytes:

@@ -64,6 +64,8 @@ class TurnContext:
     session: SessionState
     delivered_events: list[str]  # pending events snapshotted at turn start
     slide_text: Optional[str] = None
+    prev_slide_summary: Optional[str] = None
+    next_slide_summary: Optional[str] = None
 
     def system_prompt(self, directive: str, misconception_logged: bool = False) -> str:
         lines = "\n".join(f"- {line}" for line in self._context_lines())
@@ -80,9 +82,13 @@ class TurnContext:
         ]
         chapter = p.chapter(s.active_chapter_id) if s.active_chapter_id else p.chapter_for_slide(s.current_slide_index)
         if chapter:
-            lines.append(f"Chapter: {chapter.title} (target depth: {chapter.depth}).")
+            lines.append(f"Chapter: {chapter.title} (chapter_id: {chapter.chapter_id}, target depth: {chapter.depth}).")
         if self.slide_text:
             lines.append(f"Slide text: {self.slide_text.strip()[:MAX_SLIDE_TEXT_CHARS]}")
+        if self.prev_slide_summary:
+            lines.append(f"Previous slide: {self.prev_slide_summary}")
+        if self.next_slide_summary:
+            lines.append(f"Next slide (do not spoil yet): {self.next_slide_summary}")
         if p.rolling_summary:
             lines.append(f"Earlier sessions: {p.rolling_summary}")
         if p.open_misconceptions:

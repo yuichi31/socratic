@@ -58,3 +58,10 @@ Built 2026-12-09, in one pass covering roadmap stage 1 (the engineering parts) a
 - **A full session in the real UI with the real API.** That is the user's one-shot test (`docs/test_plan.md`). Neither development environment could run a browser against the live API: the cloud workspace can't reach Gemini, and the laptop VM has no browser.
 - **Excalidraw fonts** load from esm.sh at runtime (the library's default); offline, the hand-drawn font falls back.
 - **The spec's validation gate:** two real 30-minute sessions and a 48-hour recall check.
+
+## Hardening pass (2026-12-09)
+
+- **Debrief voice & barge-in:** `useTutorSession` now adopts `msg.turn_id` on `sentence` messages (not only `transcript`), and guards against stale late chunks via `interruptedTurn`, so app-initiated `ASSIGNMENT_DEBRIEF` turns play audio and support barge-in.
+- **Context & UI completeness:** `TurnContext` includes `chapter_id` and 1-line adjacent slide summaries; `CoursePanel` displays `open_misconceptions` and target depth; `StudyView` clears `hideSlide` when leaving the assignment tab, skips switching mode on failed calibration, and offers a `Reconnect` button alongside WS backoff reconnect.
+- **Telemetry & tenant boundaries:** `CurriculumService` tags all syllabus/checkpoint/exam/grading/teach-back STT calls with `project_id`; `UsageRecorder` filters queries by `user_id`; `MeteredTTS` skips token charges on failed zero-audio calls.
+- **Resilience & cleanup:** `GeminiSTT` / `GeminiTTS` enforce `stt_timeout_s` / `tts_timeout_s`; retryable TTS failures degrade per turn instead of permanently for the session; failed PDF uploads roll back orphaned projects/assets; `DELETE /api/projects/{project_id}` removes a deck and its assets; invalid base64 submissions map to HTTP 422; `JobRegistry` snapshots listener payloads and prunes detached sessions; `LocalDiskStorage` uses unique temp filenames; `clean_svg` and `svgSize` handle slash-delimited attributes, `data:` URIs, percentage sizes, and dimension clamping.

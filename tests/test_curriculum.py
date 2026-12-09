@@ -317,3 +317,48 @@ async def test_debrief_context_lists_exact_mistakes_worst_first(curriculum):
     assert "[DIRECTIVE: ASSIGNMENT_DEBRIEF]" in prompt and "Arrows reversed." in prompt
     session.mode = TutorMode.EXPLAIN
     assert "Arrows reversed." not in TurnContext(project, session, []).system_prompt("EXPLAIN")
+
+
+@pytest.mark.anyio
+async def test_curriculum_calls_record_project_usage_and_guard_double_submit(settings):
+    from backend.llm.schemas import ModelResponse, TokenUsage
+
+    mock = MockProvider()
+    priced_settings = settings.model_copy(update={
+        "scribe_fast_model": "gemini-3.5-flash-lite",
+        "deep_grader_model": "gemini-4-neon",
+    })
+    svc = Services.from_settings(priced_settings, router=ModelRouter(priced_settings, {"mock": mock}),
+                               stt=FakeSTT(text="explained"), tts=FakeTTS())
+    svc.state.create_project("deck", title="Inference")
+    with Session(svc.engine) as db:
+        ingest_pdf("local", "deck", _pdf(4), svc.storage, db)
+        db.commit()
+    cur = CurriculumService(svc)
+    mock.push(
+        ModelResponse(message=reply(json.dumps(SYLLABUS)).message, tokens=TokenUsage(input_tokens=500, output_tokens=100)),
+        ModelResponse(message=reply(json.dumps(CHECKPOINT)).message, tokens=TokenUsage(input_tokens=600, output_tokens=200)),
+        ModelResponse(message=reply(json.dumps({"score": 1.0, "feedback": "Good"})).message,
+                      tokens=TokenUsage(input_tokens=400, output_tokens=50)),
+    )
+    await cur.build_syllabus("deck")
+    a = await cur.create_checkpoint("deck", "ch_1")
+    fb, sa, _ = a.items
+    await cur.submit("deck", a.assignment_id, Submission(answers={
+        fb.id: ItemSubmission(blanks={fb.blanks[0].id: "linearly"}),
+        sa.id: ItemSubmission(text="one K,V per token"),
+    }))
+    usage = svc.usage.project_usage("deck")
+    assert usage["calls"] == 3 and usage["cost_usd"] > 0
+
+    # Double-submit guard inside store() catches concurrent second submission even if initial read saw open.
+    a2 = await _with_checkpoint_open_only(cur, mock, svc)
+    svc.state.update_project("local", "deck", lambda p: setattr(p.assignment(a2.assignment_id), "status", "graded"))
+    # Even if we call submit directly after status changed, CurriculumError is raised cleanly.
+    with pytest.raises(CurriculumError, match="already graded"):
+        await cur.submit("deck", a2.assignment_id, Submission(answers={}))
+
+
+async def _with_checkpoint_open_only(cur, mock, svc):
+    mock.push(reply(json.dumps(CHECKPOINT)))
+    return await cur.create_checkpoint("deck", "ch_1")

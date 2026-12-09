@@ -20,7 +20,7 @@ def build_stt(settings: Settings) -> STTProvider:
 
         client = make_gemini_client(_require(settings.gemini_api_key, "GEMINI_API_KEY"), settings.speech_api_version)
         languages = [settings.stt_language] if settings.stt_language else []
-        return GeminiSTT(client, _require(settings.stt_model, "STT_MODEL"), languages)
+        return GeminiSTT(client, _require(settings.stt_model, "STT_MODEL"), languages, timeout_s=settings.stt_timeout_s)
     raise SpeechError(f"unknown STT_PROVIDER {settings.stt_provider!r}")
 
 
@@ -30,5 +30,8 @@ def build_tts(settings: Settings) -> TTSProvider:
         from backend.speech.gemini import GeminiTTS
 
         client = make_gemini_client(_require(settings.gemini_api_key, "GEMINI_API_KEY"), settings.speech_api_version)
-        return GeminiTTS(client, _require(settings.tts_model, "TTS_MODEL"), settings.tts_voice, settings.tts_style)
+        return GeminiTTS(
+            client, _require(settings.tts_model, "TTS_MODEL"), settings.tts_voice, settings.tts_style,
+            timeout_s=settings.tts_timeout_s,
+        )
     raise SpeechError(f"unknown TTS_PROVIDER {settings.tts_provider!r}")

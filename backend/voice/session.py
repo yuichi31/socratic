@@ -78,6 +78,13 @@ def _ms(since: float) -> float:
     return round((time.perf_counter() - since) * 1000, 1)
 
 
+def _one_line(slide) -> Optional[str]:
+    if slide is None or not slide.text:
+        return None
+    text = " ".join(slide.text.split())
+    return text[:120] if text else None
+
+
 class VoiceSession:
     def __init__(self, services: Services, project: ProjectState, session: SessionState, send: Send) -> None:
         self.services = services
@@ -91,6 +98,7 @@ class VoiceSession:
         self._whiteboard_png: Optional[bytes] = None
         self._whiteboard_summary: Optional[str] = None
         self._tts_broken = False
+        self._turn_tts_failed = False
         self._renders: dict[tuple[str, int], asyncio.Future] = {}
         self._log: list[LogLine] = []  # the whole session's conversation, for notes and the summary
         self._noted_upto = 0  # _log index of the first line the Scribe hasn't seen
@@ -138,13 +146,19 @@ class VoiceSession:
             self.services.state.record_interruption(self.session, turn_id, heard)
         except KeyError:
             pass  # cut off before the tutor said anything
+        interrupted_line = f"{heard} [interrupted]" if heard else "[interrupted]"
+        updated = False
         for line in self._log:
             if line.turn_id == turn_id and line.speaker == "Tutor":
-                line.text = f"{heard} [interrupted]" if heard else "[interrupted]"
+                line.text = interrupted_line
+                updated = True
+        if not updated and any(line.turn_id == turn_id and line.speaker == "Student" for line in self._log):
+            self._log.append(LogLine(turn_id, "Tutor", interrupted_line))
         await self.send(p.Interrupted(turn_id=turn_id, heard_text=heard))
         await self._send_state()
 
     async def on_slide(self, index: int) -> None:
+        self._refresh_project()
         if self.project.total_slides and index >= self.project.total_slides:
             await self.send(p.ErrorMessage(message=f"slide {index} is out of range"))
             return
@@ -152,6 +166,9 @@ class VoiceSession:
         self.session.current_slide_index = index
         chapter = self.project.chapter_for_slide(index)
         self.session.active_chapter_id = chapter.chapter_id if chapter else None
+        self.services.state.update_project(
+            self.session.user_id, self.session.project_id, lambda p: setattr(p, "last_slide_index", index)
+        )
         if previous and previous != self.session.active_chapter_id:
             self._take_notes(previous)  # finish the old chapter's notes
         await self._send_state()
@@ -285,22 +302,32 @@ class VoiceSession:
         return transcript.text
 
     async def _generate_and_speak(self, turn_id: str, user_text: str) -> None:
-        slide = self.services.slides.get(self.session.user_id, self.session.project_id, self.session.current_slide_index)
+        idx = self.session.current_slide_index
+        slide = self.services.slides.get(self.session.user_id, self.session.project_id, idx)
+        prev_slide = self.services.slides.get(self.session.user_id, self.session.project_id, idx - 1) if idx > 0 else None
+        next_slide = self.services.slides.get(self.session.user_id, self.session.project_id, idx + 1)
         slide_png = self.services.slides.png(slide) if slide else None
         whiteboard, summary = self._whiteboard_png, self._whiteboard_summary
         self._whiteboard_summary = None  # a summary describes one snapshot; send it once
         timings = self._timings
+        self._turn_tts_failed = False
 
         queue: asyncio.Queue[Optional[SentenceEvent]] = asyncio.Queue()
         done: list[TurnDone] = []
+        emitted_any = False
 
         async def produce() -> None:
+            nonlocal emitted_any
             try:
                 async for event in self.agent.stream_turn(
                     self.project, self.session, user_text, slide_png, whiteboard, summary,
-                    slide_text=slide.text if slide else None, turn_id=turn_id,
+                    slide_text=slide.text if slide else None,
+                    prev_slide_summary=_one_line(prev_slide),
+                    next_slide_summary=_one_line(next_slide),
+                    turn_id=turn_id,
                 ):
                     if isinstance(event, SentenceEvent):
+                        emitted_any = True
                         if timings is not None and timings.first_sentence_ms is None:
                             timings.first_sentence_ms = _ms(self._turn_start)
                         await self.send(p.SentenceMessage(turn_id=turn_id, seq=event.seq, text=event.text))
@@ -314,8 +341,17 @@ class VoiceSession:
             while (sentence := await queue.get()) is not None:
                 await self._speak(turn_id, sentence)
 
-        self._log.append(LogLine(turn_id, "Student", user_text))
-        await asyncio.gather(produce(), speak())
+        student_line = LogLine(turn_id, "Student", user_text)
+        self._log.append(student_line)
+        try:
+            await asyncio.gather(produce(), speak())
+        except Exception:
+            if not emitted_any:
+                try:
+                    self._log.remove(student_line)
+                except ValueError:
+                    pass
+            raise
         result = done[0].result
         if timings is not None:
             timings.model_calls = result.model_calls
@@ -329,7 +365,7 @@ class VoiceSession:
             self._take_notes(self.session.active_chapter_id)
 
     async def _speak(self, turn_id: str, sentence: SentenceEvent) -> None:
-        if self._tts_broken:
+        if self._tts_broken or self._turn_tts_failed:
             return
         try:
             async for chunk in self.services.tts.synthesize(sentence.text):
@@ -341,9 +377,12 @@ class VoiceSession:
                                    data=base64.b64encode(chunk.pcm).decode("ascii"))
                 )
         except Exception as exc:
-            self._tts_broken = True  # don't retry every sentence; text keeps flowing
+            if isinstance(exc, SpeechError) and exc.retryable:
+                self._turn_tts_failed = True
+            else:
+                self._tts_broken = True  # don't retry permanently misconfigured TTS
             log.warning("TTS unavailable: %s", exc)
-            await self.send(p.ErrorMessage(message=f"Speech output unavailable, showing text only: {exc}", turn_id=turn_id))
+            await self.send(p.ErrorMessage(message=f"Speech output unavailable, showing text only: {exc}"))
 
     # scribe
 

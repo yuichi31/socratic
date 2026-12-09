@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from backend.api.projects import USER_ID, services
 from backend.curriculum.assignments import AssignmentGenerationError
-from backend.curriculum.service import CurriculumError, CurriculumService, Submission
+from backend.curriculum.service import CurriculumError, CurriculumService, InvalidSubmissionError, Submission
 from backend.llm.providers.base import ProviderError
 from backend.llm.structured import StructuredOutputError
 from backend.speech.base import SpeechError
@@ -42,6 +42,8 @@ async def _call(coro):
         return await coro
     except ProjectNotFound as exc:
         raise HTTPException(404, str(exc))
+    except InvalidSubmissionError as exc:
+        raise HTTPException(422, str(exc))
     except CurriculumError as exc:
         raise HTTPException(409, str(exc))
     except (AssignmentGenerationError, StructuredOutputError) as exc:

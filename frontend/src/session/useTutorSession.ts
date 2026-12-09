@@ -78,8 +78,13 @@ export function useTutorSession(projectId: string) {
   const player = useRef(new PcmPlayer());
   const mic = useRef(new Mic());
   const activeTurn = useRef<string | null>(null); // latest turn (for routing audio)
+  const interruptedTurn = useRef<string | null>(null);
   const generating = useRef(false); // server still producing the active turn
   const renders = useRef(new Map<string, RenderedDiagram>()); // `${job_id}:${attempt}` -> rendering
+  const fatalClosed = useRef(false);
+  const reconnectAttempt = useRef(0);
+  const reconnectTimer = useRef<number | null>(null);
+  const connectFn = useRef<(() => void) | null>(null);
 
   const send = useCallback((message: ClientMessage) => {
     if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(message));
@@ -94,6 +99,7 @@ export function useTutorSession(projectId: string) {
   const onMessage = useCallback((msg: ServerMessage) => {
     switch (msg.type) {
       case "session":
+        reconnectAttempt.current = 0;
         setView((v) => ({ ...v, connected: true, title: msg.title, totalSlides: msg.total_slides,
           slideIndex: msg.slide_index, mode: msg.mode }));
         break;
@@ -101,6 +107,7 @@ export function useTutorSession(projectId: string) {
         setView((v) => ({ ...v, mode: msg.mode, slideIndex: msg.slide_index, probeAttempts: msg.probe_attempts }));
         break;
       case "transcript":
+        interruptedTurn.current = null;
         activeTurn.current = msg.turn_id;
         generating.current = Boolean(msg.text);
         setView((v) => ({
@@ -112,9 +119,15 @@ export function useTutorSession(projectId: string) {
         }));
         break;
       case "sentence":
+        if (msg.turn_id === interruptedTurn.current) break;
+        if (activeTurn.current !== msg.turn_id) {
+          activeTurn.current = msg.turn_id;
+          generating.current = true;
+        }
         setView((v) => ({ ...v, thinking: false, transcript: appendTutorText(v.transcript, msg.turn_id, msg.text) }));
         break;
       case "audio":
+        if (msg.turn_id === interruptedTurn.current) break;
         if (msg.turn_id === activeTurn.current) player.current.enqueue(msg.turn_id, msg.data, msg.sample_rate);
         break;
       case "turn_end":
@@ -127,12 +140,22 @@ export function useTutorSession(projectId: string) {
         setView((v) => ({ ...v, transcript: markInterrupted(v.transcript, msg.turn_id, msg.heard_text) }));
         break;
       case "error":
-        if (msg.turn_id) generating.current = false;
-        setView((v) => ({ ...v, thinking: false, retryText: msg.retry_text ?? null }));
+        if (msg.fatal) fatalClosed.current = true;
+        if (msg.turn_id && msg.turn_id === activeTurn.current) generating.current = false;
+        setView((v) => ({
+          ...v,
+          thinking: false,
+          retryText: msg.turn_id ? (msg.retry_text ?? null) : v.retryText,
+        }));
         pushError(msg.message);
         break;
       case "job": {
         const finished = msg.status !== "dispatched";
+        if (msg.kind === "draw_diagram" && (msg.status === "failed" || msg.status === "cancelled")) {
+          for (const key of renders.current.keys()) {
+            if (key.startsWith(`${msg.job_id}:`)) renders.current.delete(key);
+          }
+        }
         setView((v) => ({
           ...v,
           jobs: upsertJob(v.jobs, msg),
@@ -174,7 +197,9 @@ export function useTutorSession(projectId: string) {
     const key = `${jobId}:${attempt}`;
     try {
       const rendered = renders.current.get(key) ?? (await renderDiagram(format, source));
-      renders.current.delete(key);
+      for (const cached of renders.current.keys()) {
+        if (cached.startsWith(`${jobId}:`)) renders.current.delete(cached);
+      }
       setView((v) => ({ ...v, pendingDiagrams: [...v.pendingDiagrams, { key, title, caption, rendered }] }));
     } catch (err) {
       pushError(`Couldn't show the diagram: ${err instanceof Error ? err.message : String(err)}`);
@@ -184,19 +209,64 @@ export function useTutorSession(projectId: string) {
   // --- connection ----------------------------------------------------------
 
   useEffect(() => {
-    const socket = new WebSocket(api.sessionUrl(projectId));
-    ws.current = socket;
-    socket.onmessage = (e) => onMessage(JSON.parse(e.data) as ServerMessage);
-    socket.onclose = () => setView((v) => ({ ...v, connected: false }));
-    socket.onerror = () => pushError("Lost connection to the tutor server.");
+    let disposed = false;
+    fatalClosed.current = false;
+    reconnectAttempt.current = 0;
+    const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000];
+
+    const connect = () => {
+      if (disposed || fatalClosed.current) return;
+      const prev = ws.current;
+      if (prev && prev.readyState <= WebSocket.OPEN) prev.close();
+      const socket = new WebSocket(api.sessionUrl(projectId));
+      ws.current = socket;
+      socket.onmessage = (e) => onMessage(JSON.parse(e.data) as ServerMessage);
+      socket.onclose = () => {
+        if (ws.current !== socket) return;
+        ws.current = null;
+        generating.current = false;
+        setView((v) => ({ ...v, connected: false, thinking: false }));
+        if (!disposed && !fatalClosed.current) {
+          const delay = BACKOFF_MS[Math.min(reconnectAttempt.current, BACKOFF_MS.length - 1)];
+          reconnectAttempt.current += 1;
+          reconnectTimer.current = window.setTimeout(connect, delay);
+        }
+      };
+      socket.onerror = () => {
+        if (ws.current !== socket || disposed) return;
+        pushError("Lost connection to the tutor server.");
+      };
+    };
+
+    connectFn.current = () => {
+      if (reconnectTimer.current !== null) {
+        window.clearTimeout(reconnectTimer.current);
+        reconnectTimer.current = null;
+      }
+      reconnectAttempt.current = 0;
+      fatalClosed.current = false;
+      connect();
+    };
+    connect();
+
     const currentPlayer = player.current;
     const currentMic = mic.current;
     return () => {
-      socket.close();
+      disposed = true;
+      connectFn.current = null;
+      if (reconnectTimer.current !== null) {
+        window.clearTimeout(reconnectTimer.current);
+        reconnectTimer.current = null;
+      }
+      ws.current?.close();
       currentPlayer.stop();
       void currentMic.destroy();
     };
   }, [projectId, onMessage, pushError]);
+
+  const reconnect = useCallback(() => {
+    connectFn.current?.();
+  }, []);
 
   // --- barge-in ------------------------------------------------------------
 
@@ -208,6 +278,7 @@ export function useTutorSession(projectId: string) {
     if (!turnId || (!generating.current && !player.current.busy)) return;
     const spokenMs = player.current.playedMs();
     player.current.stop();
+    interruptedTurn.current = turnId;
     activeTurn.current = null;
     generating.current = false;
     send({ type: "interrupt", turn_id: turnId, spoken_ms: spokenMs });
@@ -266,7 +337,7 @@ export function useTutorSession(projectId: string) {
           void player.current.resume();
         },
         onUtterance: (wav) => {
-          setView((v) => ({ ...v, mic: "listening" }));
+          setView((v) => ({ ...v, mic: "listening", thinking: true }));
           send({ type: "utterance", mime_type: "audio/wav", data: bytesToBase64(wav) });
         },
       });
@@ -306,6 +377,6 @@ export function useTutorSession(projectId: string) {
 
   return {
     view, sendText, toggleMic, goToSlide, setMode, sendWhiteboard, dismissErrors, debrief, stopMic,
-    retry, showDiagram, diagramsPlaced,
+    retry, reconnect, showDiagram, diagramsPlaced,
   };
 }

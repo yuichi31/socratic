@@ -88,9 +88,11 @@ def clean_mermaid(source: str) -> str:
 _SVG_FORBIDDEN = [
     (re.compile(r"<script\b.*?</script\s*>", re.I | re.S), ""),
     (re.compile(r"<script\b[^>]*/>", re.I), ""),
-    (re.compile(r"<foreignObject\b.*?</foreignObject\s*>", re.I | re.S), ""),
-    (re.compile(r"\son[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", re.I), ""),
-    (re.compile(r"(href\s*=\s*)([\"'])\s*(javascript:|https?:|//)[^\"']*\2", re.I), r"\1\2#\2"),
+    (re.compile(r"<(foreignObject|iframe|object|embed)\b.*?</\1\s*>", re.I | re.S), ""),
+    (re.compile(r"<(foreignObject|iframe|object|embed)\b[^>]*/>", re.I), ""),
+    (re.compile(r"[\s/]on[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s/>]+)", re.I), " "),
+    (re.compile(r"(href\s*=\s*)([\"'])\s*(javascript:|data:|file:|https?:|//)[^\"']*\2", re.I), r"\1\2#\2"),
+    (re.compile(r"url\(\s*[\"']?\s*(?:javascript:|data:|https?:|//)[^)]*\)", re.I), "none"),
     (re.compile(r"@import[^;]*;?", re.I), ""),
 ]
 
@@ -112,10 +114,10 @@ def clean_svg(source: str) -> str:
     for pattern, replacement in _SVG_FORBIDDEN:
         text = pattern.sub(replacement, text)
     head = text[: text.find(">") + 1]
-    if "xmlns=" not in head:
-        text = text.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"', 1)
     if "viewbox" not in head.lower():
         raise DiagramError("SVG has no viewBox")
+    if "xmlns=" not in head.lower():
+        text = re.sub(r"<svg\b", '<svg xmlns="http://www.w3.org/2000/svg"', text, count=1, flags=re.I)
     return text
 
 

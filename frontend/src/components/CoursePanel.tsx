@@ -26,10 +26,20 @@ const MASTERY_LABEL = { not_started: "Not started", in_progress: "In progress", 
 export function CoursePanel(props: Props) {
   const { project, assignments, slideIndex, busy } = props;
 
+  const meta = (
+    <div className="course-meta">
+      <span className="badge muted" data-testid="misconceptions-count">
+        {project.open_misconceptions} open misconception{project.open_misconceptions === 1 ? "" : "s"}
+      </span>
+      {project.target_depth && <span className="badge muted">depth: {project.target_depth}</span>}
+    </div>
+  );
+
   if (project.syllabus.length === 0) {
     return (
       <section className="course empty">
         <h2>Course outline</h2>
+        {meta}
         <p className="muted">Split the deck into chapters to unlock depth settings, checkpoints and the final exam.</p>
         <button onClick={props.onBuildOutline} disabled={Boolean(busy)}>
           {busy === "outline" ? "Reading the deck…" : "Build outline"}
@@ -41,6 +51,7 @@ export function CoursePanel(props: Props) {
   const exams = assignments.filter((a) => a.kind === "final_exam");
   return (
     <section className="course">
+      {meta}
       {!project.target_depth && <Calibration busy={busy} onCalibrate={props.onCalibrate} />}
 
       <ol className="chapters">

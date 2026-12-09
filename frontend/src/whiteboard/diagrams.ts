@@ -47,14 +47,15 @@ export function svgDataUrl(svg: string): string {
   return `data:image/svg+xml;base64,${btoa(binary)}`;
 }
 
-/** Width and height from an SVG's width/height attributes, else its viewBox. */
+/** Width and height from an SVG's pixel width/height attributes, else its viewBox, clamped to [64, 4096]. */
 export function svgSize(svg: string): { width: number; height: number } {
   const head = svg.slice(0, svg.indexOf(">") + 1);
-  const attr = (name: string) => Number(new RegExp(`\\s${name}="([\\d.]+)`).exec(head)?.[1] ?? NaN);
-  const viewBox = /viewBox="[\d.\s-]*?([\d.]+)\s+([\d.]+)"/.exec(head);
-  const width = attr("width") || Number(viewBox?.[1]) || 800;
-  const height = attr("height") || Number(viewBox?.[2]) || 500;
-  return { width, height };
+  const attr = (name: string) => Number(new RegExp(`\\s${name}\\s*=\\s*["']([\\d.]+)(?:px)?["']`, "i").exec(head)?.[1] ?? NaN);
+  const viewBox = /viewBox\s*=\s*["']\s*-?[\d.]+[\s,]+-?[\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*["']/i.exec(head);
+  const rawW = attr("width") || Number(viewBox?.[1]) || 800;
+  const rawH = attr("height") || Number(viewBox?.[2]) || 500;
+  const clamp = (n: number) => Math.min(4096, Math.max(64, Math.round(n)));
+  return { width: clamp(rawW), height: clamp(rawH) };
 }
 
 async function renderSvg(source: string): Promise<RenderedDiagram> {

@@ -316,3 +316,71 @@ async def test_close_writes_notes_and_a_new_summary(harness):
     project = svc.state.get_project("local", "deck")
     assert project.rolling_summary == "Discussed why decode is memory bound (slide 1)."
     assert "Decode is limited by memory reads" in project.notes_markdown
+
+
+async def test_log_records_mid_gen_interruption_and_drops_failed_turn(harness):
+    voice, mock, _, _, sent, _ = harness
+    mock.chunk_delay = 0.02
+    mock.push(reply(LONG))
+    await voice.on_text("go on")
+    while not any(m.type == "audio" for m in sent):
+        await asyncio.sleep(0.01)
+    turn_id = sent[0].turn_id
+    await voice.on_interrupt(turn_id, spoken_ms=3 * 300)
+    assert [(l.speaker, l.text) for l in voice._log] == [
+        ("Student", "go on"),
+        ("Tutor", "Decode reads every [interrupted]"),
+    ]
+
+    # Pre-speech failure (script exhausted) leaves _log untouched.
+    await voice.on_text("will fail")
+    await _wait_turn(voice)
+    assert len(voice._log) == 2
+
+
+async def test_retryable_tts_failure_recovers_on_next_turn(harness):
+    from backend.speech.base import SpeechError
+
+    voice, mock, _, tts, sent, _ = harness
+    orig = tts.synthesize
+    calls = 0
+
+    async def flaky(text, *, style=None):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise SpeechError("429 busy", retryable=True)
+        async for chunk in orig(text, style=style):
+            yield chunk
+
+    tts.synthesize = flaky
+    mock.push(reply("First reply."), reply("Second reply."))
+    await voice.on_text("turn 1")
+    await _wait_turn(voice)
+    err = next(m for m in sent if m.type == "error")
+    assert err.turn_id is None  # non-fatal TTS notice keeps barge-in state intact
+
+    await voice.on_text("turn 2")
+    await _wait_turn(voice)
+    assert tts.spoken == ["Second reply."]
+
+
+async def test_on_slide_refreshes_syllabus_and_close_respects_newer_session(harness):
+    import json as _json
+    from backend.curriculum.service import CurriculumService
+    from tests.test_curriculum import SYLLABUS
+
+    voice, mock, _, _, _, svc = harness
+    mock.push(reply(_json.dumps({"chapters": SYLLABUS["chapters"][:1] + [dict(SYLLABUS["chapters"][1], first_slide=2)]})))
+    await CurriculumService(svc).build_syllabus("deck")
+
+    await voice.on_slide(1)
+    assert voice.session.active_chapter_id == "ch_2"
+    assert svc.state.get_project("local", "deck").last_slide_index == 1
+
+    # Simulate another session opening before this closing session finishes _final_scribe.
+    newer = svc.state.start_session("local", "deck")
+    assert newer.current_slide_index == 1
+    svc.state.update_project("local", "deck", lambda p: setattr(p, "last_slide_index", 0))
+    await voice.close()
+    assert svc.state.get_project("local", "deck").last_slide_index == 0

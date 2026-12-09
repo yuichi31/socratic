@@ -9,6 +9,7 @@ layer calls this; nothing here knows about HTTP.
 from __future__ import annotations
 
 import base64
+import binascii
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -27,12 +28,19 @@ from backend.curriculum.progress import (
 from backend.curriculum.syllabus import generate_syllabus
 from backend.services import Services
 from backend.state.models import Depth, ProjectState, SyllabusNode
+from backend.telemetry import tag
 
 EXAM_CHAPTER = "final_exam"  # chapter_id that exam misconceptions are filed under
+MAX_SUBMISSION_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_SUBMISSION_AUDIO_BYTES = 25 * 1024 * 1024
 
 
 class CurriculumError(ValueError):
     """A request that can't be done in the project's current state (maps to HTTP 409/404)."""
+
+
+class InvalidSubmissionError(ValueError):
+    """Malformed or oversized submission payload (maps to HTTP 422)."""
 
 
 class ItemSubmission(BaseModel):
@@ -65,7 +73,8 @@ class CurriculumService:
         slides = self.s.slides.list(self.user_id, project_id)
         if not slides:
             raise CurriculumError("this deck has no slides to outline")
-        nodes = await generate_syllabus(self.s.router, project.title, slides, project.target_depth or "intuition")
+        with tag(project_id=project_id):
+            nodes = await generate_syllabus(self.s.router, project.title, slides, project.target_depth or "intuition")
 
         def store(p: ProjectState) -> None:
             p.syllabus = nodes
@@ -91,7 +100,8 @@ class CurriculumService:
         if chapter is None:
             raise CurriculumError(f"unknown chapter {chapter_id!r}")
         slides = self.s.slides.list(self.user_id, project_id)
-        assignment = await gen.generate_checkpoint(self.s.router, project, chapter, slides)
+        with tag(project_id=project_id):
+            assignment = await gen.generate_checkpoint(self.s.router, project, chapter, slides)
         self._update(project_id, lambda p: p.assignments.append(assignment))
         return assignment
 
@@ -101,7 +111,8 @@ class CurriculumService:
             raise CurriculumError("generate the outline first")
         if not (force or project.all_chapters_mastered):
             raise CurriculumError("the final exam unlocks once every chapter is mastered")
-        assignment = await gen.generate_exam(self.s.router, project)
+        with tag(project_id=project_id):
+            assignment = await gen.generate_exam(self.s.router, project)
         self._update(project_id, lambda p: p.assignments.append(assignment))
         return assignment
 
@@ -112,14 +123,17 @@ class CurriculumService:
             raise CurriculumError(f"unknown assignment {assignment_id!r}")
         if assignment.status == "graded":
             raise CurriculumError("this assignment was already graded; start a new one")
-        answers, images = await self._collect_answers(project, assignment, submission)
-        depth = (project.chapter(assignment.chapter_id).depth if assignment.chapter_id and project.chapter(assignment.chapter_id)
-                 else project.target_depth or "intuition")
-        graded = await grade_assignment(self.s.router, assignment, answers, images, depth)
+        with tag(project_id=project_id):
+            answers, images = await self._collect_answers(project, assignment, submission)
+            depth = (project.chapter(assignment.chapter_id).depth if assignment.chapter_id and project.chapter(assignment.chapter_id)
+                     else project.target_depth or "intuition")
+            graded = await grade_assignment(self.s.router, assignment, answers, images, depth)
 
         def store(p: ProjectState) -> Assignment:
             stored = p.assignment(assignment_id)
             assert stored is not None
+            if stored.status == "graded":
+                raise CurriculumError("this assignment was already graded; start a new one")
             chapter_id = stored.chapter_id or EXAM_CHAPTER
             grades = []
             for g in graded:
@@ -148,16 +162,27 @@ class CurriculumService:
             given = submission.answers.get(item.id, ItemSubmission())
             answer = Answer(text=given.text, blanks=given.blanks)
             if given.png:
-                png = base64.b64decode(given.png, validate=True)
+                png = _decode_payload(given.png, MAX_SUBMISSION_IMAGE_BYTES, "image")
                 key = f"{self.user_id}/projects/{project.project_id}/assignments/{assignment.assignment_id}/{item.id}.png"
                 answer.image_key = self.s.storage.save_bytes(key, png)
                 images[item.id] = png
             if given.audio and item.kind == "teach_back":
-                audio = base64.b64decode(given.audio, validate=True)
-                transcript = await self.s.stt.transcribe(audio, given.audio_mime, custom_vocabulary=vocabulary or None)
+                audio = _decode_payload(given.audio, MAX_SUBMISSION_AUDIO_BYTES, "audio")
+                with tag(project_id=project.project_id, purpose="grading.teach_back_stt"):
+                    transcript = await self.s.stt.transcribe(audio, given.audio_mime, custom_vocabulary=vocabulary or None)
                 answer.transcript = transcript.text
             answers[item.id] = answer
         return answers, images
+
+
+def _decode_payload(encoded: str, max_bytes: int, label: str) -> bytes:
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise InvalidSubmissionError(f"invalid base64 {label} payload") from exc
+    if len(data) > max_bytes:
+        raise InvalidSubmissionError(f"{label} payload exceeds {max_bytes // (1024 * 1024)} MB limit")
+    return data
 
 
 def exam_passed(assignment: Assignment) -> bool:

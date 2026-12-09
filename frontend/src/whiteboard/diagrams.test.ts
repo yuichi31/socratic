@@ -15,9 +15,11 @@ describe("placeBeside", () => {
 });
 
 describe("svg helpers", () => {
-  it("reads the size from attributes, else the viewBox", () => {
+  it("reads the size from attributes, else the viewBox, and clamps extremes", () => {
     expect(svgSize('<svg width="640" height="320" viewBox="0 0 800 500">')).toEqual({ width: 640, height: 320 });
     expect(svgSize('<svg viewBox="0 0 800 500">')).toEqual({ width: 800, height: 500 });
+    expect(svgSize("<svg width='100%' height='100%' viewBox='0, 0, 900, 600'>")).toEqual({ width: 900, height: 600 });
+    expect(svgSize('<svg width="20" height="9000">')).toEqual({ width: 64, height: 4096 });
   });
 
   it("encodes non-ASCII text in data URLs", () => {

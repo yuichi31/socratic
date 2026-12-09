@@ -28,6 +28,18 @@ export class Recorder {
     });
   }
 
+  abort(): void {
+    const recorder = this.recorder;
+    if (recorder) {
+      recorder.onstop = null;
+      if (recorder.state === "recording") recorder.stop();
+      this.recorder = null;
+    }
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    this.chunks = [];
+  }
+
   get recording(): boolean {
     return this.recorder?.state === "recording";
   }

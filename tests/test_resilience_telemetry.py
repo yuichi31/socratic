@@ -144,3 +144,36 @@ async def test_project_usage_groups_by_session(settings, recorder):
     usage = recorder.project_usage("deck")
     assert {s["session_id"] for s in usage["sessions"]} == {"s_a", "s_b"}
     assert usage["calls"] == 2 and usage["cost_usd"] == pytest.approx(2 * (1000 * 1.5 + 100 * 7.5) / 1e6)
+
+
+async def test_usage_recorder_isolates_by_user_id(settings):
+    from backend.db.models import ModelCallRecord
+    from backend.telemetry.recorder import CallOutcome
+    from sqlmodel import Session as DbSession, select
+
+    eng = make_engine(settings.database_url)
+    init_db(eng)
+    alice = UsageRecorder(eng, user_id="alice")
+    bob = UsageRecorder(eng, user_id="bob")
+    with tag(session_id="shared-sess", project_id="shared-proj"):
+        alice.record_call(CallOutcome(
+            role="teacher_fast", model="gemini-4-hydrogen", latency_ms=50,
+            tokens=TokenUsage(input_tokens=100, output_tokens=50),
+        ))
+    assert alice.project_usage("shared-proj")["calls"] == 1
+    assert alice.session_totals("shared-sess").calls == 1
+    assert bob.project_usage("shared-proj")["calls"] == 0
+    assert bob.session_totals("shared-sess").calls == 0
+
+    from backend.telemetry.speech import MeteredTTS
+    from tests.fakes import FakeTTS
+
+    failing_tts = FakeTTS(fail=True)
+    metered = MeteredTTS(failing_tts, alice, "gemini-3.8-flash-lite-tts")
+    with pytest.raises(Exception), tag(session_id="tts-fail", project_id="shared-proj"):
+        async for _ in metered.synthesize("hello world"):
+            pass
+    with DbSession(eng) as db:
+        row = db.exec(select(ModelCallRecord).where(ModelCallRecord.session_id == "tts-fail")).one()
+    assert not row.ok and row.cost_usd is None and row.input_tokens == 0 and row.output_tokens == 0
+    eng.dispose()

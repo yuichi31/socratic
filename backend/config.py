@@ -78,6 +78,8 @@ class Settings(BaseSettings):
     tts_voice: str = "Kore"
     tts_style: Optional[str] = "Warm, clear and unhurried, like a patient tutor talking one-on-one."
     speech_api_version: str = "v1beta"
+    stt_timeout_s: float = 30
+    tts_timeout_s: float = 30
 
     # Web server (Phase 1).
     host: str = "127.0.0.1"

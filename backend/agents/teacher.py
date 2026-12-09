@@ -51,6 +51,7 @@ from backend.agents.tools import ASSESS, CALIBRATE, ToolExecutor, parse_args, to
 from backend.curriculum.progress import record_misconception
 from backend.jobs.registry import JobRegistry
 from backend.llm.history import strip_images, trim_and_sanitize_turns
+from backend.llm.providers.base import ProviderError
 from backend.llm.router import ModelRouter
 from backend.llm.schemas import (
     CanonicalMessage,
@@ -148,16 +149,22 @@ class TeacherAgent:
         whiteboard_summary: Optional[str] = None,
         *,
         slide_text: Optional[str] = None,
+        prev_slide_summary: Optional[str] = None,
+        next_slide_summary: Optional[str] = None,
         turn_id: Optional[str] = None,
     ) -> AsyncIterator[TurnEvent]:
         session = session_state
         turn_id = turn_id or f"turn_{uuid.uuid4().hex[:10]}"
         session.active_turn_id = turn_id
 
+        before_wb = (session.last_whiteboard_hash, session.last_whiteboard_summary)
         attach_wb = update_whiteboard(session, whiteboard_png, whiteboard_summary)
         first = user_message(turn_id, session, user_text, slide_png, whiteboard_png if attach_wb else None)
         turn = _Turn(
-            ctx=TurnContext(project_state, session, list(session.pending_events), slide_text),
+            ctx=TurnContext(
+                project_state, session, list(session.pending_events), slide_text,
+                prev_slide_summary=prev_slide_summary, next_slide_summary=next_slide_summary,
+            ),
             result=TeacherTurnResult(turn_id, "", session.mode.value, whiteboard_attached=attach_wb),
             messages=[first],
         )
@@ -175,6 +182,7 @@ class TeacherAgent:
                 # Nothing was said: forget the turn so a retry starts clean.
                 turn.result.failed = True
                 session.mode, session.probe_attempts = before
+                session.last_whiteboard_hash, session.last_whiteboard_summary = before_wb
                 session.active_turn_id = None
             raise
         finally:
@@ -247,10 +255,11 @@ class TeacherAgent:
                 turn.result.calibrated = True
             return outcome
 
-        for _ in range(MAX_REPLY_STEPS):
+        for step in range(MAX_REPLY_STEPS):
+            choice: ToolChoice = "none" if step == MAX_REPLY_STEPS - 1 else "auto"
             splitter = SentenceSplitter()
             message: Optional[CanonicalMessage] = None
-            async for event in self._stream(turn, turn.result.directive, tools, "auto"):
+            async for event in self._stream(turn, turn.result.directive, tools, choice):
                 if isinstance(event, TextDelta):
                     turn.in_flight += event.text
                     for sentence in splitter.feed(event.text):
@@ -259,7 +268,8 @@ class TeacherAgent:
                     message = event.message.model_copy(update={"turn_id": turn.turn_id})
             for sentence in splitter.flush():
                 yield self._emit(turn, sentence)
-            assert message is not None, "provider stream ended without a final ModelResponse"
+            if message is None:
+                raise ProviderError("provider stream ended without a final ModelResponse")
             turn.messages.append(message)
             turn.in_flight = ""
             if not message.tool_calls:

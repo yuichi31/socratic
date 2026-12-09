@@ -9,6 +9,7 @@ In development, run Vite separately (``npm run dev`` in frontend/); it proxies
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -22,8 +23,16 @@ from backend.services import Services
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    try:
+        yield
+    finally:
+        await app.state.services.router.aclose()
+
+
 def create_app(services: Optional[Services] = None, settings: Optional[Settings] = None) -> FastAPI:
-    app = FastAPI(title="Socratic tutor", version="0.1.0")
+    app = FastAPI(title="Socratic tutor", version="0.1.0", lifespan=_lifespan)
     app.state.services = services or Services.from_settings(settings or get_settings())
     app.include_router(projects.router)
     app.include_router(curriculum.router)

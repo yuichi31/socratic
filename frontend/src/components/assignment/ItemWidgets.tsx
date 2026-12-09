@@ -2,7 +2,7 @@
 // Add a kind: write a widget with WidgetProps and register it below (and on the
 // server: backend/curriculum/models.py + grading.py).
 
-import { useRef, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import type { ItemGrade, ItemKind, PublicItem } from "../../api";
 import { Recorder } from "../../audio/recorder";
 import { WhiteboardCanvas, type WhiteboardHandle } from "../WhiteboardCanvas";
@@ -81,6 +81,13 @@ function TeachBack(props: WidgetProps) {
   const recorder = useRef(new Recorder());
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const rec = recorder.current;
+    return () => {
+      rec.abort();
+    };
+  }, []);
 
   const toggle = async () => {
     setError(null);
