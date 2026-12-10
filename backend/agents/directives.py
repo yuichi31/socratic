@@ -22,6 +22,8 @@ DIRECTIVES: dict[str, str] = {
         "[DIRECTIVE: CALIBRATE]\n"
         "Gauge your student's starting point quickly. Ask at most two short questions in 1 or 2 crisp sentences:\n"
         "what they already know about this topic, and whether they want intuition, implementation or math depth.\n"
+        "If the context lists assumed knowledge, make your first question one of its check questions, so you learn\n"
+        "whether the foundation is there before building on it.\n"
         "Once you know both, call set_calibration, then state in one short sentence where you'll begin."
     ),
     "EXPLAIN": (

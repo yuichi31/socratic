@@ -23,6 +23,7 @@ from backend.state.models import ProjectState, SessionState, TutorMode
 MAX_CONTEXT_MISCONCEPTIONS = 5
 MAX_SLIDE_TEXT_CHARS = 1200
 MAX_DEBRIEF_FIELD_CHARS = 300  # per question / answer / feedback in the debrief block
+MAX_TEACHING_NOTES_CHARS = 1500
 
 
 def whiteboard_hash(png: bytes) -> str:
@@ -68,6 +69,7 @@ class TurnContext:
     next_slide_summary: Optional[str] = None
     deck_outline: Optional[str] = None
     covered_slides: list[int] = field(default_factory=list)
+    teaching_notes: Optional[str] = None  # generated decks: the professor's private notes for this slide
 
     def system_prompt(self, directive: str, misconception_logged: bool = False) -> str:
         lines = "\n".join(f"- {line}" for line in self._context_lines())
@@ -88,13 +90,25 @@ class TurnContext:
                 for c in p.syllabus
             )
             lines.append(f"Syllabus: {syl}.")
+        lines += brief_lines(p)
         if self.deck_outline:
             lines.append(f"Full deck overview: {self.deck_outline}")
         chapter = p.chapter(s.active_chapter_id) if s.active_chapter_id else p.chapter_for_slide(s.current_slide_index)
         if chapter:
             lines.append(f"Chapter: {chapter.title} (chapter_id: {chapter.chapter_id}, target depth: {chapter.depth}).")
+            if chapter.why:
+                lines.append(f"Why this chapter matters: {chapter.why}")
+            if chapter.objectives:
+                lines.append("Chapter objectives: " + "; ".join(chapter.objectives))
+            if chapter.prerequisites:
+                lines.append("Chapter builds on: " + "; ".join(chapter.prerequisites))
+            if chapter.misconceptions:
+                lines.append("Misconceptions students typically bring here: " + "; ".join(chapter.misconceptions))
         if self.slide_text:
             lines.append(f"Slide text: {self.slide_text.strip()[:MAX_SLIDE_TEXT_CHARS]}")
+        if self.teaching_notes and self.teaching_notes.strip():
+            notes = " ".join(self.teaching_notes.split())[:MAX_TEACHING_NOTES_CHARS]
+            lines.append(f"Your teaching notes for this slide (not visible to the student): {notes}")
         if self.prev_slide_summary:
             lines.append(f"Previous slide: {self.prev_slide_summary}")
         if self.next_slide_summary:
@@ -116,6 +130,25 @@ class TurnContext:
             if assignment and assignment.status == "graded":
                 lines += debrief_lines(assignment)
         return lines
+
+
+def brief_lines(project: ProjectState) -> list[str]:
+    """Why the course matters, what it assumes, and what the student should be able to do."""
+    b = project.brief
+    if b is None:
+        return []
+    lines: list[str] = []
+    if b.why:
+        lines.append(f"Why this course matters: {b.why}")
+    if b.big_idea:
+        lines.append(f"Big idea: {b.big_idea}")
+    if b.prerequisites:
+        lines.append("Assumed knowledge (check before building on it): " + "; ".join(
+            f"{q.concept} (check: {q.check_question})" if q.check_question else q.concept for q in b.prerequisites
+        ))
+    if b.objectives:
+        lines.append("By the end the student can: " + "; ".join(b.objectives))
+    return lines
 
 
 def _clip(text: str) -> str:

@@ -17,12 +17,35 @@ DEPTH_GUIDE = {
 }
 
 
+SYLLABUS_SYSTEM = (
+    "You are the professor who will teach this deck one-on-one. Before teaching, you work out why it matters, "
+    "what it assumes the student already knows, and what the student should be able to do afterwards. "
+    "You are concrete and technically precise. Return only the JSON requested."
+)
+
+
 def syllabus_prompt(title: str, total: int, outline: str) -> str:
     return (
-        f"Split the deck \"{title}\" ({total} slides) into 2-8 chapters of consecutive slides, each one coherent "
-        "topic a student could be tested on. For each chapter give: a short title, first_slide and last_slide "
-        "(1-based, inclusive), a one-sentence summary, and 3-8 key technical terms exactly as written on the "
-        "slides (used to improve speech recognition).\n\n"
+        f"Prepare to teach the deck \"{title}\" ({total} slides).\n\n"
+        "BRIEF (the whole deck):\n"
+        "- audience: who this is for and the level it assumes, in one sentence.\n"
+        "- big_idea: the one sentence a student should remember.\n"
+        "- why: 2-3 sentences on the concrete problem this material solves and what goes wrong without it. "
+        "Use the deck's own motivation if it has one; otherwise supply the professor's.\n"
+        "- hook: a specific scenario, puzzle or failure to open the first session with.\n"
+        "- prerequisites: the 2-5 things the deck assumes the student already knows (not what it teaches). "
+        "For each: why_needed (where the deck relies on it), refresher (what to recall, readable in 15 "
+        "seconds), check_question (a quick question that reveals whether the student has it).\n"
+        "- objectives: 3-5 measurable outcomes starting with a verb (explain, derive, compute, choose, design, "
+        "diagnose); never 'understand' or 'learn about'.\n\n"
+        "CHAPTERS: split the slides into 2-8 chapters of consecutive slides, each one coherent topic a student "
+        "could be tested on, in order. For each: title; first_slide and last_slide (1-based, inclusive); a "
+        "one-sentence summary; why (why this chapter matters within the deck); 2-3 objectives; prerequisites "
+        "(what it builds on, from earlier chapters or the brief); misconceptions (the wrong beliefs students "
+        "typically bring to this material, stated as the belief); 3-8 key_concepts: exact technical terms as "
+        "written on the slides (also used to improve speech recognition).\n"
+        "Administrative slides (logistics, grading, readings) belong to the chapter they sit in but are not "
+        "concepts.\n\n"
         f"Slides:\n{outline}"
     )
 

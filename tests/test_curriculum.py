@@ -154,13 +154,54 @@ async def test_syllabus_then_calibration(curriculum):
     nodes = await cur.build_syllabus("deck")
     assert [n.slide_range for n in nodes] == [(0, 1), (2, 3)]
     assert "[Slide 1]" in mock.requests[0].messages[0].text and mock.requests[0].response_schema
-    assert mock.requests[0].model == "mock-scribe"
+    assert mock.requests[0].model == "mock-grader"  # planned like a professor, once per deck: the deep model
     project = cur.calibrate("deck", "implementation", "knows attention")
     assert project.target_depth == "implementation" and {c.depth for c in project.syllabus} == {"implementation"}
     cur.set_depth("deck", "ch_2", "math")
     assert svc.state.get_project("local", "deck").chapter("ch_2").depth == "math"
     with pytest.raises(CurriculumError):
         cur.set_depth("deck", "ch_9", "math")
+
+
+@pytest.mark.anyio
+async def test_syllabus_keeps_the_professors_brief_and_chapter_framing(curriculum):
+    cur, mock, svc, _ = curriculum
+    brief = {"audience": "ML engineers", "big_idea": "Decode is memory bound", "why": "Latency budgets",
+             "hook": "Why does a 70B model stall at batch 1?", "objectives": ["Compute KV cache size"],
+             "prerequisites": [{"concept": "Attention", "why_needed": "KV is its state",
+                                "refresher": "softmax(QK^T)V", "check_question": "What is cached?"}]}
+    chapters = [dict(c, why="w", objectives=["o"], prerequisites=["p"], misconceptions=["m"]) for c in SYLLABUS["chapters"]]
+    mock.push(reply(json.dumps({"brief": brief, "chapters": chapters})))
+    nodes = await cur.build_syllabus("deck")
+    prompt = mock.requests[0].messages[0].text
+    assert "prerequisites" in prompt and "never 'understand'" in prompt
+    assert nodes[0].why == "w" and nodes[0].misconceptions == ["m"] and nodes[1].objectives == ["o"]
+    stored = svc.state.get_project("local", "deck")
+    assert stored.brief.prerequisites[0].check_question == "What is cached?" and stored.brief.why == "Latency budgets"
+
+
+def test_tutor_context_carries_brief_chapter_framing_and_teaching_notes():
+    from backend.state.models import CourseBrief, Prerequisite, ProjectState, SyllabusNode
+
+    project = ProjectState(
+        project_id="p", title="Caching", total_slides=4,
+        brief=CourseBrief(why="Databases melt at peak.", big_idea="Hit rate decides",
+                          prerequisites=[Prerequisite(concept="Latency", check_question="Latency vs throughput?")],
+                          objectives=["Compute break-even hit rate"]),
+        syllabus=[SyllabusNode(chapter_id="ch_1", title="Economics", slide_range=(0, 3), why="It pays off only sometimes",
+                               objectives=["compute h*"], prerequisites=["latency"],
+                               misconceptions=["any cache is faster"])],
+    )
+    session = SessionState(session_id="s", project_id="p", mode=TutorMode.CALIBRATE)
+    prompt = TurnContext(project, session, [], "slide text", teaching_notes="Check question: what is h*?").system_prompt("CALIBRATE")
+    for expected in ("Why this course matters: Databases melt at peak.", "Latency (check: Latency vs throughput?)",
+                     "By the end the student can: Compute break-even hit rate", "Why this chapter matters",
+                     "Misconceptions students typically bring here: any cache is faster",
+                     "Your teaching notes for this slide (not visible to the student): Check question: what is h*?",
+                     "check questions"):
+        assert expected in prompt
+    bare = TurnContext(ProjectState(project_id="q"), SessionState(session_id="s", project_id="q"), []).system_prompt("EXPLAIN")
+    assert "Why this course matters" not in bare and "teaching notes" not in bare
 
 
 @pytest.mark.anyio

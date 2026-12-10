@@ -405,6 +405,7 @@ class VoiceSession:
                 async for event in self.agent.stream_turn(
                     self.project, self.session, user_text, slide_png, whiteboard, summary,
                     slide_text=slide.text if slide else None,
+                    teaching_notes=slide.teaching_notes if slide else None,
                     prev_slide_summary=_one_line(prev_slide),
                     next_slide_summary=_one_line(next_slide),
                     deck_outline=deck_outline,

@@ -76,10 +76,13 @@ class CurriculumService:
         if not slides:
             raise CurriculumError("this deck has no slides to outline")
         with tag(project_id=project_id):
-            nodes = await generate_syllabus(self.s.router, project.title, slides, project.target_depth or "intuition")
+            nodes, brief = await generate_syllabus(
+                self.s.router, project.title, slides, project.target_depth or "intuition"
+            )
 
         def store(p: ProjectState) -> None:
             p.syllabus = nodes
+            p.brief = brief
 
         self._update(project_id, store)
         return nodes

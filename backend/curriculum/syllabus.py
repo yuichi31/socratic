@@ -1,8 +1,14 @@
-"""Build ProjectState.syllabus from the deck's slide text.
+"""Build ProjectState.syllabus (and the course brief) from an uploaded deck's slide text.
 
-The model proposes chapters (title, slide span, summary, key concepts); then
-``normalize_chapters`` repairs the spans deterministically so the result
-always covers every slide exactly once, in order, whatever the model returned.
+The model reads the deck the way a professor preparing to teach it would:
+why the topic matters, what it assumes the student already knows (with a
+refresher and a check question for each), what the student should be able to
+do afterwards, and, per chapter, its own why, objectives, prerequisites and
+the misconceptions students typically bring. ``normalize_chapters`` then
+repairs the slide spans deterministically so the chapters always cover every
+slide exactly once, in order, whatever the model returned.
+
+One call on ``deep_grader``: it runs once per deck and frames every session.
 """
 
 from __future__ import annotations
@@ -17,10 +23,11 @@ from backend.ingestion.slides import Slide
 from backend.llm.router import ModelRouter
 from backend.llm.schemas import TextPart
 from backend.llm.structured import generate_json
-from backend.state.models import Depth, SyllabusNode
+from backend.state.models import CourseBrief, Depth, SyllabusNode
 
 MAX_SLIDE_CHARS = 600  # per slide, to keep long decks within one request
 MAX_KEY_CONCEPTS = 8
+SYLLABUS_ROLE = "deep_grader"
 
 
 class ProposedChapter(BaseModel):
@@ -29,31 +36,63 @@ class ProposedChapter(BaseModel):
     last_slide: int
     summary: str = ""
     key_concepts: list[str] = Field(default_factory=list)
+    why: str = ""
+    objectives: list[str] = Field(default_factory=list)
+    prerequisites: list[str] = Field(default_factory=list)
+    misconceptions: list[str] = Field(default_factory=list)
 
 
 class ProposedSyllabus(BaseModel):
+    brief: CourseBrief = Field(default_factory=CourseBrief)
     chapters: list[ProposedChapter]
 
+
+_STR = {"type": "string"}
+_STRS = {"type": "array", "items": _STR}
 
 SCHEMA = {
     "type": "object",
     "properties": {
+        "brief": {
+            "type": "object",
+            "properties": {
+                "audience": _STR,
+                "big_idea": _STR,
+                "why": _STR,
+                "hook": _STR,
+                "prerequisites": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {"concept": _STR, "why_needed": _STR, "refresher": _STR, "check_question": _STR},
+                        "required": ["concept", "why_needed", "refresher", "check_question"],
+                    },
+                },
+                "objectives": _STRS,
+            },
+            "required": ["audience", "big_idea", "why", "hook", "prerequisites", "objectives"],
+        },
         "chapters": {
             "type": "array",
             "items": {
                 "type": "object",
                 "properties": {
-                    "title": {"type": "string"},
+                    "title": _STR,
                     "first_slide": {"type": "integer"},
                     "last_slide": {"type": "integer"},
-                    "summary": {"type": "string"},
-                    "key_concepts": {"type": "array", "items": {"type": "string"}},
+                    "summary": _STR,
+                    "key_concepts": _STRS,
+                    "why": _STR,
+                    "objectives": _STRS,
+                    "prerequisites": _STRS,
+                    "misconceptions": _STRS,
                 },
-                "required": ["title", "first_slide", "last_slide", "summary", "key_concepts"],
+                "required": ["title", "first_slide", "last_slide", "summary", "key_concepts", "why", "objectives",
+                             "prerequisites", "misconceptions"],
             },
-        }
+        },
     },
-    "required": ["chapters"],
+    "required": ["brief", "chapters"],
 }
 
 
@@ -93,6 +132,10 @@ def normalize_chapters(
             depth=depth,
             summary=chapter.summary.strip(),
             key_concepts=[k.strip() for k in chapter.key_concepts if k.strip()][:MAX_KEY_CONCEPTS],
+            why=chapter.why.strip(),
+            objectives=[o.strip() for o in chapter.objectives if o.strip()][:5],
+            prerequisites=[q.strip() for q in chapter.prerequisites if q.strip()][:6],
+            misconceptions=[m.strip() for m in chapter.misconceptions if m.strip()][:5],
         )
         sync_chapter_concepts(node)
         nodes.append(node)
@@ -107,14 +150,18 @@ def deck_outline(slides: Sequence[Slide]) -> str:
 
 async def generate_syllabus(
     router: ModelRouter, title: str, slides: Sequence[Slide], depth: Depth = "intuition"
-) -> list[SyllabusNode]:
+) -> tuple[list[SyllabusNode], CourseBrief]:
+    """Chapters (normalized to cover every slide) and the course brief for an uploaded deck."""
     proposed = await generate_json(
         router,
-        "scribe_fast",
+        SYLLABUS_ROLE,
         [TextPart(text=prompts.syllabus_prompt(title, len(slides), deck_outline(slides)))],
         SCHEMA,
         ProposedSyllabus,
-        system=prompts.CURRICULUM_SYSTEM,
+        system=prompts.SYLLABUS_SYSTEM,
         purpose="curriculum.syllabus",
     )
-    return normalize_chapters(proposed.chapters, len(slides), depth)
+    brief = proposed.brief
+    brief.prerequisites = [p for p in brief.prerequisites if p.concept.strip()][:6]
+    brief.objectives = [o for o in brief.objectives if o.strip()][:6]
+    return normalize_chapters(proposed.chapters, len(slides), depth), brief
