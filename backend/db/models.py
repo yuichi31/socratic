@@ -39,6 +39,7 @@ class ProjectRecord(SQLModel, table=True):
     assignments: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     rolling_summary: str = Field(default="", sa_column=Column(Text, nullable=False))
     baseline: str = Field(default="", sa_column=Column(Text, nullable=False, server_default=""))
+    brief: Optional[dict[str, Any]] = Field(default=None, sa_column=Column(JSON, nullable=True))
 
 
 class SlideRecord(SQLModel, table=True):
@@ -49,6 +50,9 @@ class SlideRecord(SQLModel, table=True):
     slide_index: int = Field(primary_key=True)
     text_content: str = Field(default="", sa_column=Column(Text, nullable=False))
     image_asset_key: str
+    # For generated decks: what the professor knows about this slide but doesn't show
+    # (role, key message, talk track, check question, anchors to point at).
+    teaching_notes: str = Field(default="", sa_column=Column(Text, nullable=False, server_default=""))
 
 
 class ModelCallRecord(SQLModel, table=True):

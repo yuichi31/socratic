@@ -21,7 +21,7 @@ from backend.services import Services
 from backend.state.models import ProjectState, SyllabusNode
 from backend.voice.session import VoiceSession
 from backend.workers.scribe import NOTES_EVERY_TURNS, write_notes
-from tests.fakes import FakeSTT, FakeTTS
+from tests.fakes import FakeSTT, FakeTTS, upload_project
 
 pytestmark = pytest.mark.anyio
 
@@ -107,12 +107,7 @@ def test_slide_notes_and_settings_rest_endpoints(settings):
     mock = MockProvider()
     svc = Services.from_settings(settings, router=ModelRouter(settings, {"mock": mock}), stt=FakeSTT(), tts=FakeTTS())
     with TestClient(create_app(svc)) as client:
-        res = client.post(
-            "/api/projects/generate",
-            json={"notes": "# Topic\n\n## Sec 1\n- Idea A\n\n## Sec 2\n- Idea B", "slide_count": 4},
-        )
-        assert res.status_code == 201
-        pid = res.json()["project_id"]
+        pid = upload_project(client, ["Sec 1: Idea A", "Sec 2: Idea B"], "Topic.pdf")
 
         r = client.put(f"/api/projects/{pid}/slides/0/notes", json={"bullets": ["- Bullet one", "Bullet two"]})
         assert r.status_code == 200

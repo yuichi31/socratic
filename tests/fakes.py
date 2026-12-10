@@ -1,4 +1,4 @@
-"""Test doubles for the speech interfaces (tests only; the app has none)."""
+"""Test doubles for the speech interfaces, and a quick way to make a project (tests only)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,27 @@ from dataclasses import dataclass, field
 from typing import Optional, Sequence
 
 from backend.speech.base import AudioChunk, SpeechError, STTProvider, Transcript, TTSProvider
+
+
+def pdf_bytes(pages: Sequence[str]) -> bytes:
+    import io
+
+    from reportlab.pdfgen import canvas
+
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf)
+    for text in pages:
+        c.drawString(72, 700, text)
+        c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def upload_project(client, pages: Sequence[str], name: str = "Deck.pdf") -> str:
+    """Upload a text PDF through the API and return the new project id."""
+    r = client.post("/api/projects", files={"file": (name, pdf_bytes(pages), "application/pdf")})
+    assert r.status_code == 201, r.text
+    return r.json()["project_id"]
 
 RATE = 24000
 MS_PER_WORD = 300  # fake speech pace

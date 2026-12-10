@@ -12,15 +12,16 @@ from typing import Literal, Optional
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-Role = Literal["teacher_fast", "assessor_fast", "qa_vision", "deep_grader", "scribe_fast"]
-ROLES: tuple[Role, ...] = ("teacher_fast", "assessor_fast", "qa_vision", "deep_grader", "scribe_fast")
+Role = Literal["teacher_fast", "assessor_fast", "qa_vision", "deep_grader", "scribe_fast", "author"]
+ROLES: tuple[Role, ...] = ("teacher_fast", "assessor_fast", "qa_vision", "deep_grader", "scribe_fast", "author")
 
 # assessor_fast classifies the student's answer before the teacher replies
 # (step 1 of a SOCRATIC_PROBE turn). It blocks the reply, so it should be the
 # fastest model that classifies reliably. Unset, it falls back to the teacher's
 # model and thinking level. Measured 2026-12-09: Flash-Lite at "minimal" took
 # 0.77 s vs 1.9 s for Hydrogen at "low", same accuracy on 8 test answers.
-FALLBACK_ROLE: dict[str, Role] = {"assessor_fast": "teacher_fast"}
+# author writes generated slides (HTML + SVG); unset, it borrows the teacher's model.
+FALLBACK_ROLE: dict[str, Role] = {"assessor_fast": "teacher_fast", "author": "teacher_fast"}
 
 # Canonical reasoning-effort levels. Provider adapters translate them
 # (Gemini: ThinkingConfig.thinking_level). Thinking tokens bill as output and
@@ -40,12 +41,14 @@ class Settings(BaseSettings):
 
     teacher_fast_model: Optional[str] = None
     assessor_fast_model: Optional[str] = None
+    author_model: Optional[str] = None
     qa_vision_model: Optional[str] = None
     deep_grader_model: Optional[str] = None
     scribe_fast_model: Optional[str] = None
 
     teacher_fast_provider: Optional[str] = None
     assessor_fast_provider: Optional[str] = None
+    author_provider: Optional[str] = None
     qa_vision_provider: Optional[str] = None
     deep_grader_provider: Optional[str] = None
     scribe_fast_provider: Optional[str] = None
@@ -55,6 +58,7 @@ class Settings(BaseSettings):
     thinking_level: Optional[ThinkingLevel] = "medium"
     teacher_fast_thinking_level: Optional[ThinkingLevel] = None
     assessor_fast_thinking_level: Optional[ThinkingLevel] = None
+    author_thinking_level: Optional[ThinkingLevel] = None
     qa_vision_thinking_level: Optional[ThinkingLevel] = None
     deep_grader_thinking_level: Optional[ThinkingLevel] = None
     scribe_fast_thinking_level: Optional[ThinkingLevel] = None
@@ -64,8 +68,9 @@ class Settings(BaseSettings):
     # attempt; for streamed calls they bound each wait (first token, then gaps).
     teacher_fast_timeout_s: float = 45
     assessor_fast_timeout_s: float = 20
+    author_timeout_s: float = 180
     qa_vision_timeout_s: float = 60
-    deep_grader_timeout_s: float = 120
+    deep_grader_timeout_s: float = 240  # also plans whole lectures (one long structured call)
     scribe_fast_timeout_s: float = 60
     model_max_retries: int = 2
 
@@ -84,6 +89,10 @@ class Settings(BaseSettings):
     # Web server (Phase 1).
     host: str = "127.0.0.1"
     port: int = 8000
+
+    # Deck generation renders slides in a headless Chrome / Edge. Found automatically;
+    # set this to the browser's path if it is installed somewhere unusual.
+    slide_browser: Optional[str] = None
 
     database_url: str = "sqlite:///./data/socratic.db"
     storage_dir: str = "./data/storage"

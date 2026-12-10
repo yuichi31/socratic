@@ -20,16 +20,10 @@ from sqlmodel import Session
 
 from backend.config import ROLES
 from backend.curriculum.progress import set_notes_mode, set_slide_notes
-from backend.ingestion import (
-    IngestionError,
-    LibreOfficeNotFound,
-    convert_pptx_to_pdf,
-    generate_deck_with_llm,
-    ingest_generated_deck,
-    ingest_pdf,
-    merge_pdfs,
-    slides_from_notes,
-)
+from backend.authoring.pipeline import Progress, brief_from_plan, build_deck, chapters_from_plan, html_key, save_deck
+from backend.authoring.plan import MAX_SLIDES, MIN_SLIDES
+from backend.authoring.render import RendererUnavailable
+from backend.ingestion import IngestionError, LibreOfficeNotFound, convert_pptx_to_pdf, ingest_pdf, merge_pdfs
 from backend.ingestion.pdf import deck_key, slide_key
 from backend.ingestion.pptx import ConversionError
 from backend.llm.providers.base import ProviderError
@@ -39,7 +33,7 @@ from backend.llm.structured import StructuredOutputError
 from backend.services import Services
 from backend.state.manager import ProjectNotFound
 from backend.state.models import (
-    Citation, Depth, Diagram, Misconception, NotesMode, ProjectState, ReadinessSummary, SyllabusNode,
+    Citation, CourseBrief, Depth, Diagram, Misconception, NotesMode, ProjectState, ReadinessSummary, SyllabusNode,
 )
 from backend.telemetry import tag
 
@@ -76,6 +70,7 @@ class SlideInfo(BaseModel):
 class ProjectDetail(ProjectSummary):
     slides: list[SlideInfo]
     syllabus: list[SyllabusNode]
+    brief: Optional[CourseBrief] = None
     misconceptions: list[Misconception] = []
     readiness: ReadinessSummary
     baseline: str
@@ -92,11 +87,26 @@ class RenameProjectRequest(BaseModel):
 
 
 class GenerateProjectRequest(BaseModel):
-    prompt: str = ""
-    notes: str = ""
-    title: Optional[str] = None
+    prompt: str = Field(default="", max_length=4000)
+    notes: str = Field(default="", max_length=60_000)
+    title: Optional[str] = Field(default=None, max_length=120)
     depth: Depth = "intuition"
-    slide_count: int = Field(default=6, ge=3, le=10)
+    slide_count: int = Field(default=12, ge=MIN_SLIDES, le=MAX_SLIDES)
+
+
+class GenerationStarted(BaseModel):
+    generation_id: str
+
+
+class GenerationStatus(BaseModel):
+    generation_id: str
+    stage: str
+    done: int
+    total: int
+    message: str
+    project_id: Optional[str] = None
+    error: Optional[str] = None
+    elapsed_s: float
 
 
 class SlideNotesUpdate(BaseModel):
@@ -234,6 +244,7 @@ def get_project(project_id: str, request: Request):
         **_summary_data(project),
         slides=slides,
         syllabus=project.syllabus,
+        brief=project.brief,
         misconceptions=project.misconceptions,
         readiness=project.readiness_summary(),
         baseline=project.baseline,
@@ -257,76 +268,101 @@ def project_usage(project_id: str, request: Request) -> dict:
     return svc.usage.project_usage(project_id)
 
 
-@router.post("/projects/generate", response_model=ProjectSummary, status_code=201)
+GENERATION_ROLES = ("deep_grader", "author", "qa_vision")  # plan, write, review
+
+
+def _llm_ready(svc: Services) -> Optional[str]:
+    """Why deck generation can't call the models, or None when it can."""
+    for role in GENERATION_ROLES:
+        if not svc.settings.model_for(role):
+            return f"Generating slides needs {role.upper()}_MODEL in .env."
+        provider = svc.settings.provider_for(role)
+        if provider != "mock" and not svc.settings.gemini_api_key:
+            return "Generating slides needs GEMINI_API_KEY in .env."
+    return None
+
+
+@router.post("/projects/generate", response_model=GenerationStarted, status_code=202)
 async def generate_project(body: GenerateProjectRequest, request: Request):
+    """Start building a lecture deck in the background; poll GET /api/generations/{id}.
+
+    The professor's plan (why, assumed knowledge, objectives, chapters) comes
+    first, then each slide is written for its own content, rendered in a real
+    browser, checked and repaired. That takes a few minutes, so this returns
+    202 at once.
+    """
     svc = services(request)
-    prompt = body.prompt.strip()
-    notes = body.notes.strip()
+    prompt, notes = body.prompt.strip(), body.notes.strip()
     if not prompt and not notes:
-        raise HTTPException(422, "Provide a topic prompt or paste notes to generate slides.")
+        raise HTTPException(422, "Give a topic, or paste notes, to build a lecture from.")
+    problem = _llm_ready(svc)
+    if problem:
+        raise HTTPException(503, problem)
+    try:
+        renderer = svc.slide_renderer()
+    except RendererUnavailable as exc:
+        raise HTTPException(503, str(exc))
 
-    role = "scribe_fast" if svc.settings.model_for("scribe_fast") else "teacher_fast"
-    provider = svc.settings.provider_for(role)
-    has_llm = bool(svc.settings.model_for(role)) and (
-        provider == "mock" or (bool(svc.settings.gemini_api_key) and provider != "none")
-    )
+    gen = svc.generations.start()
+    seed = (body.title or "").strip() or (prompt or notes).splitlines()[0][:60] or "lecture"
+    project_id = _slug(seed)
 
-    custom_title = (body.title or "").strip() or None
-    seed_label = (
-        custom_title
-        or (prompt.splitlines()[0][:60] if prompt else "")
-        or (notes.splitlines()[0][:60] if notes else "")
-        or "topic"
-    )
-    project_id = _slug(seed_label)
-
-    if has_llm:
+    async def run() -> None:
         try:
             with tag(project_id=project_id):
-                deck = await generate_deck_with_llm(
-                    svc.router,
-                    prompt=prompt,
-                    notes=notes,
-                    depth=body.depth,
-                    slide_count=body.slide_count,
-                )
-        except StructuredOutputError as exc:
-            if not notes:
-                raise HTTPException(502, f"Could not structure slides: {exc}")
-            deck = slides_from_notes(notes, title=custom_title, max_slides=body.slide_count)
-        except ProviderError as exc:
-            if not notes:
-                raise HTTPException(503, str(exc))
-            deck = slides_from_notes(notes, title=custom_title, max_slides=body.slide_count)
-    else:
-        if not notes:
-            raise HTTPException(
-                503,
-                "No Gemini key configured: paste Markdown notes to build slides locally, or add GEMINI_API_KEY to .env for prompt generation.",
-            )
-        deck = slides_from_notes(notes, title=custom_title, max_slides=body.slide_count)
+                async with renderer as r:
+                    deck = await build_deck(
+                        svc.router, r, prompt=prompt, notes=notes, depth=body.depth, slide_count=body.slide_count,
+                        progress=lambda p: svc.generations.progress(gen.generation_id, p),
+                    )
+            svc.generations.progress(gen.generation_id, Progress("saving", len(deck.slides), len(deck.slides), "Saving"))
+            await asyncio.to_thread(_store_generated, svc, project_id, deck, body, notes)
+            svc.generations.finish(gen.generation_id, project_id)
+        except Exception as exc:  # reported to the UI through the generation status
+            log.exception("deck generation %s failed", gen.generation_id)
+            svc.generations.fail(gen.generation_id, _generation_error(exc))
 
-    if custom_title:
-        deck.title = custom_title[:80]
+    svc.generations.run(run())
+    return GenerationStarted(generation_id=gen.generation_id)
 
-    svc.state.create_project(project_id, USER_ID, title=deck.title[:80])
+
+def _generation_error(exc: Exception) -> str:
+    if isinstance(exc, StructuredOutputError):
+        return f"The model returned an unusable lecture plan: {exc}"
+    if isinstance(exc, (ProviderError, RendererUnavailable)):
+        return str(exc)
+    return f"Generation failed: {exc}"
+
+
+def _store_generated(svc: Services, project_id: str, deck, body: GenerateProjectRequest, notes: str) -> None:
+    plan = deck.plan
+    title = ((body.title or "").strip() or plan.title)[:80]
+    svc.state.create_project(project_id, USER_ID, title=title)
     try:
         with Session(svc.engine) as db:
-            _slides, chapters = ingest_generated_deck(USER_ID, project_id, deck, body.depth, svc.storage, db)
+            save_deck(USER_ID, project_id, deck, svc.storage, db)
             db.commit()
+
+        def apply(p: ProjectState) -> None:
+            p.title = title
+            p.target_depth = body.depth
+            p.brief = brief_from_plan(plan)
+            p.syllabus = chapters_from_plan(plan, body.depth)
+            if notes:
+                p.notes_markdown = notes[:8000]
+
+        svc.state.update_project(USER_ID, project_id, apply)
     except Exception:
         _cleanup_failed_upload(svc, project_id)
         raise
 
-    def apply_syllabus(p: ProjectState) -> None:
-        p.title = deck.title[:80]
-        p.target_depth = body.depth
-        p.syllabus = chapters
-        if notes:
-            p.notes_markdown = notes[:8000]
 
-    updated, _ = svc.state.update_project(USER_ID, project_id, apply_syllabus)
-    return ProjectSummary(**_summary_data(updated))
+@router.get("/generations/{generation_id}", response_model=GenerationStatus)
+def generation_status(generation_id: str, request: Request):
+    gen = services(request).generations.get(generation_id)
+    if gen is None:
+        raise HTTPException(404, f"no generation {generation_id!r} (the server may have restarted)")
+    return GenerationStatus(**gen.public())
 
 
 @router.post("/projects", response_model=ProjectSummary, status_code=201)
@@ -405,6 +441,7 @@ def _cleanup_failed_upload(svc: Services, project_id: str) -> None:
         idx = 0
         while svc.storage.exists(slide_key(USER_ID, project_id, idx)):
             svc.storage.delete(slide_key(USER_ID, project_id, idx))
+            svc.storage.delete(html_key(USER_ID, project_id, idx))
             idx += 1
     except Exception:
         pass
@@ -425,6 +462,7 @@ def delete_project(project_id: str, request: Request):
     svc.state.delete_project(USER_ID, project_id)
     for slide in slides:
         svc.storage.delete(slide.image_key)
+        svc.storage.delete(html_key(USER_ID, project_id, slide.index))  # generated decks only
     if project.deck_asset_key:
         svc.storage.delete(project.deck_asset_key)
     for assignment in project.assignments:

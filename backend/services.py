@@ -11,10 +11,12 @@ then reports a clear configuration error.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import AsyncContextManager, Callable, Optional
 
 from sqlalchemy.engine import Engine
 
+from backend.authoring.render import ChromeRenderer, RendererUnavailable, SlideRenderer, find_browser
+from backend.authoring.tracker import GenerationTracker
 from backend.config import Settings
 from backend.db import init_db, make_engine
 from backend.ingestion.slides import SlideStore
@@ -30,6 +32,9 @@ from backend.telemetry.speech import MeteredSTT, MeteredTTS
 from backend.workers import register_workers
 
 
+RendererFactory = Callable[[], AsyncContextManager[SlideRenderer]]
+
+
 @dataclass
 class Services:
     settings: Settings
@@ -40,8 +45,10 @@ class Services:
     jobs: JobRegistry
     router: ModelRouter
     usage: UsageRecorder
+    generations: GenerationTracker = field(default_factory=GenerationTracker)
     _stt: Optional[STTProvider] = field(default=None, repr=False)
     _tts: Optional[TTSProvider] = field(default=None, repr=False)
+    _renderer_factory: Optional[RendererFactory] = field(default=None, repr=False)
 
     @classmethod
     def from_settings(
@@ -51,6 +58,7 @@ class Services:
         router: Optional[ModelRouter] = None,
         stt: Optional[STTProvider] = None,
         tts: Optional[TTSProvider] = None,
+        renderer_factory: Optional[RendererFactory] = None,
     ) -> "Services":
         engine = make_engine(settings.database_url)
         init_db(engine)
@@ -71,7 +79,21 @@ class Services:
             usage=usage,
             _stt=stt,
             _tts=tts,
+            _renderer_factory=renderer_factory,
         )
+
+    def slide_renderer(self) -> AsyncContextManager[SlideRenderer]:
+        """A renderer for one deck (use with ``async with``). Raises RendererUnavailable at once
+        when no browser is installed, so the API can say so before starting a generation."""
+        if self._renderer_factory is not None:
+            return self._renderer_factory()
+        binary = find_browser(self.settings.slide_browser)
+        if binary is None:
+            raise RendererUnavailable(
+                "Generating slides needs Chrome or Edge to draw them. Install one, or set SLIDE_BROWSER in .env "
+                "to the browser's path."
+            )
+        return ChromeRenderer(binary)
 
     @property
     def stt(self) -> STTProvider:

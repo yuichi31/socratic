@@ -19,7 +19,7 @@ from backend.llm.router import ModelRouter
 from backend.services import Services
 from backend.state.models import ProjectState, SyllabusNode
 from backend.workers.scribe import merge_diagram_note
-from tests.fakes import FakeSTT, FakeTTS
+from tests.fakes import FakeSTT, FakeTTS, upload_project
 
 
 def test_concept_scoring_readiness_and_misconception_resolution():
@@ -60,42 +60,6 @@ def test_concept_scoring_readiness_and_misconception_resolution():
 def test_resolve_misconception_endpoint_and_live_slide_annotation_ws(settings):
     mock = MockProvider()
     mock.push(
-        reply(
-            json.dumps(
-                {
-                    "title": "Credit Derivatives",
-                    "slides": [
-                        {
-                            "heading": "Hazard Rate",
-                            "subtitle": "Default intensity pricing",
-                            "bullets": ["Hazard rate h drives protection leg"],
-                            "formula_or_callout": "S = (1 - R) * h",
-                            "takeaway": "Higher hazard widens spread",
-                            "chapter_title": "Hazard Rate",
-                            "key_concepts": ["Hazard rate", "Recovery value"],
-                        },
-                        {
-                            "heading": "Running Spread",
-                            "subtitle": "Risky annuity PV01",
-                            "bullets": ["Fee leg pays quarterly"],
-                            "formula_or_callout": "PV_fee = S * RPV01",
-                            "takeaway": "Match fee and protection legs",
-                            "chapter_title": "Hazard Rate",
-                            "key_concepts": ["RPV01"],
-                        },
-                        {
-                            "heading": "Settlement",
-                            "subtitle": "Cash vs physical",
-                            "bullets": ["Auction determines recovery"],
-                            "formula_or_callout": "Payout = (1 - R) * N",
-                            "takeaway": "Standardized ISDA auction",
-                            "chapter_title": "Settlement",
-                            "key_concepts": ["ISDA auction"],
-                        },
-                    ],
-                }
-            )
-        ),
         tool_call(
             "annotate_slide",
             kind="circle",
@@ -110,12 +74,7 @@ def test_resolve_misconception_endpoint_and_live_slide_annotation_ws(settings):
     )
     svc = Services.from_settings(settings, router=ModelRouter(settings, {"mock": mock}), stt=FakeSTT(), tts=FakeTTS())
     with TestClient(create_app(svc)) as client:
-        r = client.post(
-            "/api/projects/generate",
-            json={"notes": "# Credit Derivatives\n\n## Hazard Rate\n- Default intensity\n\n## Spread\n- Running leg", "depth": "math"},
-        )
-        assert r.status_code == 201
-        pid = r.json()["project_id"]
+        pid = upload_project(client, ["Hazard Rate: default intensity", "Spread: running leg"], "Credit Derivatives.pdf")
 
         svc.state.update_project(
             "local",

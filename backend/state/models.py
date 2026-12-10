@@ -78,6 +78,31 @@ class SyllabusNode(BaseModel):
     summary: str = ""
     key_concepts: list[str] = Field(default_factory=list)  # also biases speech recognition
     concepts: list[ConceptMastery] = Field(default_factory=list)
+    # The professor's framing of the chapter (filled by the syllabus/lecture planner):
+    why: str = ""  # why this chapter matters: the problem it solves
+    objectives: list[str] = Field(default_factory=list)  # measurable outcomes ("derive...", "choose...")
+    prerequisites: list[str] = Field(default_factory=list)  # assumed knowledge it builds on
+    misconceptions: list[str] = Field(default_factory=list)  # wrong beliefs students typically bring
+
+
+class Prerequisite(BaseModel):
+    """Assumed knowledge, with what a student needs to recall it and a quick check."""
+
+    concept: str
+    why_needed: str = ""
+    refresher: str = ""
+    check_question: str = ""
+
+
+class CourseBrief(BaseModel):
+    """How a professor frames the whole deck: why it matters, for whom, what it assumes, what it delivers."""
+
+    audience: str = ""
+    big_idea: str = ""
+    why: str = ""
+    hook: str = ""
+    prerequisites: list[Prerequisite] = Field(default_factory=list)
+    objectives: list[str] = Field(default_factory=list)
 
 
 class Misconception(BaseModel):
@@ -135,6 +160,7 @@ class ProjectState(BaseModel):
     assignments: list[Assignment] = Field(default_factory=list)
     rolling_summary: str = ""
     baseline: str = ""  # what the student said they already know (calibration)
+    brief: Optional[CourseBrief] = None  # why / prerequisites / objectives for the whole deck
 
     def chapter(self, chapter_id: str) -> Optional[SyllabusNode]:
         return next((c for c in self.syllabus if c.chapter_id == chapter_id), None)

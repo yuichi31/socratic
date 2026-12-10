@@ -17,6 +17,7 @@ class Slide:
     index: int
     text: str
     image_key: str
+    teaching_notes: str = ""  # generated decks only: what the professor knows but doesn't show
 
 
 class SlideStore:
@@ -30,12 +31,16 @@ class SlideStore:
                 .where(SlideRecord.user_id == user_id, SlideRecord.project_id == project_id)
                 .order_by(SlideRecord.slide_index)
             ).all()
-        return [Slide(r.slide_index, r.text_content, r.image_asset_key) for r in rows]
+        return [_slide(r) for r in rows]
 
     def get(self, user_id: str, project_id: str, index: int) -> Optional[Slide]:
         with Session(self.engine) as db:
             row = db.get(SlideRecord, (user_id, project_id, index))
-        return Slide(row.slide_index, row.text_content, row.image_asset_key) if row else None
+        return _slide(row) if row else None
 
     def png(self, slide: Slide) -> bytes:
         return self.storage.load_bytes(slide.image_key)
+
+
+def _slide(row: SlideRecord) -> Slide:
+    return Slide(row.slide_index, row.text_content, row.image_asset_key, row.teaching_notes or "")
