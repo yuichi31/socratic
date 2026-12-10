@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { LAST_PROJECT_KEY } from "../App";
-import { api, DEPTHS, type Depth, type Health, type ProjectSummary } from "../api";
+import { api, DEPTHS, type Depth, type GenerationStatus, type Health, type ProjectSummary } from "../api";
 import {
   IconArrowRight,
   IconFilePlus,
@@ -19,6 +19,46 @@ interface Props {
 }
 
 const SLIDE_EXT = /\.(pdf|pptx|ppt|odp)$/i;
+const SLIDE_COUNTS = [8, 12, 16, 20] as const;
+const GENERATION_POLL_MS = 1500;
+const GENERATION_STEPS: ReadonlyArray<{ stage: GenerationStatus["stage"]; label: string }> = [
+  { stage: "planning", label: "Plan: why, prerequisites, objectives" },
+  { stage: "writing", label: "Write, draw and check each slide" },
+  { stage: "saving", label: "Assemble the course" },
+];
+
+/** Where a lecture build is: the three stages, the current one's count, and elapsed time. */
+function GenerationProgress({ status }: { status: GenerationStatus | null }) {
+  const stage = status?.stage ?? "planning";
+  const current = GENERATION_STEPS.findIndex((s) => s.stage === stage);
+  const pct = status && status.total > 0 && stage === "writing" ? Math.round((status.done / status.total) * 100) : null;
+  return (
+    <div className="generation-progress" role="status" aria-live="polite">
+      <ol className="generation-steps">
+        {GENERATION_STEPS.map((step, i) => (
+          <li key={step.stage} className={i < current ? "done" : i === current ? "active" : ""}>
+            {step.label}
+            {i === current && pct !== null && (
+              <span className="muted">
+                {" "}
+                · {status?.done}/{status?.total}
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+      {pct !== null && (
+        <div className="generation-bar" aria-hidden="true">
+          <span style={{ width: `${pct}%` }} />
+        </div>
+      )}
+      <p className="tiny muted">
+        {status?.message || "Designing the lecture"}
+        {status ? ` · ${Math.round(status.elapsed_s)} s` : ""} · usually 3 to 6 minutes
+      </p>
+    </div>
+  );
+}
 const NOTES_EXT = /\.(md|markdown|txt)$/i;
 
 const STARTER_PROMPTS: ReadonlyArray<{ label: string; prompt: string; depth: Depth }> = [
@@ -85,7 +125,9 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
   const [notesOpen, setNotesOpen] = useState(false);
   const [customTitle, setCustomTitle] = useState("");
   const [depth, setDepth] = useState<Depth>("intuition");
-  const [slideCount, setSlideCount] = useState<number>(6);
+  const [slideCount, setSlideCount] = useState<number>(12);
+  const [generation, setGeneration] = useState<GenerationStatus | null>(null);
+  const mounted = useRef(true);
   const [busyMode, setBusyMode] = useState<"upload" | "generate" | null>(null);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -97,6 +139,13 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
 
   useEffect(() => {
     api.listProjects().then(setProjects).catch((e) => setError(String(e)));
+  }, []);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -186,18 +235,32 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
     setBusyMode("generate");
     setError(null);
     try {
-      const created = await api.generateProject({
+      const { generation_id } = await api.generateProject({
         prompt: cleanPrompt || undefined,
         notes: cleanNotes || undefined,
         title: customTitle.trim() || undefined,
         depth,
         slide_count: slideCount,
       });
-      onOpen(created.project_id);
+      // Planning, writing, rendering and checking every slide takes a few minutes: poll.
+      while (mounted.current) {
+        await new Promise((resolve) => setTimeout(resolve, GENERATION_POLL_MS));
+        const status = await api.generationStatus(generation_id);
+        if (!mounted.current) return;
+        setGeneration(status);
+        if (status.stage === "done" && status.project_id) {
+          onOpen(status.project_id);
+          return;
+        }
+        if (status.stage === "failed") throw new Error(status.error || "Generation failed");
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (mounted.current) setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setBusyMode(null);
+      if (mounted.current) {
+        setBusyMode(null);
+        setGeneration(null);
+      }
     }
   };
 
@@ -264,9 +327,8 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
           {health && !health.llm_configured && (
             <div className="banner">
               <span>
-                No Gemini key configured: <strong>PDF / PPTX decks</strong> and{" "}
-                <strong>Markdown / text notes</strong> generate slides locally, while prompt-only AI slide
-                generation waits for <code>GEMINI_API_KEY</code> in <code>.env</code>.
+                No Gemini key configured: you can still upload <strong>PDF / PPTX decks</strong>; building a
+                lecture from a topic or notes needs <code>GEMINI_API_KEY</code> in <code>.env</code>.
               </span>
             </div>
           )}
@@ -284,8 +346,8 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
             <span className="eyebrow">Interactive Seminar Studio</span>
             <h1 className="home-title">What do you want to master today?</h1>
             <p className="home-sub muted">
-              Generate a lecture deck one-shot from a topic or Markdown notes, or upload PDF / PPTX slides for a live
-              Socratic seminar with Zoom-style annotations.
+              Build a lecture from a topic or your notes (why it matters, what you need to know first, worked
+              examples and diagrams), or upload PDF / PPTX slides for a live Socratic seminar.
             </p>
           </header>
 
@@ -405,7 +467,7 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
                     onChange={(e) => setSlideCount(Number(e.target.value))}
                     aria-label="Slide count"
                   >
-                    {[4, 6, 8].map((n) => (
+                    {SLIDE_COUNTS.map((n) => (
                       <option key={n} value={n}>
                         {n}
                       </option>
@@ -421,10 +483,12 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
                 onClick={() => void handleGenerate()}
               >
                 <IconSparkles size={14} />
-                <span>{busyMode === "generate" ? "Generating deck…" : "Generate & start"}</span>
+                <span>{busyMode === "generate" ? "Building lecture…" : "Build lecture"}</span>
                 <IconArrowRight size={14} />
               </button>
             </div>
+
+            {busyMode === "generate" && <GenerationProgress status={generation} />}
           </section>
 
           <div className="starter-chips" aria-label="Example topics">

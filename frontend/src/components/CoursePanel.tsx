@@ -3,6 +3,7 @@ import {
   DEPTHS,
   type Chapter,
   type ConceptMastery,
+  type CourseBrief,
   type Depth,
   type ProjectDetail,
   type PublicAssignment,
@@ -154,6 +155,8 @@ export function CoursePanel(props: Props) {
 
         <p className="readiness-action small">{readiness.recommended_action}</p>
       </div>
+
+      {project.brief && <BriefSection brief={project.brief} />}
 
       {!project.target_depth && <Calibration busy={busy} onCalibrate={props.onCalibrate} />}
 
@@ -350,7 +353,8 @@ function ChapterRow({
         {chScore > 0 && <span className="mono small chapter-score">{chScore}%</span>}
         <span className={`badge mastery-${chapter.mastery_status}`}>{MASTERY_LABEL[chapter.mastery_status]}</span>
       </div>
-      {chapter.summary && <p className="muted small">{chapter.summary}</p>}
+      {chapter.summary && chapter.summary !== chapter.why && <p className="muted small">{chapter.summary}</p>}
+      <ChapterFraming chapter={chapter} open={here} />
       <div className="chips depth" role="group" aria-label={`Depth for ${chapter.title}`}>
         {DEPTHS.map((d) => (
           <button
@@ -372,6 +376,96 @@ function ChapterRow({
         </button>
       </div>
     </li>
+  );
+}
+
+/** The professor's framing of the whole course: why, assumed knowledge (with refreshers), outcomes. */
+function BriefSection({ brief }: { brief: CourseBrief }) {
+  const has = brief.why || brief.prerequisites.length > 0 || brief.objectives.length > 0;
+  if (!has) return null;
+  return (
+    <div className="course-brief" aria-label="About this course">
+      {brief.why && (
+        <div>
+          <h4>Why this matters</h4>
+          <p>{brief.why}</p>
+          {brief.big_idea && (
+            <p className="muted small">
+              <strong>Big idea:</strong> {brief.big_idea}
+            </p>
+          )}
+        </div>
+      )}
+      {brief.prerequisites.length > 0 && (
+        <div>
+          <h4>You should already know</h4>
+          <ul className="prereq-list">
+            {brief.prerequisites.map((pre) => (
+              <li key={pre.concept}>
+                <details>
+                  <summary>{pre.concept}</summary>
+                  {pre.why_needed && <p className="muted small">Needed for: {pre.why_needed}</p>}
+                  {pre.refresher && <p className="small">{pre.refresher}</p>}
+                  {pre.check_question && <p className="small prereq-check">Check yourself: {pre.check_question}</p>}
+                </details>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {brief.objectives.length > 0 && (
+        <div>
+          <h4>By the end you can</h4>
+          <ul>
+            {brief.objectives.map((o) => (
+              <li key={o}>{o}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A chapter's why, goals, what it builds on, and the misconceptions to watch for. */
+function ChapterFraming({ chapter, open }: { chapter: Chapter; open: boolean }) {
+  const objectives = chapter.objectives ?? [];
+  const prerequisites = chapter.prerequisites ?? [];
+  const misconceptions = chapter.misconceptions ?? [];
+  if (!chapter.why && !objectives.length && !prerequisites.length && !misconceptions.length) return null;
+  return (
+    <details className="chapter-framing" open={open}>
+      <summary className="small muted">Why, goals and pitfalls</summary>
+      {chapter.why && <p>{chapter.why}</p>}
+      {objectives.length > 0 && (
+        <div>
+          <h5>Goals</h5>
+          <ul>
+            {objectives.map((o) => (
+              <li key={o}>{o}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {prerequisites.length > 0 && (
+        <div>
+          <h5>Builds on</h5>
+          <p className="small">{prerequisites.join(" · ")}</p>
+        </div>
+      )}
+      {misconceptions.length > 0 && (
+        <div>
+          <h5>Common misconceptions</h5>
+          <ul>
+            {misconceptions.map((m) => (
+              <li key={m} className="misconception-item">
+                {m}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </details>
   );
 }
 

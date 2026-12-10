@@ -36,6 +36,47 @@ export interface Chapter {
   summary: string;
   key_concepts: string[];
   concepts?: ConceptMastery[];
+  /** The professor's framing (generated decks and decks outlined after this change). */
+  why?: string;
+  objectives?: string[];
+  prerequisites?: string[];
+  misconceptions?: string[];
+}
+
+export interface Prerequisite {
+  concept: string;
+  why_needed: string;
+  refresher: string;
+  check_question: string;
+}
+
+/** Why the course matters, what it assumes, and what the student will be able to do. */
+export interface CourseBrief {
+  audience: string;
+  big_idea: string;
+  why: string;
+  hook: string;
+  prerequisites: Prerequisite[];
+  objectives: string[];
+}
+
+export interface GenerationStatus {
+  generation_id: string;
+  stage: "queued" | "planning" | "writing" | "saving" | "done" | "failed";
+  done: number;
+  total: number;
+  message: string;
+  project_id: string | null;
+  error: string | null;
+  elapsed_s: number;
+}
+
+export interface GenerateRequest {
+  prompt?: string;
+  notes?: string;
+  title?: string;
+  depth?: Depth;
+  slide_count?: number;
 }
 
 export interface Misconception {
@@ -84,6 +125,7 @@ export interface ProjectDetail extends ProjectSummary {
   rolling_summary: string;
   open_misconceptions: number;
   syllabus: Chapter[];
+  brief?: CourseBrief | null;
   misconceptions?: Misconception[];
   readiness?: ReadinessSummary;
   target_depth: Depth | null;
@@ -204,8 +246,11 @@ export const api = {
     if (title?.trim()) form.append("title", title.trim());
     return fetch("/api/projects", { method: "POST", body: form }).then((r) => json<ProjectSummary>(r));
   },
-  generateProject: (payload: { prompt?: string; notes?: string; title?: string; depth?: Depth; slide_count?: number }) =>
-    fetch("/api/projects/generate", send("POST", payload)).then((r) => json<ProjectSummary>(r)),
+  /** Starts building a lecture deck in the background; poll generationStatus until done or failed. */
+  generateProject: (payload: GenerateRequest) =>
+    fetch("/api/projects/generate", send("POST", payload)).then((r) => json<{ generation_id: string }>(r)),
+  generationStatus: (id: string) =>
+    fetch(`/api/generations/${enc(id)}`).then((r) => json<GenerationStatus>(r)),
   renameProject: (id: string, title: string) =>
     fetch(`/api/projects/${enc(id)}`, send("PATCH", { title })).then((r) => json<ProjectSummary>(r)),
   deleteProject: async (id: string): Promise<void> => {

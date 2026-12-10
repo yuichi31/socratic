@@ -3198,3 +3198,120 @@ button.on { background: var(--accent-solid); border-color: var(--accent-solid); 
 .dark-app .slide-notes-summary-card,
 .dark-chat .slide-notes-summary-card { background: #161a20; border-color: var(--line-strong); }
 
+
+/* --- lecture generation progress (ProjectPicker) --- */
+.generation-progress {
+  margin-top: 0.7rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 0.45rem;
+}
+
+.generation-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.generation-steps li::before {
+  content: "○ ";
+}
+
+.generation-steps li.active {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.generation-steps li.active::before {
+  content: "◐ ";
+  color: var(--accent);
+}
+
+.generation-steps li.done::before {
+  content: "● ";
+  color: var(--accent);
+}
+
+.generation-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.generation-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent-solid);
+  transition: width 0.4s ease;
+}
+
+/* --- course brief and chapter framing (CoursePanel) --- */
+.course-brief {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+
+.course-brief h4,
+.chapter-framing h5 {
+  margin: 0 0 0.2rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.course-brief p,
+.chapter-framing p {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.course-brief ul,
+.chapter-framing ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.prereq-list {
+  list-style: none;
+  padding: 0 !important;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.prereq-list details {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.35rem 0.55rem;
+}
+
+.prereq-list summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.prereq-list .prereq-check {
+  margin-top: 0.25rem;
+  color: var(--accent);
+}
+
+.chapter-framing {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.4rem 0 0.2rem;
+}
+
+.chapter-framing .misconception-item {
+  color: var(--muted);
+}
