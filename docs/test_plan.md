@@ -51,12 +51,14 @@ Open http://127.0.0.1:8000 in Chrome or Edge (headphones recommended for hands-f
 | # | Do | Expect |
 |---|---|---|
 | 3.1 | Check the home layout | Persistent ~28–30% left sidebar with topic search (`/`), theme toggle, and Continue Lecture strip |
-| 3.2 | Enter a topic (e.g. a starter chip), Slides **12** → **Build lecture** (needs `GEMINI_API_KEY` and Chrome/Edge) | Progress shows Plan → Write, draw and check (n/12) → Assemble, with elapsed time; the deck opens in about 3–6 minutes |
+| 3.2 | Enter a topic (e.g. a starter chip), Length **Medium** → **Build lecture** (needs `GEMINI_API_KEY` and Chrome/Edge); later try **Short** and **Long** | Progress shows Plan → Write, draw and check (n/N) → Assemble, with elapsed time; Short opens in about 2–4 minutes, Medium 4–6, Long 8–10; Long has noticeably more history, connections and named case studies |
 | 3.3 | Flip through the generated deck | Every slide has a full-sentence claim as its headline and a different composition; diagrams/plots with labelled axes; formulas typeset; little empty space; nothing clipped or overlapping; slide 2–4 are why / prerequisites / objectives, the last two synthesis and practice |
 | 3.4 | `Course` tab on the generated deck | **Why this matters**, **You should already know** (each opens to a refresher + "check yourself" question), **By the end you can**; each chapter opens to its why, goals, what it builds on and common misconceptions |
 | 3.5 | Start a session on it with `Auto` on | The professor calibrates with a prerequisite check question, and points (annotations) at the right parts of the slide |
 | 3.6 | Paste notes + a topic → **Build lecture** | The lecture follows your notes' content and order, adding the why, prerequisites and worked examples |
 | 3.7 | Upload a multi-file PDF batch → `Course` → **Build outline** | Auto-suggested name; the outline has the same brief (why, prerequisites, objectives) and per-chapter framing |
+| 3.8 | In a session, teach through to the end of chapter 1 and press next (or let Auto-flip advance) | A recap card opens before the next slide: 5–10 questions on what was just taught, in new situations, MCQ + open-ended; if still being written it says so and opens when ready; **Skip for now** continues |
+| 3.9 | Submit the recap with one MCQ deliberately wrong | Card shows per-question feedback (why your option was wrong, why the answer is right); the misconception appears in the ledger; `Course` lists `Recap n–m · score` under the chapter |
 
 ## 4. Voice, Hold-to-Talk, speed & auto-narration
 

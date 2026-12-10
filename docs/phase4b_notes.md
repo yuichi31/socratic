@@ -43,6 +43,24 @@ Quality:
 6. **The plan is the course.** The same plan that drives the slides becomes the brief, the chapters and the teaching notes, so the tutor, the outline and the slides cannot drift apart.
 7. **The offline notes-to-slides path is gone.** It only made template slides, so a key is now needed to build a lecture. Uploading PDF/PPTX still works without one.
 
+## Lengths, two-step planning, and recap quizzes (added 2026-12-10)
+
+| Area | Where | What it does |
+|---|---|---|
+| Length presets | `authoring/plan_prompts.py` (`LENGTHS`), `api/projects.py`, `ProjectPicker.tsx` | The student picks **Short** (5–10 slides), **Medium** (10–20) or **Long** (20–30); the professor picks the exact count. Longer lectures get more surrounding context (history, the alternatives it beat, neighbouring fields, limits, open problems) and more real-world cases (a case study per chapter in Long). Every length is told to use real systems, companies, experiments and incidents with real figures, and never to invent statistics. Short folds why + hook into the title slide and prerequisites + objectives into one. |
+| Two-step planning | `authoring/plan.py` | An **outline** call (framing, chapters, one line per slide) then each chapter's slides written in detail **in parallel**, each seeing the whole outline. A chapter that comes back short is retried once; any slide still missing keeps its outline line. |
+| Recap breakpoints | `state/models.py` (`SyllabusNode.recap_after`, `recap_points`) | Each chapter's last slide, plus breaks the professor marks inside long chapters (the plan's `recap_after`, or the outline model for uploaded decks). Normalized on construction: spans of at least 3 slides, at most 8 (longer ones are split evenly), so decks outlined before this change get recaps too. |
+| Recap quizzes | `curriculum/assignments.py` (`generate_recap`, `RECAP_SCHEMA`), `prompts.recap_prompt`, `models.py` (`mcq`, kind `recap`), `grading.grade_mcq` | 5–10 questions (scaled to the span) on the slides just taught, every one set in a **new situation** (different system, dataset, company or numbers), about half multiple choice and half open-ended, rising difficulty, targeting the misconceptions the student showed in that chapter. Each wrong MCQ option is written to catch one specific misconception; picking it logs that misconception. MCQ answers and explanations stay on the server until grading. |
+| When they are written | `voice/session.py` (`_prepare_recap`), `workers/recap.py` | As the student reaches the slide before a breakpoint (`RECAP_LEAD_SLIDES = 1`), a background `prepare_recap` job writes that span's recap, once per span, so it is ready in time and includes what went wrong while the span was taught. `POST /api/projects/{id}/recap?slide=N` does the same on demand. |
+| Quiz card | `StudyView.tsx`, `useTutorSession.ts` (`holdForward`), `AssignmentPanel.tsx`, `ItemWidgets.tsx` (`MultipleChoice`) | Moving forward from a breakpoint (next slide or auto-flip) first opens the recap card; on the last slide it opens when the professor finishes. If it is still being written, the card says so and opens when ready (with retry on failure). **Skip for now** continues. After grading the card shows each answer's feedback; no spoken debrief (the "talk it through" button stays available). |
+| Mastery | `curriculum/progress.py` (`chapter_mastery_evidence`) | Recap items feed the concept heatmap through each item's `concept`. A chapter's mastery counts only once its last span is graded, as the mean of each span's latest recap, so half a chapter can't master it. |
+
+Measured with the real models (2026-12-10):
+- **Long plan:** 27 slides in 5 chapters took **172 s**: 66 s for the outline plus 75–106 s for the chapters in parallel. A single call was 125 s for 12 slides, so 27 would have run past the old timeout. The content cited Orca, vLLM, SGLang, DistServe, Splitwise, SmoothQuant, AWQ and GPTQ, each with the correct year. The worked number "Llama 3 8B BF16 decode is capped near 209 tok/s on an H100" is correct (16 GB at 3.35 TB/s).
+- **One chapter came back empty** on the first try, so a chapter that returns fewer slides than planned is now retried once.
+- **Recap** (4 Black-Scholes slides): 6 questions in **89 s**. Every scenario was new (a carbon-credit ETF, a semiconductor market maker, a power contract), and one went straight at the logged "delta is a static hedge" misconception. Every number I recomputed was correct.
+- **The first recap run lost 3 open-ended items** because the model left out their rubric. The recap schema now requires every field.
+
 ## Dependencies
 
 None added. Generating lectures needs Chrome or Edge installed (`SLIDE_BROWSER` overrides the path).
