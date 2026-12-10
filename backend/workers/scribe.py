@@ -155,7 +155,13 @@ async def write_notes(job: Job, ctx: JobContext) -> dict:
             merge_slide_notes(p, slide_index, bullets)
         return p.notes_markdown.count("\n- ") - before.count("\n- ")
 
-    _, added = services.state.update_project(session.user_id, session.project_id, merge)
+    updated, added = services.state.update_project(session.user_id, session.project_id, merge)
+    try:
+        from backend.authoring.export import sync_local_notes
+
+        sync_local_notes(updated, services.storage, services.slides.list(session.user_id, session.project_id))
+    except Exception:
+        pass
     return {"summary": f"{added} note(s) added under {heading}", "added": added}
 
 

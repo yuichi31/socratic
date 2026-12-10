@@ -275,11 +275,19 @@ async def plan_lecture(
     expected = {n: sum(s.chapter == n for s in outline.slides) for n in chapters}
 
     async def write(n: int) -> list[SlideDetail]:
-        slides = await _expand(router, outline, n, prompt, notes, depth, length)
-        if len(slides) < expected[n]:  # seen live: a whole chapter coming back empty; one more try
-            log.warning("chapter %d: %d slides written for %d planned; retrying", n, len(slides), expected[n])
-            again = await _expand(router, outline, n, prompt, notes, depth, length)
-            slides = again if len(again) > len(slides) else slides
+        slides: list[SlideDetail] = []
+        try:
+            slides = await _expand(router, outline, n, prompt, notes, depth, length)
+        except Exception as exc:
+            log.warning("chapter %d expansion failed (%s); retrying", n, exc)
+        if len(slides) < expected[n]:  # seen live: a whole chapter coming back empty or flaky; one more try
+            if slides:
+                log.warning("chapter %d: %d slides written for %d planned; retrying", n, len(slides), expected[n])
+            try:
+                again = await _expand(router, outline, n, prompt, notes, depth, length)
+                slides = again if len(again) > len(slides) else slides
+            except Exception as exc:
+                log.warning("chapter %d retry failed (%s); keeping %d outline fallback(s)", n, exc, len(slides))
         return slides
 
     written = await asyncio.gather(*(write(n) for n in chapters))

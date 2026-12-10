@@ -145,7 +145,9 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
   const breakpoints = new Set((course.project?.syllabus ?? []).flatMap((c) => c.recap_after ?? []));
   const recapAt = (slide: number) =>
     course.assignments.filter((a) => a.kind === "recap" && a.slide_range?.[1] === slide).at(-1);
-  const recapPreparing = view.jobs.some((j) => j.kind === "prepare_recap" && j.status === "dispatched");
+  const latestRecapJob = [...view.jobs].reverse().find((j) => j.kind === "prepare_recap");
+  const recapPreparing = latestRecapJob?.status === "dispatched";
+  const recapJobFailed = latestRecapJob?.status === "failed" || latestRecapJob?.status === "cancelled";
   holdForwardRef.current = (from: number) => {
     if (!breakpoints.has(from) || recapsSeen.current.has(from)) return false;
     const recap = recapAt(from);
@@ -166,15 +168,42 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
     return false;
   };
   const waitingRecap = recapWait === null ? undefined : recapAt(recapWait);
+  const { refresh: refreshCourse } = course;
   useEffect(() => {
     if (recapWait === null) return;
     if (waitingRecap) {
+      setRecapError(null);
       setOpenId(waitingRecap.assignment_id);
       setRecapWait(null);
-    } else if (!recapPreparing) {
-      setRecapError("The recap questions couldn't be written.");
+      return;
     }
-  }, [recapWait, waitingRecap, recapPreparing]);
+    if (recapJobFailed) {
+      setRecapError("The recap questions couldn't be written.");
+      return;
+    }
+    if (recapPreparing) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        await refreshCourse();
+        const list = await api.listAssignments(projectId);
+        if (cancelled) return;
+        const found = list.filter((a) => a.kind === "recap" && a.slide_range?.[1] === recapWait).at(-1);
+        if (found) {
+          setRecapError(null);
+          setOpenId(found.assignment_id);
+          setRecapWait(null);
+        } else {
+          setRecapError("The recap questions couldn't be written.");
+        }
+      } catch {
+        if (!cancelled) setRecapError("The recap questions couldn't be written.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [recapWait, waitingRecap, recapPreparing, recapJobFailed, projectId, refreshCourse]);
   const retryRecap = async (slide: number) => {
     setRecapError(null);
     try {
@@ -653,6 +682,9 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
             index={view.slideIndex}
             total={view.totalSlides}
             chapters={course.project?.syllabus}
+            slidesMeta={course.project?.slides}
+            hasPdf={course.project?.has_pdf}
+            hasHtmlDeck={course.project?.has_html_deck}
             professorAnnotations={view.slideAnnotations[view.slideIndex] ?? []}
             annotating={annotating}
             boardOpen={boardOpen}
@@ -723,7 +755,7 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
                   </button>
                   {open && (
                     <button role="tab" aria-selected={tab === "assignment"} onClick={() => setTab("assignment")}>
-                      {open.kind === "final_exam" ? "Exam" : "Checkpoint"}
+                      {open.kind === "final_exam" ? "Exam" : open.kind === "recap" ? "Recap" : "Checkpoint"}
                     </button>
                   )}
                 </nav>
@@ -781,6 +813,7 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
               {tab === "notes" && course.project && (
                 <Suspense fallback={<p className="muted notes-loading">Loading notes…</p>}>
                   <NotesPanel
+                    projectId={projectId}
                     notes={course.project.notes_markdown ?? ""}
                     citations={course.project.citations ?? []}
                     diagrams={course.project.diagrams ?? []}

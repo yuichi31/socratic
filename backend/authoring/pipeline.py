@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import asyncio
+import html as html_lib
 import io
 import logging
 from dataclasses import dataclass, field
@@ -24,7 +25,7 @@ from sqlmodel import Session, select
 from backend.authoring.author import author_slide, repair_slide, review_slide
 from backend.authoring.design import page_html, sanitize_fragment
 from backend.authoring.plan import LectureLength, LecturePlan, plan_lecture
-from backend.authoring.render import Anchor, SlideRenderer
+from backend.authoring.render import Anchor, RendererUnavailable, SlideRenderer
 from backend.curriculum.progress import sync_chapter_concepts
 from backend.db.models import ProjectRecord, SlideRecord
 from backend.ingestion.pdf import deck_key, slide_key
@@ -80,6 +81,41 @@ def slide_page(plan: LecturePlan, index: int, fragment: str) -> str:
                      index=index, total=len(plan.slides))
 
 
+def _fallback_slide_html(plan: LecturePlan, index: int) -> str:
+    """Clean, legible HTML card generated from the planned slide if authoring/rendering fails."""
+    planned = plan.slides[index]
+    chapter = plan.chapter_of(planned)
+    eyebrow = f"{chapter.title} · {planned.role.replace('_', ' ')}" if chapter else planned.role.replace("_", " ")
+    bullets = "".join(
+        f"<li style=\"margin-bottom:14px;\">{html_lib.escape(item)}</li>"
+        for item in planned.content[:6]
+        if item.strip()
+    )
+    key_msg = (
+        f"<p data-anchor=\"key message\" style=\"font-size:24px;color:var(--accent);font-weight:600;margin-top:16px;\">"
+        f"{html_lib.escape(planned.key_message)}</p>"
+        if planned.key_message.strip()
+        else ""
+    )
+    misc = (
+        f"<aside data-anchor=\"pitfall\" style=\"margin-top:auto;padding:18px 22px;border-radius:12px;"
+        f"background:var(--amber-soft);border-left:4px solid var(--amber);font-size:21px;\">"
+        f"<strong>Watch out:</strong> {html_lib.escape(planned.misconception)}</aside>"
+        if planned.misconception.strip()
+        else ""
+    )
+    return sanitize_fragment(
+        "<div style=\"width:1600px;height:856px;padding:56px 72px;display:flex;flex-direction:column;gap:20px;\">"
+        f"<div style=\"font-size:18px;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);\">"
+        f"{html_lib.escape(eyebrow)}</div>"
+        f"<h1 data-anchor=\"headline\">{html_lib.escape(planned.headline)}</h1>"
+        f"{key_msg}"
+        f"<ul data-anchor=\"key points\" style=\"font-size:26px;line-height:1.45;max-width:1360px;\">{bullets}</ul>"
+        f"{misc}"
+        "</div>"
+    )
+
+
 async def build_deck(
     router: ModelRouter,
     renderer: SlideRenderer,
@@ -111,8 +147,32 @@ async def build_deck(
 
 
 async def _build_slide(router: ModelRouter, renderer: SlideRenderer, plan: LecturePlan, index: int) -> BuiltSlide:
-    html = sanitize_fragment(await author_slide(router, plan, index))
-    first = await renderer.render(slide_page(plan, index, html))
+    html = ""
+    last_exc: Optional[Exception] = None
+    for attempt in range(2):
+        try:
+            html = sanitize_fragment(await author_slide(router, plan, index))
+            break
+        except Exception as exc:
+            last_exc = exc
+            log.warning("slide %d author attempt %d failed: %s", index + 1, attempt + 1, exc)
+    else:
+        fallback = _fallback_slide_html(plan, index)
+        rendered = await renderer.render(slide_page(plan, index, fallback))
+        return BuiltSlide(index, fallback, rendered.png, rendered.text, rendered.anchors,
+                          problems=[f"author failed: {last_exc}"])
+
+    try:
+        first = await renderer.render(slide_page(plan, index, html))
+    except RendererUnavailable:
+        raise
+    except Exception as exc:
+        log.warning("slide %d initial render failed (%s); rendering fallback card", index + 1, exc)
+        fallback = _fallback_slide_html(plan, index)
+        rendered = await renderer.render(slide_page(plan, index, fallback))
+        return BuiltSlide(index, fallback, rendered.png, rendered.text, rendered.anchors,
+                          problems=[f"render failed: {exc}"])
+
     problems = list(first.issues)
     fix = ""
     try:

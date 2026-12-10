@@ -328,3 +328,158 @@ def test_real_browser_render_audits_layout():
     assert "small" in joined and ("outside" in joined or "edge" in joined or "off" in joined)
     assert result.anchors and result.anchors[0].label == "headline"
     assert "break-even" in result.text
+
+
+# --- resilience & exports -----------------------------------------------------
+
+
+@pytest.mark.anyio
+async def test_chapter_expand_failure_degrades_to_outline_instead_of_aborting(settings):
+    from backend.authoring.plan import plan_lecture
+
+    mock = MockProvider()
+
+    def handler(req):
+        text = " ".join(m.text for m in req.messages)
+        ch = re.search(r"You are writing chapter (\d+)", text)
+        if ch is None:
+            skeleton = [{k: s[k] for k in ("chapter", "role", "headline", "recap_after")} for s in PLAN["slides"]]
+            return reply(json.dumps(dict(PLAN, slides=skeleton)))
+        n = int(ch.group(1))
+        if n == 2:
+            return reply("not valid json")
+        return reply(json.dumps({"slides": [s for s in PLAN["slides"] if s["chapter"] == n]}))
+
+    mock.push(*([handler] * 16))
+    plan = await plan_lecture(ModelRouter(settings, {"mock": mock}), prompt="caching", notes="", depth="intuition", length="short")
+    assert len(plan.slides) == 8
+    assert plan.slides[0].key_message == "key 1"
+    assert plan.slides[5].headline.startswith("Claim 6") and plan.slides[5].key_message == ""
+
+
+@pytest.mark.anyio
+async def test_slide_author_failure_retries_and_falls_back_cleanly(settings):
+    mock = MockProvider()
+
+    def handler(req):
+        text = " ".join(m.text for m in req.messages)
+        if req.model == "mock-grader":
+            ch = re.search(r"You are writing chapter (\d+)", text)
+            if ch is None:
+                skeleton = [{k: s[k] for k in ("chapter", "role", "headline", "recap_after")} for s in PLAN["slides"]]
+                return reply(json.dumps(dict(PLAN, slides=skeleton)))
+            n = int(ch.group(1))
+            return reply(json.dumps({"slides": [s for s in PLAN["slides"] if s["chapter"] == n]}))
+        if req.model == "mock-vision":
+            return reply(json.dumps({"pass": True, "problems": [], "fix": ""}))
+        if _current_slide(text) == 2:
+            return reply("broken json not matching schema")
+        return reply(json.dumps({"html": "<div data-anchor='claim'><h1>OK</h1></div>"}))
+
+    mock.push(*([handler] * 48))
+    deck = await build_deck(
+        ModelRouter(settings, {"mock": mock}),
+        FakeRenderer(),
+        prompt="caching",
+        depth="intuition",
+        length="short",
+    )
+    assert len(deck.slides) == 8
+    assert "Claim 2: caches matter" in deck.slides[1].html
+    assert any("author failed" in p for p in deck.slides[1].problems)
+
+
+def test_extract_slide_svg_picks_largest_adds_xmlns_and_tokens():
+    from backend.authoring.export import extract_slide_svg
+
+    assert extract_slide_svg("<div><h1>No graphic here</h1></div>") is None
+    frag = (
+        '<div><svg width="20" height="20"><circle cx="10" cy="10" r="5"/></svg>'
+        '<svg viewBox="0 0 800 400"><rect width="800" height="400" fill="var(--surface)"/>'
+        '<line x1="20" y1="300" x2="700" y2="80" stroke="var(--accent)" stroke-width="4"/>'
+        '<text x="40" y="60" fill="var(--ink)">Hit rate curve</text><script>alert(1)</script></svg></div>'
+    )
+    svg = extract_slide_svg(frag)
+    assert svg is not None
+    assert 'xmlns="http://www.w3.org/2000/svg"' in svg
+    assert "--accent: #0d6e64" in svg
+    assert 'fill="#f2efe9"' in svg and 'stroke="#0d6e64"' in svg
+    assert "Hit rate curve" in svg and "<script" not in svg
+
+
+def test_export_endpoints_vector_slides_and_local_notes_sync(settings):
+    from backend.authoring.export import notes_key
+
+    mock = MockProvider()
+
+    def svg_model(req):
+        text = " ".join(m.text for m in req.messages)
+        if req.model == "mock-grader":
+            ch = re.search(r"You are writing chapter (\d+)", text)
+            if ch is None:
+                skeleton = [{k: s[k] for k in ("chapter", "role", "headline", "recap_after")} for s in PLAN["slides"]]
+                return reply(json.dumps(dict(PLAN, slides=skeleton)))
+            n = int(ch.group(1))
+            return reply(json.dumps({"slides": [s for s in PLAN["slides"] if s["chapter"] == n]}))
+        if req.model == "mock-vision":
+            return reply(json.dumps({"pass": True, "problems": [], "fix": ""}))
+        n = _current_slide(text)
+        if n == 1:
+            return reply(json.dumps({"html": "<div><h1>Visual</h1><svg viewBox='0 0 600 300'><rect width='600' height='300' fill='var(--surface)'/><text x='20' y='40'>Curve</text></svg></div>"}))
+        return reply(json.dumps({"html": f"<div><h1>Slide {n}</h1><math><mi>E</mi><mo>=</mo><mi>m</mi></math></div>"}))
+
+    mock.push(*([svg_model] * 48))
+    svc, client = _client(settings, mock, _fake_factory())
+    with client:
+        # provider == "none" is rejected explicitly
+        none_cfg = settings.model_copy(update={"llm_provider": "none", "gemini_api_key": "fake-key"})
+        _, blocked_client = _client(none_cfg, mock, _fake_factory())
+        with blocked_client:
+            r_none = blocked_client.post("/api/projects/generate", json={"prompt": "caching"})
+            assert r_none.status_code == 503 and "none" in r_none.json()["detail"]
+
+        gid = client.post(
+            "/api/projects/generate",
+            json={"prompt": "caching", "notes": "Hit rate threshold matters.", "depth": "math", "length": "short"},
+        ).json()["generation_id"]
+        client.portal.call(svc.generations.wait_all)
+        pid = client.get(f"/api/generations/{gid}").json()["project_id"]
+
+        detail = client.get(f"/api/projects/{pid}").json()
+        assert detail["has_pdf"] is True and detail["has_html_deck"] is True
+        assert detail["slides"][0]["has_html"] is True and detail["slides"][0]["has_svg"] is True
+        assert detail["slides"][1]["has_html"] is True and detail["slides"][1]["has_svg"] is False
+
+        # Individual exports & headers
+        r_png_dl = client.get(f"/api/projects/{pid}/slides/0.png?download=1")
+        assert r_png_dl.status_code == 200 and "attachment;" in r_png_dl.headers["content-disposition"]
+
+        r_html = client.get(f"/api/projects/{pid}/slides/0.html")
+        assert r_html.status_code == 200 and "text/html" in r_html.headers["content-type"]
+        assert "Curve" in r_html.text and "1 / 8" in r_html.text
+
+        r_svg = client.get(f"/api/projects/{pid}/slides/0.svg?download=1")
+        assert r_svg.status_code == 200 and "image/svg+xml" in r_svg.headers["content-type"]
+        assert "attachment;" in r_svg.headers["content-disposition"] and "--accent" in r_svg.text
+        assert client.get(f"/api/projects/{pid}/slides/1.svg").status_code == 404
+
+        r_pdf = client.get(f"/api/projects/{pid}/export/deck.pdf")
+        assert r_pdf.status_code == 200 and r_pdf.content.startswith(b"%PDF")
+
+        r_deck_html = client.get(f"/api/projects/{pid}/export/slides.html")
+        assert r_deck_html.status_code == 200 and "Print / Save Vector PDF" in r_deck_html.text
+        assert "<math>" in r_deck_html.text and "Curve" in r_deck_html.text
+
+        # Local offline notes.md saved in StorageBackend and updated on slide note save
+        nkey = notes_key("local", pid)
+        assert svc.storage.exists(nkey)
+        assert "Course Framing" in svc.storage.load_bytes(nkey).decode("utf-8")
+
+        client.put(f"/api/projects/{pid}/slides/0/notes", json={"bullets": ["Break-even hit rate > 0.1"]})
+        md_resp = client.get(f"/api/projects/{pid}/export/notes.md")
+        assert md_resp.status_code == 200 and "Break-even hit rate > 0.1" in md_resp.text
+        assert "Break-even hit rate > 0.1" in svc.storage.load_bytes(nkey).decode("utf-8")
+
+        assert client.delete(f"/api/projects/{pid}").status_code == 204
+        assert not svc.storage.exists(nkey)
+

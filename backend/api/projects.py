@@ -20,6 +20,15 @@ from sqlmodel import Session
 
 from backend.config import ROLES
 from backend.curriculum.progress import set_notes_mode, set_slide_notes
+from backend.authoring.design import page_html
+from backend.authoring.export import (
+    _clip_footer_title,
+    extract_slide_svg,
+    notes_key,
+    render_standalone_deck_html,
+    safe_download_filename,
+    sync_local_notes,
+)
 from backend.authoring.pipeline import Progress, brief_from_plan, build_deck, chapters_from_plan, html_key, save_deck
 from backend.authoring.plan import LectureLength
 from backend.authoring.render import RendererUnavailable
@@ -65,6 +74,8 @@ class ProjectSummary(BaseModel):
 class SlideInfo(BaseModel):
     index: int
     text: str
+    has_html: bool = False
+    has_svg: bool = False
 
 
 class ProjectDetail(ProjectSummary):
@@ -80,6 +91,8 @@ class ProjectDetail(ProjectSummary):
     notes_mode: NotesMode = "auto"
     citations: list[Citation] = []
     diagrams: list[Diagram] = []
+    has_pdf: bool = False
+    has_html_deck: bool = False
 
 
 class RenameProjectRequest(BaseModel):
@@ -239,7 +252,20 @@ def get_project(project_id: str, request: Request):
         project = svc.state.get_project(USER_ID, project_id)
     except ProjectNotFound:
         raise HTTPException(404, f"no project {project_id!r}")
-    slides = [SlideInfo(index=s.index, text=s.text) for s in svc.slides.list(USER_ID, project_id)]
+    slides: list[SlideInfo] = []
+    for s in svc.slides.list(USER_ID, project_id):
+        hkey = html_key(USER_ID, project_id, s.index)
+        has_html = svc.storage.exists(hkey)
+        has_svg = False
+        if has_html:
+            try:
+                raw_html = svc.storage.load_bytes(hkey).decode("utf-8", errors="replace")
+                has_svg = extract_slide_svg(raw_html) is not None
+            except Exception:
+                has_svg = False
+        slides.append(SlideInfo(index=s.index, text=s.text, has_html=has_html, has_svg=has_svg))
+    has_pdf = bool(project.deck_asset_key and svc.storage.exists(project.deck_asset_key))
+    has_html_deck = any(si.has_html for si in slides)
     return ProjectDetail(
         **_summary_data(project),
         slides=slides,
@@ -254,6 +280,8 @@ def get_project(project_id: str, request: Request):
         notes_mode=project.notes_mode,
         citations=project.citations,
         diagrams=project.diagrams,
+        has_pdf=has_pdf,
+        has_html_deck=has_html_deck,
     )
 
 
@@ -277,6 +305,8 @@ def _llm_ready(svc: Services) -> Optional[str]:
         if not svc.settings.model_for(role):
             return f"Generating slides needs {role.upper()}_MODEL in .env."
         provider = svc.settings.provider_for(role)
+        if provider == "none":
+            return f"Generating slides is disabled while {role} provider is 'none'."
         if provider != "mock" and not svc.settings.gemini_api_key:
             return "Generating slides needs GEMINI_API_KEY in .env."
     return None
@@ -351,7 +381,8 @@ def _store_generated(svc: Services, project_id: str, deck, body: GenerateProject
             if notes:
                 p.notes_markdown = notes[:8000]
 
-        svc.state.update_project(USER_ID, project_id, apply)
+        updated, _ = svc.state.update_project(USER_ID, project_id, apply)
+        sync_local_notes(updated, svc.storage, svc.slides.list(USER_ID, project_id))
     except Exception:
         _cleanup_failed_upload(svc, project_id)
         raise
@@ -438,6 +469,7 @@ def rename_project(project_id: str, body: RenameProjectRequest, request: Request
 def _cleanup_failed_upload(svc: Services, project_id: str) -> None:
     try:
         svc.storage.delete(deck_key(USER_ID, project_id))
+        svc.storage.delete(notes_key(USER_ID, project_id))
         idx = 0
         while svc.storage.exists(slide_key(USER_ID, project_id, idx)):
             svc.storage.delete(slide_key(USER_ID, project_id, idx))
@@ -465,6 +497,7 @@ def delete_project(project_id: str, request: Request):
         svc.storage.delete(html_key(USER_ID, project_id, slide.index))  # generated decks only
     if project.deck_asset_key:
         svc.storage.delete(project.deck_asset_key)
+    svc.storage.delete(notes_key(USER_ID, project_id))
     for assignment in project.assignments:
         for answer in assignment.answers.values():
             if answer.image_key:
@@ -497,6 +530,7 @@ def save_slide_notes(project_id: str, slide_index: int, body: SlideNotesUpdate, 
     updated, cleaned = svc.state.update_project(
         USER_ID, project_id, lambda p: set_slide_notes(p, slide_index, body.bullets)
     )
+    sync_local_notes(updated, svc.storage, svc.slides.list(USER_ID, project_id))
     return {"slide_index": slide_index, "bullets": cleaned, "slide_notes": updated.slide_notes}
 
 
@@ -511,9 +545,124 @@ def update_notes_settings(project_id: str, body: NotesSettingsUpdate, request: R
 
 
 @router.get("/projects/{project_id}/slides/{index}.png")
-def slide_png(project_id: str, index: int, request: Request):
+def slide_png(project_id: str, index: int, request: Request, download: bool = False):
     svc = services(request)
     slide = svc.slides.get(USER_ID, project_id, index)
     if slide is None:
         raise HTTPException(404, "no such slide")
-    return Response(svc.slides.png(slide), media_type="image/png", headers={"Cache-Control": "max-age=3600"})
+    headers = {"Cache-Control": "max-age=3600"}
+    if download:
+        project = svc.state.get_project(USER_ID, project_id)
+        fname = safe_download_filename(project.title, project_id, f"-slide-{index + 1}.png")
+        headers["Content-Disposition"] = f'attachment; filename="{fname}"'
+    return Response(svc.slides.png(slide), media_type="image/png", headers=headers)
+
+
+@router.get("/projects/{project_id}/slides/{index}.html")
+def slide_html(project_id: str, index: int, request: Request, download: bool = False):
+    svc = services(request)
+    try:
+        project = svc.state.get_project(USER_ID, project_id)
+    except ProjectNotFound:
+        raise HTTPException(404, f"no project {project_id!r}")
+    hkey = html_key(USER_ID, project_id, index)
+    if not svc.storage.exists(hkey):
+        raise HTTPException(404, "no authored HTML for this slide")
+    fragment = svc.storage.load_bytes(hkey).decode("utf-8", errors="replace")
+    chapter = project.chapter_for_slide(index)
+    doc = page_html(
+        fragment,
+        deck_title=_clip_footer_title(project.title or project_id),
+        chapter=chapter.title if chapter else "",
+        index=index,
+        total=max(project.total_slides, index + 1),
+    )
+    headers = {
+        "Cache-Control": "max-age=3600",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+    }
+    if download:
+        fname = safe_download_filename(project.title, project_id, f"-slide-{index + 1}.html")
+        headers["Content-Disposition"] = f'attachment; filename="{fname}"'
+    return Response(doc, media_type="text/html; charset=utf-8", headers=headers)
+
+
+@router.get("/projects/{project_id}/slides/{index}.svg")
+def slide_svg(project_id: str, index: int, request: Request, download: bool = False):
+    svc = services(request)
+    try:
+        project = svc.state.get_project(USER_ID, project_id)
+    except ProjectNotFound:
+        raise HTTPException(404, f"no project {project_id!r}")
+    hkey = html_key(USER_ID, project_id, index)
+    if not svc.storage.exists(hkey):
+        raise HTTPException(404, "no authored HTML for this slide")
+    fragment = svc.storage.load_bytes(hkey).decode("utf-8", errors="replace")
+    svg = extract_slide_svg(fragment)
+    if svg is None:
+        raise HTTPException(404, "this slide has no inline SVG diagram")
+    headers = {
+        "Cache-Control": "max-age=3600",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+    }
+    if download:
+        fname = safe_download_filename(project.title, project_id, f"-slide-{index + 1}.svg")
+        headers["Content-Disposition"] = f'attachment; filename="{fname}"'
+    return Response(svg, media_type="image/svg+xml", headers=headers)
+
+
+@router.get("/projects/{project_id}/export/deck.pdf")
+def export_deck_pdf(project_id: str, request: Request):
+    svc = services(request)
+    try:
+        project = svc.state.get_project(USER_ID, project_id)
+    except ProjectNotFound:
+        raise HTTPException(404, f"no project {project_id!r}")
+    if not project.deck_asset_key or not svc.storage.exists(project.deck_asset_key):
+        raise HTTPException(404, "no PDF deck stored for this project")
+    fname = safe_download_filename(project.title, project_id, ".pdf")
+    return Response(
+        svc.storage.load_bytes(project.deck_asset_key),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.get("/projects/{project_id}/export/slides.html")
+def export_slides_html(project_id: str, request: Request):
+    svc = services(request)
+    try:
+        project = svc.state.get_project(USER_ID, project_id)
+    except ProjectNotFound:
+        raise HTTPException(404, f"no project {project_id!r}")
+    slides = svc.slides.list(USER_ID, project_id)
+    fragments: list[Optional[str]] = []
+    for s in slides:
+        hkey = html_key(USER_ID, project_id, s.index)
+        fragments.append(svc.storage.load_bytes(hkey).decode("utf-8", errors="replace") if svc.storage.exists(hkey) else None)
+    if not any(fragments):
+        raise HTTPException(404, "no authored vector HTML slides stored for this project")
+    doc = render_standalone_deck_html(project, slides, fragments, png_loader=svc.slides.png)
+    fname = safe_download_filename(project.title, project_id, "-slides.html")
+    return Response(
+        doc,
+        media_type="text/html; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.get("/projects/{project_id}/export/notes.md")
+def export_notes_markdown(project_id: str, request: Request):
+    svc = services(request)
+    try:
+        project = svc.state.get_project(USER_ID, project_id)
+    except ProjectNotFound:
+        raise HTTPException(404, f"no project {project_id!r}")
+    slides = svc.slides.list(USER_ID, project_id)
+    md = sync_local_notes(project, svc.storage, slides)
+    fname = safe_download_filename(project.title, project_id, "-notes.md")
+    return Response(
+        md,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )

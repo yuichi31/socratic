@@ -82,6 +82,14 @@ class GenerationTracker:
         while self._tasks:
             await asyncio.gather(*list(self._tasks), return_exceptions=True)
 
+    async def cancel_all(self) -> None:
+        """On server shutdown: cancel any in-flight generation tasks so subprocesses exit cleanly."""
+        tasks = list(self._tasks)
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+
     def _prune(self) -> None:
         finished = sorted((g for g in self._items.values() if g.finished), key=lambda g: g.finished_at or 0)
         for gen in finished[: max(0, len(finished) - MAX_KEPT + 1)]:

@@ -82,6 +82,33 @@ def test_mcq_grading_logs_the_misconception_behind_a_wrong_choice():
     assert grade_mcq(item, Answer()).grade.verdict == "incorrect"
 
 
+def test_mcq_answer_summary_and_debrief_lines():
+    from backend.agents.context import answer_summary, debrief_lines
+    from backend.curriculum.models import Assignment
+
+    item = _mcq()
+    assert answer_summary(item, Answer(choice=0)) == "A: Always faster"
+    assert answer_summary(item, Answer(choice=None)) == "(no option chosen)"
+    assert answer_summary(item, Answer(choice=99)) == "(no option chosen)"
+
+    graded = grade_mcq(item, Answer(choice=0))
+    assignment = Assignment(
+        assignment_id="rcp_1",
+        kind="recap",
+        chapter_id="ch_1",
+        title="Recap: Caching",
+        items=[item],
+        status="graded",
+        answers={item.id: Answer(choice=0)},
+        grades=[graded.grade],
+        score=0.0,
+        created_at="now",
+    )
+    joined = "\n".join(debrief_lines(assignment))
+    assert "Student: A: Always faster" in joined
+    assert "Grader: You chose A" in joined
+
+
 # --- generation, service, mastery ------------------------------------------------
 
 

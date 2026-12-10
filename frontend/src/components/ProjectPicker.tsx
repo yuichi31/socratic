@@ -154,8 +154,51 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
     api.listProjects().then(setProjects).catch((e) => setError(String(e)));
   }, []);
 
+  const ACTIVE_GEN_KEY = "socratic:activeGeneration";
+  const onOpenRef = useRef(onOpen);
+  onOpenRef.current = onOpen;
+
+  const pollGeneration = async (generationId: string, immediate = false) => {
+    setBusyMode("generate");
+    setError(null);
+    sessionStorage.setItem(ACTIVE_GEN_KEY, generationId);
+    try {
+      let first = immediate;
+      while (mounted.current) {
+        if (!first) {
+          await new Promise((resolve) => setTimeout(resolve, GENERATION_POLL_MS));
+        }
+        first = false;
+        const status = await api.generationStatus(generationId);
+        if (!mounted.current) return;
+        setGeneration(status);
+        if (status.stage === "done" && status.project_id) {
+          sessionStorage.removeItem(ACTIVE_GEN_KEY);
+          onOpenRef.current(status.project_id);
+          return;
+        }
+        if (status.stage === "failed") {
+          sessionStorage.removeItem(ACTIVE_GEN_KEY);
+          throw new Error(status.error || "Generation failed");
+        }
+      }
+    } catch (err) {
+      sessionStorage.removeItem(ACTIVE_GEN_KEY);
+      if (mounted.current) setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (mounted.current) {
+        setBusyMode(null);
+        setGeneration(null);
+      }
+    }
+  };
+
   useEffect(() => {
     mounted.current = true;
+    const activeId = sessionStorage.getItem(ACTIVE_GEN_KEY);
+    if (activeId) {
+      void pollGeneration(activeId, true);
+    }
     return () => {
       mounted.current = false;
     };
@@ -255,22 +298,11 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
         depth,
         length,
       });
-      // Planning, writing, rendering and checking every slide takes a few minutes: poll.
-      while (mounted.current) {
-        await new Promise((resolve) => setTimeout(resolve, GENERATION_POLL_MS));
-        const status = await api.generationStatus(generation_id);
-        if (!mounted.current) return;
-        setGeneration(status);
-        if (status.stage === "done" && status.project_id) {
-          onOpen(status.project_id);
-          return;
-        }
-        if (status.stage === "failed") throw new Error(status.error || "Generation failed");
-      }
+      await pollGeneration(generation_id);
     } catch (err) {
-      if (mounted.current) setError(err instanceof Error ? err.message : String(err));
-    } finally {
+      sessionStorage.removeItem(ACTIVE_GEN_KEY);
       if (mounted.current) {
+        setError(err instanceof Error ? err.message : String(err));
         setBusyMode(null);
         setGeneration(null);
       }

@@ -88,7 +88,13 @@ class CurriculumService:
             p.syllabus = nodes
             p.brief = brief
 
-        self._update(project_id, store)
+        updated, _ = self._update(project_id, store)
+        try:
+            from backend.authoring.export import sync_local_notes
+
+            sync_local_notes(updated, self.s.storage, slides)
+        except Exception:
+            pass
         return nodes
 
     def calibrate(self, project_id: str, depth: Depth, baseline: str = "") -> ProjectState:

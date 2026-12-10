@@ -4,6 +4,8 @@ import type { SlideAnnotation } from "../protocol";
 import {
   IconChevronLeft,
   IconChevronRight,
+  IconDownload,
+  IconExternalLink,
   IconFilmstrip,
   IconMaximize,
   IconMinimize,
@@ -17,6 +19,9 @@ interface Props {
   index: number;
   total: number;
   chapters?: Chapter[];
+  slidesMeta?: { index: number; has_html?: boolean; has_svg?: boolean }[];
+  hasPdf?: boolean;
+  hasHtmlDeck?: boolean;
   professorAnnotations?: SlideAnnotation[];
   annotating?: boolean;
   boardOpen?: boolean;
@@ -43,6 +48,9 @@ export function SlideViewer({
   index,
   total,
   chapters = [],
+  slidesMeta = [],
+  hasPdf = false,
+  hasHtmlDeck = false,
   professorAnnotations = [],
   annotating = false,
   boardOpen = false,
@@ -63,8 +71,36 @@ export function SlideViewer({
   const prevIndexRef = useRef(index);
   const thumbRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const scrubberRef = useRef<HTMLDivElement>(null);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
   const [draggingScrubber, setDraggingScrubber] = useState(false);
   const [hoverInfo, setHoverInfo] = useState<{ idx: number; pct: number } | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+
+  const slideMeta = slidesMeta.find((s) => s.index === index);
+  const slideHasHtml = Boolean(slideMeta?.has_html);
+  const slideHasSvg = Boolean(slideMeta?.has_svg);
+
+  useEffect(() => {
+    setExportOpen(false);
+  }, [index, projectId]);
+
+  useEffect(() => {
+    if (!exportOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExportOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onEsc);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onEsc);
+    };
+  }, [exportOpen]);
 
   const dir = index >= prevIndexRef.current ? "next" : "prev";
   useEffect(() => {
@@ -314,6 +350,96 @@ export function SlideViewer({
           <button type="button" className="ghost small narrate-btn" onClick={onNarrate} title="Have the professor explain this slide now">
             <IconSparkles size={14} /> Narrate
           </button>
+        )}
+
+        {total > 0 && (
+          <div className="export-menu-wrap" ref={exportMenuRef}>
+            <button
+              type="button"
+              className={exportOpen ? "ghost small toggle-pill on" : "ghost small toggle-pill"}
+              aria-expanded={exportOpen}
+              aria-haspopup="menu"
+              onClick={() => setExportOpen((o) => !o)}
+              title="Export vector slides, SVG diagram, PDF, or Markdown notes"
+            >
+              <IconDownload size={14} /> Export
+            </button>
+            {exportOpen && (
+              <div className="export-menu" role="menu" aria-label="Export options">
+                {hasPdf && (
+                  <a
+                    role="menuitem"
+                    className="export-menu-item"
+                    href={api.exportDeckPdfUrl(projectId)}
+                    download
+                    onClick={() => setExportOpen(false)}
+                  >
+                    <span>Deck PDF (.pdf)</span>
+                    <span className="export-menu-sub">All {total} slides</span>
+                  </a>
+                )}
+                {hasHtmlDeck && (
+                  <a
+                    role="menuitem"
+                    className="export-menu-item"
+                    href={api.exportDeckHtmlUrl(projectId)}
+                    download
+                    onClick={() => setExportOpen(false)}
+                  >
+                    <span>Vector HTML Deck (.html)</span>
+                    <span className="export-menu-sub">Offline · inline SVG &amp; MathML · print to vector PDF</span>
+                  </a>
+                )}
+                {slideHasHtml && (
+                  <a
+                    role="menuitem"
+                    className="export-menu-item"
+                    href={api.slideHtmlUrl(projectId, index)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setExportOpen(false)}
+                  >
+                    <span>Open Vector Slide</span>
+                    <span className="export-menu-sub">
+                      <IconExternalLink size={11} /> Interactive HTML · Slide {index + 1}
+                    </span>
+                  </a>
+                )}
+                {slideHasSvg && (
+                  <a
+                    role="menuitem"
+                    className="export-menu-item"
+                    href={api.slideSvgUrl(projectId, index, true)}
+                    download
+                    onClick={() => setExportOpen(false)}
+                  >
+                    <span>Slide Diagram (.svg)</span>
+                    <span className="export-menu-sub">Editable vector graphic</span>
+                  </a>
+                )}
+                <a
+                  role="menuitem"
+                  className="export-menu-item"
+                  href={api.slideUrl(projectId, index, true)}
+                  download
+                  onClick={() => setExportOpen(false)}
+                >
+                  <span>This Slide (.png)</span>
+                  <span className="export-menu-sub">1600×900 raster image</span>
+                </a>
+                <a
+                  role="menuitem"
+                  className="export-menu-item"
+                  href={api.exportNotesUrl(projectId)}
+                  download
+                  onClick={() => setExportOpen(false)}
+                >
+                  <span>Study Notes (.md)</span>
+                  <span className="export-menu-sub">Course brief, outline &amp; notes</span>
+                </a>
+              </div>
+            )}
+          </div>
         )}
 
         {onToggleFocus && (

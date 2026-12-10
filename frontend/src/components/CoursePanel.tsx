@@ -156,7 +156,13 @@ export function CoursePanel(props: Props) {
         <p className="readiness-action small">{readiness.recommended_action}</p>
       </div>
 
-      {project.brief && <BriefSection brief={project.brief} />}
+      {project.brief && (
+        <BriefSection
+          brief={project.brief}
+          projectTitle={project.title}
+          onDrillConcept={props.onDrillConcept}
+        />
+      )}
 
       {!project.target_depth && <Calibration busy={busy} onCalibrate={props.onCalibrate} />}
 
@@ -380,7 +386,15 @@ function ChapterRow({
 }
 
 /** The professor's framing of the whole course: why, assumed knowledge (with refreshers), outcomes. */
-function BriefSection({ brief }: { brief: CourseBrief }) {
+function BriefSection({
+  brief,
+  projectTitle,
+  onDrillConcept,
+}: {
+  brief: CourseBrief;
+  projectTitle: string;
+  onDrillConcept?: (prompt: string, slideIndex?: number) => void;
+}) {
   const has = brief.why || brief.prerequisites.length > 0 || brief.objectives.length > 0;
   if (!has) return null;
   return (
@@ -407,6 +421,20 @@ function BriefSection({ brief }: { brief: CourseBrief }) {
                   {pre.why_needed && <p className="muted small">Needed for: {pre.why_needed}</p>}
                   {pre.refresher && <p className="small">{pre.refresher}</p>}
                   {pre.check_question && <p className="small prereq-check">Check yourself: {pre.check_question}</p>}
+                  {onDrillConcept && (
+                    <button
+                      type="button"
+                      className="ghost small prereq-review-btn"
+                      onClick={() =>
+                        onDrillConcept(
+                          `Give me a concise professor-led refresher on "${pre.concept}" as assumed background for "${projectTitle}".`,
+                          0,
+                        )
+                      }
+                    >
+                      Review with tutor
+                    </button>
+                  )}
                 </details>
               </li>
             ))}

@@ -125,7 +125,7 @@ export interface Diagram {
 }
 
 export interface ProjectDetail extends ProjectSummary {
-  slides: { index: number; text: string }[];
+  slides: { index: number; text: string; has_html?: boolean; has_svg?: boolean }[];
   rolling_summary: string;
   open_misconceptions: number;
   syllabus: Chapter[];
@@ -140,6 +140,8 @@ export interface ProjectDetail extends ProjectSummary {
   notes_mode: "auto" | "manual";
   citations: Citation[];
   diagrams: Diagram[];
+  has_pdf?: boolean;
+  has_html_deck?: boolean;
 }
 
 export interface SessionUsage {
@@ -306,8 +308,18 @@ export const api = {
       json<{ notes_mode: "auto" | "manual" }>(r),
     ),
   usage: (id: string) => fetch(`/api/projects/${enc(id)}/usage`).then((r) => json<ProjectUsage>(r)),
-  slideUrl: (projectId: string, index: number) =>
-    `/api/projects/${encodeURIComponent(projectId)}/slides/${index}.png`,
+  slideUrl: (projectId: string, index: number, download = false) =>
+    `/api/projects/${enc(projectId)}/slides/${index}.png${download ? "?download=1" : ""}`,
+  slideHtmlUrl: (projectId: string, index: number, download = false) =>
+    `/api/projects/${enc(projectId)}/slides/${index}.html${download ? "?download=1" : ""}`,
+  slideSvgUrl: (projectId: string, index: number, download = false) =>
+    `/api/projects/${enc(projectId)}/slides/${index}.svg${download ? "?download=1" : ""}`,
+  exportDeckPdfUrl: (projectId: string) =>
+    `/api/projects/${enc(projectId)}/export/deck.pdf`,
+  exportDeckHtmlUrl: (projectId: string) =>
+    `/api/projects/${enc(projectId)}/export/slides.html`,
+  exportNotesUrl: (projectId: string) =>
+    `/api/projects/${enc(projectId)}/export/notes.md`,
   sessionUrl: (projectId: string) => {
     const scheme = location.protocol === "https:" ? "wss" : "ws";
     return `${scheme}://${location.host}/api/session?project_id=${encodeURIComponent(projectId)}`;

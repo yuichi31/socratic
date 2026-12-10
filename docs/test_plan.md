@@ -59,6 +59,7 @@ Open http://127.0.0.1:8000 in Chrome or Edge (headphones recommended for hands-f
 | 3.7 | Upload a multi-file PDF batch → `Course` → **Build outline** | Auto-suggested name; the outline has the same brief (why, prerequisites, objectives) and per-chapter framing |
 | 3.8 | In a session, teach through to the end of chapter 1 and press next (or let Auto-flip advance) | A recap card opens before the next slide: 5–10 questions on what was just taught, in new situations, MCQ + open-ended; if still being written it says so and opens when ready; **Skip for now** continues |
 | 3.9 | Submit the recap with one MCQ deliberately wrong | Card shows per-question feedback (why your option was wrong, why the answer is right); the misconception appears in the ledger; `Course` lists `Recap n–m · score` under the chapter |
+| 3.10 | Open **Export** in the slide dock; expand a prerequisite in `Course` → **Review with tutor**; check `Notes` → **Download .md** | Downloads `.pdf`, offline **Vector HTML Deck (`.html`)** (inline SVG + MathML + print-to-PDF), standalone `.svg` diagram, `.png`, or compiled `.md` (also synced locally under `data/storage/`); clicking **Review with tutor** switches to Conversation |
 
 ## 4. Voice, Hold-to-Talk, speed & auto-narration
 

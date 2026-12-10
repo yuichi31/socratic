@@ -1,10 +1,11 @@
 import Markdown from "react-markdown";
-import type { Citation, Diagram } from "../api";
+import { api, type Citation, type Diagram } from "../api";
 import type { NotesMode } from "../protocol";
-import { IconExternalLink, IconFileText } from "./Icons";
+import { IconDownload, IconExternalLink, IconFileText } from "./Icons";
 import { InlineDiagramCard } from "./InlineDiagramCard";
 
 interface Props {
+  projectId?: string;
   notes: string;
   citations: Citation[];
   diagrams: Diagram[];
@@ -24,13 +25,14 @@ const VERDICT_LABEL: Record<Citation["verdict"], string> = {
 
 /**
  * Visual-first Notes tab:
- *   - Auto AI vs Manual note-taking toggle banner
+ *   - Auto AI vs Manual note-taking toggle banner + offline Markdown download
  *   - Slide-by-slide bullet notes summary
  *   - Inline visual diagrams (from Visual Worker & fenced ```mermaid blocks in Scribe notes)
  *   - Grounded web fact-check citations
  *   - Formatted Scribe Markdown takeaways
  */
 export function NotesPanel({
+  projectId,
   notes,
   citations,
   diagrams,
@@ -48,7 +50,7 @@ export function NotesPanel({
   const empty = !notes.trim() && citations.length === 0 && diagrams.length === 0 && slideEntries.length === 0;
   return (
     <div className="notes-panel">
-      {onChangeNotesMode && (
+      {(onChangeNotesMode || projectId) && (
         <div className="notes-mode-banner">
           <div className="notes-mode-copy">
             <strong>{notesMode === "manual" ? "Manual notes only" : "Auto AI note-taking"}</strong>
@@ -58,23 +60,37 @@ export function NotesPanel({
                 : "Tutor automatically summarizes key takeaways per slide and in study notes."}
             </span>
           </div>
-          <div className="notes-mode-switch" role="group" aria-label="Note-taking mode">
-            <button
-              type="button"
-              className={notesMode === "auto" ? "on" : ""}
-              aria-pressed={notesMode === "auto"}
-              onClick={() => onChangeNotesMode("auto")}
-            >
-              Auto AI
-            </button>
-            <button
-              type="button"
-              className={notesMode === "manual" ? "on" : ""}
-              aria-pressed={notesMode === "manual"}
-              onClick={() => onChangeNotesMode("manual")}
-            >
-              Manual
-            </button>
+          <div className="notes-banner-actions">
+            {onChangeNotesMode && (
+              <div className="notes-mode-switch" role="group" aria-label="Note-taking mode">
+                <button
+                  type="button"
+                  className={notesMode === "auto" ? "on" : ""}
+                  aria-pressed={notesMode === "auto"}
+                  onClick={() => onChangeNotesMode("auto")}
+                >
+                  Auto AI
+                </button>
+                <button
+                  type="button"
+                  className={notesMode === "manual" ? "on" : ""}
+                  aria-pressed={notesMode === "manual"}
+                  onClick={() => onChangeNotesMode("manual")}
+                >
+                  Manual
+                </button>
+              </div>
+            )}
+            {projectId && (
+              <a
+                className="ghost-btn small notes-export-btn"
+                href={api.exportNotesUrl(projectId)}
+                download
+                title="Download offline Markdown notes (also auto-saved locally in data/storage/)"
+              >
+                <IconDownload size={13} /> Download .md
+              </a>
+            )}
           </div>
         </div>
       )}

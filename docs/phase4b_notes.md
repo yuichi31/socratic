@@ -88,3 +88,13 @@ None added. Generating lectures needs Chrome or Edge installed (`SLIDE_BROWSER` 
 - **Run end to end in the real UI** with the API key (the stages were verified separately: models on the laptop, rendering in Chrome).
 - **Cost per lecture is not yet measured.** It is roughly 1 plan call on Neon plus about 26 calls on Hydrogen; read it from `/usage` after the first real run.
 - **No slide editing yet.** The authored HTML is stored per slide (`…/slides/NNNN.html`) so that roadmap 6B can edit or insert slides and re-render them.
+
+## Stability fixes, exports, and offline notes (added 2026-12-10)
+
+| Area | Where | What it does |
+|---|---|---|
+| Reliability fixes | `agents/context.py`, `authoring/render.py`, `design.py`, `plan.py`, `pipeline.py`, `tracker.py`, `api/app.py`, `StudyView.tsx`, `ProjectPicker.tsx` | Added `mcq` branch to `answer_summary()` so recap debriefs show the chosen option letter and text; eliminated CDP `Page.navigate` race against `about:blank` plus crash/startup/shutdown cleanup and `.slide-footer` `!important` protection; added per-chapter and per-slide fallback cards so one flaky call does not abort long lectures; fixed `recapWait` false-error flash on job completion; persisted `generation_id` in `sessionStorage` to survive page reloads. |
+| Vector & deck exports | `authoring/export.py`, `api/projects.py`, `SlideViewer.tsx` | **Export** popover in the slide dock offers **Deck PDF (`.pdf`)**, **Vector HTML Deck (`.html`)** (offline self-contained slideshow with inline SVG & MathML, Notes drawer, and `@media print` vector PDF printing), **Open Vector Slide** (`/slides/{i}.html`), **Slide Diagram (`.svg`)** (balanced SVG extraction with `TOKENS_CSS` and resolved hex colors for Inkscape/Figma/browser viewing), **This Slide (`.png`)**, and **Study Notes (`.md`)**. |
+| Local offline notes | `authoring/export.py` (`sync_local_notes`), `curriculum/service.py`, `workers/scribe.py`, `NotesPanel.tsx` | Automatically writes a clean Markdown study bundle (`Course Framing`, `Syllabus & Mastery`, `Slide-by-Slide Notes`, `Visual Diagrams`, `Study Notes`, `Fact-Checks`, `Open Misconceptions`) into gitignored storage (`data/storage/local/projects/<id>/notes.md`), plus a **Download .md** button in Notes. |
+| Prereq refresher trigger | `CoursePanel.tsx` | Each prerequisite `<details>` includes a **Review with tutor** button to launch an immediate refresher conversation. |
+

@@ -137,19 +137,22 @@ class ChromeRenderer:
         if hasattr(os, "geteuid") and os.geteuid() == 0:
             args.insert(1, "--no-sandbox")  # Chrome refuses to run as root otherwise (containers)
         self._proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        port_file = Path(self._profile) / "DevToolsActivePort"
-        for _ in range(int(LAUNCH_TIMEOUT_S / 0.1)):
-            if port_file.exists() and len(port_file.read_text().splitlines()) >= 2:
-                break
-            if self._proc.poll() is not None:
-                raise RendererUnavailable(f"the browser at {self.binary} exited at start (code {self._proc.returncode})")
-            await asyncio.sleep(0.1)
-        else:
+        try:
+            port_file = Path(self._profile) / "DevToolsActivePort"
+            for _ in range(int(LAUNCH_TIMEOUT_S / 0.1)):
+                if port_file.exists() and len(port_file.read_text().splitlines()) >= 2:
+                    break
+                if self._proc.poll() is not None:
+                    raise RendererUnavailable(f"the browser at {self.binary} exited at start (code {self._proc.returncode})")
+                await asyncio.sleep(0.1)
+            else:
+                raise RendererUnavailable(f"the browser at {self.binary} did not start within {LAUNCH_TIMEOUT_S} s")
+            port, path = port_file.read_text().splitlines()[:2]
+            self._ws = await websockets.connect(f"ws://127.0.0.1:{port}{path}", max_size=None)
+            self._reader = asyncio.create_task(self._read())
+        except BaseException:
             await self.close()
-            raise RendererUnavailable(f"the browser at {self.binary} did not start within {LAUNCH_TIMEOUT_S} s")
-        port, path = port_file.read_text().splitlines()[:2]
-        self._ws = await websockets.connect(f"ws://127.0.0.1:{port}{path}", max_size=None)
-        self._reader = asyncio.create_task(self._read())
+            raise
 
     async def close(self) -> None:
         if self._reader:
@@ -168,20 +171,36 @@ class ChromeRenderer:
                 self._proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 self._proc.kill()
+                try:
+                    self._proc.wait(timeout=2)
+                except Exception:
+                    pass
         if self._profile:
             shutil.rmtree(self._profile, ignore_errors=True)
         if self._tmp:
             self._tmp.cleanup()
 
     async def _read(self) -> None:
-        async for raw in self._ws:
-            message = json.loads(raw)
-            future = self._pending.pop(message.get("id"), None) if "id" in message else None
-            if future is not None and not future.done():
-                if "error" in message:
-                    future.set_exception(RuntimeError(f"DevTools: {message['error'].get('message')}"))
-                else:
-                    future.set_result(message.get("result", {}))
+        err: Optional[Exception] = None
+        try:
+            async for raw in self._ws:
+                message = json.loads(raw)
+                future = self._pending.pop(message.get("id"), None) if "id" in message else None
+                if future is not None and not future.done():
+                    if "error" in message:
+                        future.set_exception(RuntimeError(f"DevTools: {message['error'].get('message')}"))
+                    else:
+                        future.set_result(message.get("result", {}))
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            err = exc
+        finally:
+            msg = f"DevTools connection closed: {err}" if err else "DevTools connection closed"
+            for future in self._pending.values():
+                if not future.done():
+                    future.set_exception(RuntimeError(msg))
+            self._pending.clear()
 
     async def _send(self, method: str, params: Optional[dict] = None, session: Optional[str] = None) -> dict:
         msg_id = next(self._ids)
@@ -206,15 +225,28 @@ class ChromeRenderer:
                 await self._send("Emulation.setDeviceMetricsOverride",
                                  {"width": SLIDE_W, "height": SLIDE_H, "deviceScaleFactor": 1, "mobile": False}, session)
                 await self._send("Page.navigate", {"url": path.as_uri()}, session)
-                await self._evaluate("new Promise(r => document.readyState === 'complete' ? r() : addEventListener('load', () => r()))", session)
+                await self._evaluate(
+                    "new Promise((resolve, reject) => {"
+                    "  const deadline = Date.now() + 15000;"
+                    "  const check = () => {"
+                    "    if (location.protocol === 'file:' && document.querySelector('.slide') && document.readyState === 'complete') return resolve(true);"
+                    "    if (Date.now() > deadline) return reject(new Error('slide document did not commit in time'));"
+                    "    setTimeout(check, 25);"
+                    "  };"
+                    "  check();"
+                    "})",
+                    session,
+                )
                 await self._evaluate("document.fonts.ready.then(() => true)", session)
                 audit = await self._evaluate(AUDIT_JS, session)
                 shot = await self._send("Page.captureScreenshot", {
                     "format": "png", "clip": {"x": 0, "y": 0, "width": SLIDE_W, "height": SLIDE_H, "scale": 1},
                 }, session)
             finally:
-                await self._send("Target.closeTarget", {"targetId": target})
-                path.unlink(missing_ok=True)
+                try:
+                    await self._send("Target.closeTarget", {"targetId": target})
+                finally:
+                    path.unlink(missing_ok=True)
         issues, coverage, anchors, text = parse_audit(audit)
         return RenderResult(png=base64.b64decode(shot["data"]), text=text, issues=issues, coverage=coverage,
                             anchors=anchors)

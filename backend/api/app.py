@@ -28,6 +28,7 @@ async def _lifespan(app: FastAPI):
     try:
         yield
     finally:
+        await app.state.services.generations.cancel_all()
         await app.state.services.router.aclose()
 
 

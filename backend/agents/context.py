@@ -159,6 +159,10 @@ def _clip(text: str) -> str:
 def answer_summary(item: AssignmentItem, answer: Answer) -> str:
     if item.kind == "fill_blank":
         return "; ".join(f"blank {n}: {answer.blanks.get(b.id, '') or '(empty)'}" for n, b in enumerate(item.blanks, 1))
+    if item.kind == "mcq":
+        if answer.choice is None or not (0 <= answer.choice < len(item.options)):
+            return "(no option chosen)"
+        return f"{chr(ord('A') + answer.choice)}: {item.options[answer.choice]}"
     if item.kind == "whiteboard":
         return "(a sketch)" if answer.image_key else "(no sketch)"
     if item.kind == "teach_back":
