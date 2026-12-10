@@ -61,6 +61,24 @@ Measured with the real models (2026-12-10):
 - **Recap** (4 Black-Scholes slides): 6 questions in **89 s**. Every scenario was new (a carbon-credit ETF, a semiconductor market maker, a power contract), and one went straight at the logged "delta is a static hedge" misconception. Every number I recomputed was correct.
 - **The first recap run lost 3 open-ended items** because the model left out their rubric. The recap schema now requires every field.
 
+## Which model draws the slides (measured 2026-12-10)
+
+Neon already plans every slide in detail (claim, content, which visual to draw, talk track, check question), and the `author` role only draws it. I had three models draw the same 12 planned Black-Scholes slides, before any review or repair:
+
+| Author model | Time per slide | Cost for 12 slides | Slides flagged by the layout audit | Mean coverage |
+|---|---|---|---|---|
+| `gemini-4-hydrogen`, low thinking (kept) | about 20 s | $0.54 | 6 | 0.80 |
+| `gemini-3.5-flash-lite` | about 10 s | $0.13 | 5 | 0.65 |
+| `gemini-3.8-flash`, low thinking | about 29 s | $0.21 ($0.42 from 2027-01-01) | 9 | 0.80 |
+
+**Decision: keep Hydrogen.**
+- **Flash-Lite's audit count hides failures the audit cannot see.** It produced a broken slide (an empty box, with raw text overflowing it), a blank plot, formulas as plain text with leaked entities (`&frac{1}{2}`), plainer diagrams, and much more empty space. Repair would run on the same weaker model.
+- **The saving is small.** Drawing is about $0.40 of a 12-slide lecture, so switching would cut roughly a quarter of the cost for visibly worse slides.
+- **Flash 3.8 is ruled out.** It had the most layout problems, and from January it costs the same as Hydrogen.
+- **Caveat:** this was one maths-heavy lecture, and maths and diagrams are where the cheaper models failed.
+
+Cheaper places still to measure, without touching slide quality: the vision review on a cheaper vision model, and chapter planning at low thinking. Override the drawing model with `AUTHOR_MODEL` / `AUTHOR_THINKING_LEVEL`; the experiment script is not in the repo.
+
 ## Dependencies
 
 None added. Generating lectures needs Chrome or Edge installed (`SLIDE_BROWSER` overrides the path).
