@@ -1,6 +1,6 @@
 # Engineering Roadmap
 
-_Last updated 2026-12-09. Owner: Yunqi. Update this file when a stage is finished or the plan changes._
+_Last updated 2026-12-09. Owner: Yunqi. Update this file when a stage is finished or scope changes._
 
 ## Where we are
 
@@ -8,12 +8,13 @@ _Last updated 2026-12-09. Owner: Yunqi. Update this file when a stage is finishe
 |---|---|
 | Phases 0–2: state, router, teacher, voice loop, barge-in, whiteboard, curriculum, grading | Done |
 | Stage 1 engineering: live preflight, telemetry, retries/timeouts, fast assessor, CI, grading-consistency eval | Done 2026-12-09 (`docs/phase3_notes.md`) |
-| Phase 3: job workers, Visual Worker, Scribe (notes + session summary), fact-check | Done 2026-12-09 |
+| Phase 3: job workers, Visual Worker, Scribe (notes + session summary), fact-check | Done 2026-12-09 (`docs/phase3_notes.md`) |
+| Phase 4: Hold-to-Talk (`Space`), cadence/speed slider, chat-app home + ~28% sidebar, one-shot prompt/notes deck generator, Zoom live annotations, inline visual chat/notes diagrams, subtopic mastery heatmap & readiness dashboard | Done 2026-12-09 (`docs/phase4_notes.md`) |
 | Real API | Every model path verified with real calls (`scripts/live_check.py` 11/11; diagrams rendered in Chrome and checked) |
 | Full session in the real UI with the real API | **Not yet: the one-shot test (`docs/test_plan.md`)** |
 | Spec validation gate (two 30-minute sessions, 48-hour recall) | Not yet |
 
-Offline checks at last run: 198 backend tests, 7/7 mock evals, 9/9 mutants, 19 frontend tests, 11/11 UI smoke checks.
+Offline checks at last run (commit `8c650af`): **222 backend tests**, **7/7 mock evals**, **9/9 mutants**, **25 frontend tests**, **11/11 UI smoke checks**.
 
 ### Models (see `.env.example`; policy: newest stable model per role)
 
@@ -29,29 +30,85 @@ Offline checks at last run: 198 backend tests, 7/7 mock evals, 9/9 mutants, 19 f
 
 Measured: a probe turn's first spoken token went from 4.3 s to about 2.0 s, plus about 0.5 s to first audio on a warm connection. Fact-check grounding: 5,000 prompts a month free, then $14 per 1,000 queries.
 
-## Now: test and validate
+---
 
-1. **One-shot test** (`docs/test_plan.md`, about 45 minutes). Fix what it finds.
-2. **Validation gate.** Two real 30-minute sessions on a hard deck, then a 48-hour recall check. Use the per-session usage endpoint to confirm cost and latency over a realistic session.
-3. **Tune with real numbers:**
-   - Teacher thinking `low` vs `medium`, if replies feel shallow.
-   - Neon vs Hydrogen for grading; check `f7` live consistency.
-   - Notes cadence: `NOTES_EVERY_TURNS`.
-   - Context caching on the teacher prompt, if input tokens dominate the cost.
+## Track 0 — Now: live test, validation & tuning
 
-## Later: hardening
+1. **One-shot test** (`docs/test_plan.md`, ~45 minutes with real `GEMINI_API_KEY`). Fix anything found during real voice/PDF/annotation flow.
+2. **Validation gate.** Two real 30-minute study sessions on a difficult deck plus a 48-hour recall check. Inspect `/api/projects/{id}/usage` to verify per-session cost and first-audio latency.
+3. **Empirical tuning:**
+   - `TEACHER_FAST_THINKING_LEVEL` (`low` vs `medium`) if explanations feel shallow on dense math decks.
+   - `deep_grader` (`gemini-4-neon` vs `gemini-4-hydrogen`) and `evals --mode live` (`f7` grading consistency).
+   - `NOTES_EVERY_TURNS` cadence for inline Scribe diagrams vs. turn cost.
+   - Explicit prompt caching on teacher system context if input tokens dominate `/usage` bills.
 
-- **Alembic** before any non-additive schema change. `init_db` only adds missing columns and tables.
-- **Model churn.** Retired IDs are silently re-routed: Argon is retired 2026-12-15, two months after it reached general availability. On every model change:
-  - pin explicit IDs;
-  - update `telemetry/pricing.py`;
-  - run `scripts/live_check.py` and the live evals.
-- **Self-host Excalidraw fonts.** They load from esm.sh today; offline, the hand-drawn font falls back.
-- **Gemini 4 Live spike.** One speech-to-speech model, about $0.023 per minute and 0.39 s to first audio. It would mean re-doing the two-step probe, sentence-level barge-in and TTS cues. Prototype it on a branch and compare it against the measured pipeline.
+---
 
-## Parking lot (from the spec)
+## Track 1 — Phase 5: Retention Engine (Spaced Repetition, Practice Studio & Export)
 
-- Cross-topic knowledge graph exported from each `ProjectState`.
-- Text-span highlighting on PDF slides.
-- Web image search as a diagram fallback (needs a second key: Brave or Serper).
-- Real auth, billing, cloud deployment: Postgres, plus S3 or R2 behind `StorageBackend`.
+_Goal: Close the 48-hour retention loop after the first lecture finishes._
+
+### 5A. Spaced Repetition & Forgetting Curve (FSRS / SM-2 Lite)
+- **What:** Schedule subtopic reviews over time rather than treating `score >= 80` as permanent mastery.
+- **Data:** Extend `ConceptMastery` (`backend/state/models.py`, additive JSON) with `last_reviewed_at`, `stability_days`, and `next_review_at`. Add pure scheduler rules in `backend/curriculum/spaced.py`.
+- **API & UI:** Add `GET /api/review/due` returning due concepts grouped by deck; surface a **"Due today"** filter pill in `Sidebar.tsx` and launch a 5-minute voice **Daily Recall Sprint** across overdue subtopics.
+- **Non-goal:** Do not introduce separate user preferences or push notifications; reuse the browser session.
+
+### 5B. Adaptive Practice Studio & Timed Exam Mode
+- **What:** Faster focused practice alongside full chapter checkpoints, plus exam-pressure simulation.
+- **API & Curriculum:** Add `kind="drill"` ("5-minute weak-spot drill") generated strictly from subtopics `< 70%` and open misconceptions; add optional `time_limit_minutes` on final exams (`AssignmentPanel.tsx` countdown banner).
+- **New item widgets (`backend/curriculum/models.py`, `grading.py`, `frontend/src/components/assignment/ItemWidgets.tsx`):**
+  1. **Diagnostic MCQ** — each distractor maps to a named misconception logged automatically on wrong selection.
+  2. **Multi-step derivation** — structured intermediate steps graded with partial credit and per-step feedback.
+
+### 5C. Study Pack Export (Markdown, Anki TSV & Printable Sheet)
+- **What:** Export a project's takeaways, inline visuals, and weak-spot flashcards for offline review.
+- **API:** `GET /api/projects/{project_id}/export?format=markdown|anki_tsv|html_print` compiling `notes_markdown`, inline SVG/Mermaid visuals, web `citations`, and Q/A cards synthesized from weak subtopics + misconceptions.
+- **Deps:** Zero heavy PDF-export dependencies; browser Print-to-PDF handles `html_print`.
+
+---
+
+## Track 2 — Phase 6: Deeper Visual Grounding & Multi-Source Ingestion
+
+_Goal: Make slide pointing pixel-accurate and accept any study artifact (images, URLs, rough notes)._
+
+### 6A. PDF Text-Span Bounding Boxes & Selection Prompting
+- **What:** Eliminate guessing coordinates in `annotate_slide` and let students select slide text directly.
+- **Backend (`backend/ingestion/pdf.py`, `slides.py`):** Extract normalized `0..1000` line/block bounding boxes via `pypdfium2` during PDF ingestion and inject compact `[box_id: label (x, y, x2, y2)]` anchors into `TurnContext`.
+- **Frontend (`SlideViewer.tsx`, `SlideAnnotator.tsx`):** Highlight selectable text spans on hover/drag so clicking/selecting sends *"Explain `<selected phrase>` on slide N"* or clips a quote directly into Notes.
+
+### 6B. Photo / Web / Lecture Ingestion & In-App Slide Editing
+- **What:** Support study inputs beyond PDFs, PPTX, prompts, and Markdown notes.
+- **Ingestion (`backend/ingestion/generator.py`, `api/projects.py`):**
+  - Photo/screenshot of handwritten whiteboard or textbook pages → Vision extraction (`qa_vision`) → clean generated slide deck + extracted reference image crop.
+  - Web article / arXiv / transcript URL → clean section extraction → generated deck + pre-built syllabus.
+- **Slide Editing (`SlideViewer.tsx` + `POST /api/projects/{id}/slides/insert`):** Edit bullet text on generated slides, reorder/delete slides, or ask the tutor to synthesize an extra worked-example slide mid-session.
+
+### 6C. Optional Web Image Search Fallback
+- **What:** Parallel textbook/paper reference figure search inside `workers/visual.py`.
+- **Behavior:** Enabled only when an optional image-search key (Brave or Serper) is present behind a clean `ImageSearchProvider` interface; results pass through `qa_vision` and carry clickable attribution links.
+
+---
+
+## Track 3 — Phase 7: Cross-Topic Knowledge Graph & Longitudinal Analytics
+
+_Goal: Turn isolated slide decks into a cumulative personal curriculum._
+
+### 7A. Cross-Topic Knowledge Graph
+- **What:** Connect shared concepts across decks (e.g., *Softmax* in Transformers ↔ *Log-Sum-Exp* in Convex Optimization).
+- **Schema & Workers:** Add a nullable/additive `concept_links` table (carrying `user_id`) and a post-syllabus background linker (`workers/graph.py`) that links matching subtopics across the user's projects.
+- **UI & Tutor:** Add a collapsible **"Knowledge Map"** modal/view from `Sidebar.tsx` colored by mastery tier (`strong`/`mid`/`weak`), and inject mastered prerequisites from sibling decks into `TurnContext` so the professor builds cross-course analogies.
+
+### 7B. Longitudinal Learning Analytics
+- **What:** Complement per-session cost/latency telemetry with learning velocity metrics.
+- **Metrics:** Session-over-session readiness deltas, misconception half-life (logged → resolved time), checkpoint score trends, and study streaks computed from `ProjectState` + `turn_metrics` (surfaced in a compact Studio Stats sheet without cluttering `StudyView`).
+
+---
+
+## Track 4 — Later: Infrastructure, Live Audio & Cloud Hardening
+
+- **Alembic migrations:** Introduce Alembic before any non-additive SQLite/Postgres column change (`init_db` only adds missing columns and tables).
+- **Model churn playbook:** Retired model IDs can be silently re-routed (e.g., Argon retires 2026-12-15). On every model change: pin explicit IDs in `.env.example`, update `telemetry/pricing.py`, and run `scripts/live_check.py` plus `evals --mode live`.
+- **Self-host Excalidraw fonts:** Currently loaded from `esm.sh`; vendor locally into `frontend/public/` so hand-drawn Whiteboard typography works 100% offline.
+- **Gemini 4 Live speech-to-speech branch spike:** Compare native bidirectional audio (~0.39 s first audio, ~$0.023/min) on a feature branch against the deterministic modular pipeline (`STT -> 2-step probe -> TTS`), explicitly verifying whether `[user interrupted]` truncation, anti-loop breaker enforcement, and synchronous `annotate_slide` timing hold cleanly.
+- **Multi-user SaaS & cloud deployment:** All tables already carry `user_id` and assets go through `StorageBackend`. Productionizing requires auth middleware replacing `USER_ID = "local"`, PostgreSQL `DATABASE_URL`, `S3StorageBackend` (S3/R2), Redis/ARQ backing `JobRegistry` across workers, and per-user quota/billing enforcement.

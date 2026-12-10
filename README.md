@@ -1,8 +1,8 @@
 # Socratic: AI voice tutor
 
-A voice-first Socratic tutor that teaches from your own slide decks. You talk through the slides, interrupt it whenever you like, and sketch on a whiteboard it can critique. Each chapter ends with a graded checkpoint the tutor then debriefs, and the deck ends with a final exam that includes a spoken teach-back. The spec is in `docs/project_spec.md`, rules for Claude Code are in `CLAUDE.md`, the decisions per phase are in `docs/phase0_notes.md` to `docs/phase3_notes.md`, the plan is in `docs/roadmap.md`, and `docs/test_plan.md` walks through every feature.
+A voice-first Socratic seminar studio that teaches from your own slide decks or generates new lecture decks one-shot from topic prompts or Markdown notes. You talk through slides via Hold-to-Talk (`Space`) or hands-free VAD with instant interruption/barge-in, adjust playback speed (`0.75×`–`2.0×`) cleanly, exchange Zoom-style live slide annotations (professor highlights/arrows/circles + student pen/shape/laser ink), and review on a pop-up Excalidraw whiteboard. Every chapter tracks per-subtopic mastery on an interactive heatmap alongside an Exam Readiness gauge, Misconceptions Ledger, graded checkpoints, and a final spoken teach-back exam. The original architecture spec is in `docs/project_spec.md`, rules for Claude Code are in `CLAUDE.md`, phase decisions live in `docs/phase0_notes.md`–`docs/phase4_notes.md`, the remaining roadmap is scoped in `docs/roadmap.md`, and `docs/test_plan.md` walks through every feature.
 
-While you talk, background workers draw diagrams onto the whiteboard (checked by a vision model first), fact-check slide claims against the live web, take study notes, and write a summary the tutor reads at the start of your next session. A stats badge shows what the session has cost and how fast the tutor answered.
+While you talk, background workers generate diagrams (checked by a vision model and shown inline in chat/Notes as well as pinnable to the whiteboard), fact-check slide claims against the live web, merge structured Markdown + Mermaid study notes, and summarize sessions so the professor resumes right where you left off.
 
 ## Setup and run
 
@@ -12,9 +12,21 @@ scripts/start.sh                 # installs what's missing, builds the UI if nee
 scripts/start.sh --check         # same, after a live preflight of every model (< US$0.01)
 ```
 
-Manual equivalent: `uv sync`, `cd frontend && npm install && npm run build`, then `uv run python -m backend.api`. Needs Python >= 3.10, `uv` and Node 22.
+Manual equivalent (macOS/Linux): `uv sync`, `cd frontend && npm ci && npm run build`, then `uv run python -m backend.api` (requires Python >= 3.10, `uv`, Node 22).
 
-Open it in Chrome or Edge and upload a PDF. PPTX also works if LibreOffice is installed. Turn the mic on and talk; speaking over the tutor interrupts it. Headphones work best, so the tutor's voice isn't picked up as yours. Without a key, upload, slides and the whiteboard still work, and the tutor reports that it isn't configured.
+On Windows PowerShell (after `.venv` and `.env` are created):
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+& ".\.venv\Scripts\Activate.ps1"
+Push-Location frontend
+npm ci
+npm run build
+Pop-Location
+python -m backend.api
+```
+
+Open it in Chrome or Edge and either upload PDF/PPTX files (multi-file batches supported; PPTX converts when LibreOffice is installed), paste Markdown/text notes, or enter a topic prompt to generate a deck. Without a `GEMINI_API_KEY`, PDF/PPTX upload, **offline Markdown/text notes-to-slides generation**, the slide annotator, and the whiteboard all work locally while live tutor turns/outline report that the key isn't configured.
 
 **Frontend development:** run `npm run dev` in `frontend/` (http://localhost:5173, which proxies `/api` to :8000) alongside the Python server.
 
@@ -35,26 +47,25 @@ uv run python evals/run_evals.py --mode live       # real Gemini + LLM judge (co
 
 | Path | What it is |
 |---|---|
-| `backend/config.py` | Settings: role-to-model mapping (`teacher_fast`, `assessor_fast`, `qa_vision`, `deep_grader`, `scribe_fast`), thinking levels, timeouts, speech models |
+| `backend/config.py` | Settings: role-to-model mapping (`teacher_fast`, `assessor_fast`, `qa_vision`, `deep_grader`, `scribe_fast`), thinking levels, timeouts, speech/voice defaults |
 | `backend/services.py` | Wires every long-lived dependency (DB, storage, router, STT/TTS) |
-| `backend/api/` | FastAPI: `projects.py` (REST), `ws.py` (session WebSocket), `app.py` (factory) |
-| `backend/voice/` | `session.py` (STT → teacher → per-sentence TTS, barge-in), `timeline.py` (what was heard), `protocol.py` (WS contract) |
-| `backend/speech/` | `STTProvider` / `TTSProvider` and the Gemini adapters |
-| `backend/curriculum/` | Outline, calibration, checkpoints, final exam, grading (`service.py` is the entry point, `progress.py` the rules) |
-| `backend/agents/teacher.py` | `TeacherAgent`: streams one turn (assessment phase, then reply phase) |
+| `backend/api/` | FastAPI: `projects.py` (REST upload, batch merge, auto-naming, one-shot `POST /api/projects/generate`), `curriculum.py` (outline, checkpoints, exam, misconception resolve), `ws.py` (session WebSocket), `app.py` (factory) |
+| `backend/voice/` | `session.py` (STT → teacher → cadence-aware per-sentence TTS, barge-in, auto-narration, slide annotations), `timeline.py` (what was heard), `protocol.py` (WS contract) |
+| `backend/speech/` | `STTProvider` / `TTSProvider`, Gemini adapters, `cadence.py` (male/female voice catalog + delivery style cues) |
+| `backend/curriculum/` | Outline, calibration, per-subtopic scoring & mastery rules (`progress.py`, `syllabus.py`), checkpoints, final exam, grading (`service.py` is the entry point) |
+| `backend/agents/teacher.py` | `TeacherAgent`: streams one turn (assessment phase, then reply phase + live `annotate_slide` events) |
 | `backend/agents/policy.py` | Anti-loop circuit breaker and mode switching (pure rules, no I/O) |
-| `backend/agents/context.py` | System prompt, current-turn message, whiteboard attachment rule |
-| `backend/agents/sentences.py`, `directives.py`, `tools.py` | Sentence splitting for TTS; directive texts; tool schemas and execution |
+| `backend/agents/context.py` | Professor persona ("on my slide"), system prompt, current-turn message, whiteboard attachment rule |
+| `backend/agents/sentences.py`, `directives.py`, `tools.py` | Sentence splitting for TTS; compact directive texts; sync (`SYNC_TOOLS`) and async (`ASYNC_TOOLS`) tool execution |
 | `backend/llm/` | Canonical schemas, `ModelRouter` (routing, thinking level, timeouts, retries, telemetry), providers (Gemini, Mock), history trimming |
 | `backend/telemetry/` | Cost and latency: `tag()` scopes, dated price table, `UsageRecorder` (`model_calls`, `turn_metrics`), metered STT/TTS |
 | `backend/jobs/` | `JobRegistry`: dispatches async tools and runs registered handlers as background tasks for live sessions |
-| `backend/workers/` | Phase 3 workers: `visual.py` (draw_diagram), `factcheck.py` (grounded fact-check), `scribe.py` (notes, session summary), `prompts.py` |
-| `backend/state/`, `db/`, `storage/`, `ingestion/` | Two-tier state, tables, assets, PDF/PPTX ingestion + `SlideStore` |
-| `frontend/src/session/useTutorSession.ts` | WebSocket, playback, mic and transcript for one session (barge-in lives here) |
-| `frontend/src/audio/` | `player.ts` (gapless PCM, instant stop), `playbackClock.ts` (ms played), `mic.ts` (VAD), `wav.ts` |
-| `frontend/src/components/` | `StudyView`, `SlideViewer`, `TranscriptPanel`, `CoursePanel`, `NotesPanel`, `SessionMeters` (job chips, stats), `Composer`, `WhiteboardDrawer` / `WhiteboardCanvas`, `ProjectPicker` |
-| `frontend/src/whiteboard/diagrams.ts` | Renders tutor diagrams (Mermaid → Excalidraw shapes, SVG → image) and the PNG for the vision check |
-| `frontend/src/session/jobs.ts` | Background job status chips |
+| `backend/workers/` | Workers: `visual.py` (`draw_diagram`), `factcheck.py` (grounded fact-check), `scribe.py` (Markdown + Mermaid notes, session summary), `prompts.py` |
+| `backend/state/`, `db/`, `storage/`, `ingestion/` | Two-tier state (`ProjectState` + readiness summary), tables, storage, PDF/PPTX ingestion + `generator.py` (one-shot prompt/notes Pillow slide synthesis) + `SlideStore` |
+| `frontend/src/session/` | `useTutorSession.ts` (WS, Hold-to-Talk & VAD, speed, annotations, inline diagrams), `useProject.ts`, `transcript.ts`, `jobs.ts` |
+| `frontend/src/audio/` | `player.ts` (gapless PCM + WSOLA `timeStretch.ts`, instant stop, HFP/A2DP recovery), `playbackClock.ts`, `recorder.ts` (`Space` Hold-to-Talk), `mic.ts` (VAD), `wav.ts` |
+| `frontend/src/components/` | `ProjectPicker` (chat-app home + omnibox), `Sidebar`, `StudyView`, `SlideViewer`, `SlideAnnotator` (professor SVG overlay + student ink/shapes/laser), `TranscriptPanel`, `InlineDiagramCard`, `CoursePanel` (readiness ring, mastery heatmap, misconceptions ledger), `NotesPanel`, `SessionMeters`, `Composer`, `WhiteboardDrawer`/`WhiteboardCanvas`, `Icons` |
+| `frontend/src/whiteboard/diagrams.ts` | Renders tutor diagrams (Mermaid → Excalidraw shapes, SVG → data URL image) and PNG snapshots for `qa_vision` |
 | `frontend/src/components/assignment/` | `AssignmentPanel`, one widget per item kind (`ItemWidgets.tsx`), drafts → submission (`draft.ts`) |
 | `evals/` | 7 fixtures (mock structural + live rubric), harness, judge, mutation check |
 | `scripts/` | `start.sh`, `check_all.sh`, `live_check.py` (real-API preflight), `ui_smoke.py` (browser smoke test) |
@@ -64,7 +75,7 @@ uv run python evals/run_evals.py --mode live       # real Gemini + LLM judge (co
 
 - **An LLM provider** (OpenAI, Anthropic, ...): subclass `BaseLLMProvider` in `backend/llm/providers/` and implement `generate` and `stream`. Keep every part's `provider_metadata` round-tripping. Register it in `ModelRouter._provider` and add translation tests like `tests/test_gemini_provider.py`.
 - **A speech vendor**: implement `STTProvider` and/or `TTSProvider` in `backend/speech/<vendor>.py` (TTS yields s16le mono `AudioChunk`s), add a branch in `backend/speech/factory.py`, and test it like `tests/test_speech.py`.
-- **A tool**: add an argument model and description in `backend/agents/tools.py`, and put the name in `SYNC_TOOLS` or `ASYNC_TOOLS`. Async tools must only dispatch.
+- **A tool**: add an argument model and description in `backend/agents/tools.py`, and put the name in `SYNC_TOOLS` or `ASYNC_TOOLS`. Async tools must only dispatch; sync UI-visible events (like `annotate_slide`) emit via event objects handled in `VoiceSession.produce()`.
 - **An assignment item kind**: add it to `ItemKind` and the validator in `backend/curriculum/models.py`, grade it in `grading.py`, describe it in the generation prompt and schema, and add a widget to `WIDGETS` in `frontend/src/components/assignment/ItemWidgets.tsx` (plus `isAnswered` / `buildSubmission` in `draft.ts`).
 - **A change to a project's progress**: write it as a function on `ProjectState` in `backend/curriculum/progress.py` and apply it with `StateManager.update_project`, never `save_project` on a copy you've held a while.
 - **A tutor rule**: change `backend/agents/policy.py`, plus its directive in `directives.py` if it needs one, and test it in `tests/test_teacher.py`.

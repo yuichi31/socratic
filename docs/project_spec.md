@@ -1,5 +1,7 @@
 # Project Spec: AI Socratic Voice Tutor (Personal Edition)
 
+> **Historical architecture baseline (Phases 0–3).** For shipped Phase 4 additions (Hold-to-Talk, cadence/speed controls, chat-app home + sidebar, one-shot prompt/notes deck synthesis, Zoom live annotations, inline chat/notes diagrams, subtopic mastery heatmap) see [`docs/phase4_notes.md`](phase4_notes.md). For the current status and scoped Phase 5–7 roadmap see [`docs/roadmap.md`](roadmap.md).
+
 ## 1. Project Overview & Core Philosophy
 
 ### The Problem
