@@ -1,6 +1,6 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import type { InlineDiagramPayload, TranscriptEntry } from "../session/transcript";
-import { BrandMark, IconArrowDown, IconCheck, IconCopy, IconStop, SoundWave } from "./Icons";
+import { Fragment, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { splitTutorTurn, type InlineDiagramPayload, type TranscriptEntry } from "../session/transcript";
+import { BrandMark, IconArrowDown, IconCheck, IconCopy, IconHelp, IconStop, SoundWave } from "./Icons";
 import { InlineDiagramCard } from "./InlineDiagramCard";
 
 interface Props {
@@ -26,7 +26,7 @@ const QUICK_PROMPTS = [
  * Running seminar conversation:
  *   - Live speaking strip with waveform & Stop control
  *   - Auto-scroll on updates + floating "Latest" jump button when scrolled up
- *   - Copyable professor turns, inline SVG/Mermaid visuals & clickable starter prompts
+ *   - Separate bubbles & callout styling demarcating slide narration vs. Socratic questions
  */
 export function TranscriptPanel({
   entries,
@@ -128,43 +128,109 @@ export function TranscriptPanel({
           </div>
         )}
 
-        {entries.map((e) => (
-          <div key={e.id} className={`bubble ${e.role}`}>
-            <div className="bubble-head">
-              <span className="who">
-                {e.role === "tutor" && <span className="who-dot" aria-hidden="true" />}
-                {e.role === "tutor" ? "Professor" : "You"}
-              </span>
-              {e.role === "tutor" && e.text && (
-                <button
-                  type="button"
-                  className="bubble-copy"
-                  aria-label="Copy professor response"
-                  title="Copy response"
-                  onClick={() => void copyEntry(e.id, e.text)}
-                >
-                  {copiedId === e.id ? <IconCheck size={12} /> : <IconCopy size={12} />}
-                </button>
+        {entries.map((e) => {
+          if (e.role === "student") {
+            return (
+              <div key={e.id} className="bubble student">
+                <div className="bubble-head">
+                  <span className="who">You</span>
+                </div>
+                <p>{e.text}</p>
+              </div>
+            );
+          }
+
+          if (e.diagram) {
+            return (
+              <div key={e.id} className="bubble tutor narration">
+                <div className="bubble-head">
+                  <div className="bubble-head-left">
+                    <span className="who">
+                      <span className="who-dot" aria-hidden="true" />
+                      Professor
+                    </span>
+                    <span className="bubble-kind">Visual</span>
+                  </div>
+                </div>
+                <InlineDiagramCard
+                  title={e.diagram.title}
+                  caption={e.diagram.caption}
+                  format={e.diagram.format}
+                  source={e.diagram.source}
+                  slideIndex={e.diagram.slideIndex}
+                  onGoToSlide={onGoToSlide}
+                  onPinToBoard={onPinDiagram ? () => onPinDiagram(e.diagram!) : undefined}
+                />
+              </div>
+            );
+          }
+
+          const { narration, question } = splitTutorTurn(e.text);
+          const showNarration = Boolean(narration) || !question;
+          const narrationCopyId = `${e.id}:narration`;
+          const questionCopyId = `${e.id}:question`;
+          const narrationBody = narration || e.text;
+
+          return (
+            <Fragment key={e.id}>
+              {showNarration && (
+                <div className="bubble tutor narration">
+                  <div className="bubble-head">
+                    <div className="bubble-head-left">
+                      <span className="who">
+                        <span className="who-dot" aria-hidden="true" />
+                        Professor
+                      </span>
+                      <span className="bubble-kind">Narration</span>
+                    </div>
+                    {narrationBody && (
+                      <button
+                        type="button"
+                        className="bubble-copy"
+                        aria-label="Copy professor narration"
+                        title="Copy narration"
+                        onClick={() => void copyEntry(narrationCopyId, narrationBody)}
+                      >
+                        {copiedId === narrationCopyId ? <IconCheck size={12} /> : <IconCopy size={12} />}
+                      </button>
+                    )}
+                  </div>
+                  <p>
+                    {narrationBody}
+                    {e.interrupted && !question && <em className="muted"> (interrupted)</em>}
+                  </p>
+                </div>
               )}
-            </div>
-            {e.diagram ? (
-              <InlineDiagramCard
-                title={e.diagram.title}
-                caption={e.diagram.caption}
-                format={e.diagram.format}
-                source={e.diagram.source}
-                slideIndex={e.diagram.slideIndex}
-                onGoToSlide={onGoToSlide}
-                onPinToBoard={onPinDiagram ? () => onPinDiagram(e.diagram!) : undefined}
-              />
-            ) : (
-              <p>
-                {e.text}
-                {e.interrupted && <em className="muted"> (interrupted)</em>}
-              </p>
-            )}
-          </div>
-        ))}
+
+              {question && (
+                <div className={`bubble tutor question${showNarration ? " paired" : ""}`}>
+                  <div className="bubble-head">
+                    <div className="bubble-head-left">
+                      <span className="who question-who">
+                        <IconHelp size={12} />
+                        Question
+                      </span>
+                      <span className="bubble-kind question-kind">Your turn</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="bubble-copy"
+                      aria-label="Copy professor question"
+                      title="Copy question"
+                      onClick={() => void copyEntry(questionCopyId, question)}
+                    >
+                      {copiedId === questionCopyId ? <IconCheck size={12} /> : <IconCopy size={12} />}
+                    </button>
+                  </div>
+                  <p className="question-text">
+                    {question}
+                    {e.interrupted && <em className="muted"> (interrupted)</em>}
+                  </p>
+                </div>
+              )}
+            </Fragment>
+          );
+        })}
 
         {thinking && (
           <div className="bubble tutor thinking" aria-label="Professor is thinking">
