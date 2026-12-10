@@ -134,6 +134,9 @@ function readSavedVoice(): string {
 export interface SessionOptions {
   llmConfigured?: boolean;
   autoFlipPaused?: boolean;
+  /** Called before moving forward from slide ``from`` (next-slide or auto-flip). Return true to hold the move,
+   *  e.g. because a recap quiz is due there; the caller shows it. */
+  holdForward?: (from: number) => boolean;
 }
 
 export function useTutorSession(projectId: string, opts?: SessionOptions) {
@@ -753,8 +756,15 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     }
   }, [view.mic, cancelAutoFlip, cancelPushToTalk, clearSlideTimer, interruptTutor, send, pushError]);
 
+  const holdForwardRef = useRef(opts?.holdForward);
+  holdForwardRef.current = opts?.holdForward;
+
   const goToSlide = useCallback((index: number) => {
     if (index < 0 || (view.totalSlides && index >= view.totalSlides)) return;
+    if (index === view.slideIndex + 1 && holdForwardRef.current?.(view.slideIndex)) {
+      cancelAutoFlip();
+      return;
+    }
     cancelAutoFlip();
     setView((v) => ({ ...v, slideIndex: index }));
     send({ type: "slide", index, narrate: false });
@@ -768,7 +778,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
         send({ type: "slide", index, narrate: true });
       }, 350);
     }
-  }, [autoNarrate, cancelAutoFlip, clearSlideTimer, interruptTutor, send, view.totalSlides]);
+  }, [autoNarrate, cancelAutoFlip, clearSlideTimer, interruptTutor, send, view.slideIndex, view.totalSlides]);
 
   const advanceNow = useCallback(() => {
     const next = view.slideIndex + 1;
@@ -817,6 +827,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     if (!autoFlipEligibleRef.current || autoFlipAdvanceTimer.current !== null) return;
 
     autoFlipEligibleRef.current = false;
+    if (holdForwardRef.current?.(view.slideIndex)) return; // a recap is due before the next slide
     const targetSlide = view.slideIndex + 1;
     setAutoFlipCountdown(2);
     autoFlipTickTimer.current = window.setTimeout(() => {

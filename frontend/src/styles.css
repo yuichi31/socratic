@@ -3315,3 +3315,96 @@ button.on { background: var(--accent-solid); border-color: var(--accent-solid); 
 .chapter-framing .misconception-item {
   color: var(--muted);
 }
+
+/* --- lecture length picker (ProjectPicker) --- */
+.length-picker {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-subtle);
+  padding: 2px;
+}
+
+.length-picker button {
+  border: none;
+  background: transparent;
+  border-radius: 999px;
+  padding: 0.16rem 0.62rem;
+  font-size: 0.79rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.length-picker button.active {
+  background: var(--accent-solid);
+  color: #fff;
+}
+
+/* --- multiple choice (assignment items) --- */
+.mcq {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.mcq-option {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  text-align: left;
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-subtle);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.mcq-option:disabled {
+  cursor: default;
+}
+
+.mcq-option.chosen {
+  border-color: var(--accent-solid);
+  box-shadow: 0 0 0 1px var(--accent-solid) inset;
+}
+
+.mcq-option.right {
+  border-color: #2f8f5b;
+  background: rgba(47, 143, 91, 0.1);
+}
+
+.mcq-option.wrong {
+  border-color: #c2414b;
+  background: rgba(194, 65, 75, 0.09);
+}
+
+.mcq-letter {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 0.78rem;
+  border: 1px solid var(--line);
+}
+
+.mcq-text {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.mcq-why {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+/* --- recap gate placeholder (StudyView) --- */
+.recap-preparing {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1rem;
+}

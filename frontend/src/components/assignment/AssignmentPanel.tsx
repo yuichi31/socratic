@@ -16,7 +16,7 @@ interface Props {
 
 const VERDICT_LABEL = { correct: "Correct", partial: "Partly right", incorrect: "Not yet" } as const;
 
-/** Renders any assignment (checkpoint or final exam) with one widget per item. */
+/** Renders any assignment (checkpoint, recap or final exam) with one widget per item. */
 export function AssignmentPanel({ assignment, onSubmit, onDebrief, onClose, onHideSlide, onRecordingChange }: Props) {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [drawn, setDrawn] = useState<Record<string, boolean>>({});
@@ -52,10 +52,16 @@ export function AssignmentPanel({ assignment, onSubmit, onDebrief, onClose, onHi
           {graded ? (
             <p className="score">Score: {Math.round((assignment.score ?? 0) * 100)}%</p>
           ) : (
-            <p className="muted small">Answer from memory. Sketch items hide the slide while you work on them.</p>
+            <p className="muted small">
+              {assignment.kind === "recap"
+                ? "Same ideas, new situations. Answer without looking back at the slides."
+                : "Answer from memory. Sketch items hide the slide while you work on them."}
+            </p>
           )}
         </div>
-        <button className="ghost" onClick={() => { onHideSlide(false); onClose(); }}>Close</button>
+        <button className="ghost" onClick={() => { onHideSlide(false); onClose(); }}>
+          {!graded && assignment.kind === "recap" ? "Skip for now" : "Close"}
+        </button>
       </header>
 
       <ol className="items">

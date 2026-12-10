@@ -13,7 +13,7 @@ export interface WidgetProps {
   draft: Draft;
   onChange: (draft: Draft) => void;
   grade?: ItemGrade; // present once graded (widget becomes read-only)
-  submitted?: { text: string; blanks: Record<string, string>; transcript: string };
+  submitted?: { text: string; blanks: Record<string, string>; transcript: string; choice?: number | null };
   canvasRef: (handle: WhiteboardHandle | null) => void;
   onDrawingChange: () => void;
   onRecordingChange: (recording: boolean) => void;
@@ -62,6 +62,43 @@ function FillBlank({ item, draft, onChange, grade, submitted }: WidgetProps) {
           )}
         </span>
       ))}
+    </div>
+  );
+}
+
+const LETTERS = "ABCDE";
+
+/** One correct option; after grading, every option shows why it is right or wrong. */
+function MultipleChoice({ item, draft, onChange, grade, submitted }: WidgetProps) {
+  const chosen = grade ? submitted?.choice ?? null : draft.choice ?? null;
+  return (
+    <div className="mcq" role="radiogroup" aria-label="Options">
+      {(item.options ?? []).map((option, i) => {
+        const isCorrect = grade && item.correct === i;
+        const isWrongPick = grade && chosen === i && item.correct !== i;
+        const cls = ["mcq-option", chosen === i ? "chosen" : "", isCorrect ? "right" : "", isWrongPick ? "wrong" : ""]
+          .filter(Boolean)
+          .join(" ");
+        return (
+          <button
+            key={i}
+            type="button"
+            role="radio"
+            aria-checked={chosen === i}
+            className={cls}
+            disabled={Boolean(grade)}
+            onClick={() => onChange({ ...draft, choice: i })}
+          >
+            <span className="mcq-letter">{LETTERS[i]}</span>
+            <span className="mcq-text">
+              {option}
+              {grade && item.explanations?.[i] && (isCorrect || chosen === i) && (
+                <span className="mcq-why">{item.explanations[i]}</span>
+              )}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -131,6 +168,7 @@ export const WIDGETS: Record<ItemKind, ComponentType<WidgetProps>> = {
   fill_blank: FillBlank,
   whiteboard: Sketch,
   teach_back: TeachBack,
+  mcq: MultipleChoice,
 };
 
 export const KIND_LABEL: Record<ItemKind, string> = {
@@ -138,4 +176,5 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   fill_blank: "Fill in the blanks",
   whiteboard: "Whiteboard challenge",
   teach_back: "Teach-back",
+  mcq: "Multiple choice",
 };

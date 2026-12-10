@@ -124,14 +124,79 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
 
   const autoFlipPaused =
     annotating || boardOpen || sidebarOpen || shortcutsOpen || tab === "assignment" || editingSlideNotes || hideSlide;
+  // Recap quizzes are due at breakpoints; ``holdForward`` is read through a ref because the
+  // gate needs course data, which is loaded after the session hook.
+  const holdForwardRef = useRef<(from: number) => boolean>(() => false);
+  const holdForward = useCallback((from: number) => holdForwardRef.current(from), []);
   const session = useTutorSession(projectId, {
     llmConfigured: Boolean(health?.llm_configured),
     autoFlipPaused,
+    holdForward,
   });
   const course = useProject(projectId);
   const { view } = session;
 
   const open: PublicAssignment | undefined = course.assignments.find((a) => a.assignment_id === openId);
+
+  // --- recap gate: at a breakpoint, the next move opens that span's recap quiz first ---
+  const recapsSeen = useRef<Set<number>>(new Set()); // breakpoints already opened this visit
+  const [recapWait, setRecapWait] = useState<number | null>(null); // breakpoint whose recap is still being written
+  const [recapError, setRecapError] = useState<string | null>(null);
+  const breakpoints = new Set((course.project?.syllabus ?? []).flatMap((c) => c.recap_after ?? []));
+  const recapAt = (slide: number) =>
+    course.assignments.filter((a) => a.kind === "recap" && a.slide_range?.[1] === slide).at(-1);
+  const recapPreparing = view.jobs.some((j) => j.kind === "prepare_recap" && j.status === "dispatched");
+  holdForwardRef.current = (from: number) => {
+    if (!breakpoints.has(from) || recapsSeen.current.has(from)) return false;
+    const recap = recapAt(from);
+    if (recap && recap.status === "open") {
+      recapsSeen.current.add(from);
+      setOpenId(recap.assignment_id);
+      setTab("assignment");
+      return true;
+    }
+    if (!recap && recapPreparing) {
+      recapsSeen.current.add(from);
+      setRecapError(null);
+      setRecapWait(from);
+      setOpenId(null);
+      setTab("assignment");
+      return true;
+    }
+    return false;
+  };
+  const waitingRecap = recapWait === null ? undefined : recapAt(recapWait);
+  useEffect(() => {
+    if (recapWait === null) return;
+    if (waitingRecap) {
+      setOpenId(waitingRecap.assignment_id);
+      setRecapWait(null);
+    } else if (!recapPreparing) {
+      setRecapError("The recap questions couldn't be written.");
+    }
+  }, [recapWait, waitingRecap, recapPreparing]);
+  const retryRecap = async (slide: number) => {
+    setRecapError(null);
+    try {
+      const recap = await api.createRecap(projectId, slide);
+      await course.refresh();
+      setOpenId(recap.assignment_id);
+      setRecapWait(null);
+    } catch (err) {
+      setRecapError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  // The professor finished the last slide: its recap (if any) opens without a next move.
+  const lastSlide = view.totalSlides > 0 && view.slideIndex === view.totalSlides - 1;
+  const turnsAtArrival = useRef(0);
+  useEffect(() => {
+    turnsAtArrival.current = view.turnsCompleted;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when the slide changes
+  }, [view.slideIndex]);
+  useEffect(() => {
+    const taughtHere = view.turnsCompleted > turnsAtArrival.current;
+    if (lastSlide && taughtHere && !view.thinking && !session.speaking) holdForwardRef.current(view.slideIndex);
+  }, [lastSlide, view.turnsCompleted, view.thinking, session.speaking, view.slideIndex]);
   const displayTitle = titleOverride ?? (view.title || "…");
   const activeVoiceLabel = VOICE_OPTIONS.find((v) => v.id === session.voice)?.label ?? session.voice;
 
@@ -400,6 +465,7 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
     if (!open) return;
     const graded = await api.submit(projectId, open.assignment_id, answers);
     await course.refresh();
+    if (graded.kind === "recap") return; // the graded card stays open with its feedback; no spoken debrief
     setTab("conversation");
     await session.debrief(graded.assignment_id);
   };
@@ -726,13 +792,29 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
                   />
                 </Suspense>
               )}
+              {tab === "assignment" && !open && recapWait !== null && (
+                <section className="assignment recap-preparing">
+                  <h2>Recap</h2>
+                  {recapError ? (
+                    <>
+                      <p className="error">{recapError}</p>
+                      <button onClick={() => void retryRecap(recapWait)}>Try again</button>
+                    </>
+                  ) : (
+                    <p className="muted">Writing your recap questions on what we just covered (about 30 seconds)…</p>
+                  )}
+                  <button className="ghost" onClick={() => { setRecapWait(null); setTab("conversation"); }}>
+                    Skip for now
+                  </button>
+                </section>
+              )}
               {tab === "assignment" && open && (
                 <AssignmentPanel
                   key={open.assignment_id + open.status}
                   assignment={open}
                   onSubmit={submit}
                   onDebrief={() => { setTab("conversation"); void session.debrief(open.assignment_id); }}
-                  onClose={() => { setOpenId(null); setTab("course"); }}
+                  onClose={() => { setOpenId(null); setTab(open.kind === "recap" ? "conversation" : "course"); }}
                   onHideSlide={setHideSlide}
                   onRecordingChange={(recording) => {
                     setAssignmentRecording(recording);

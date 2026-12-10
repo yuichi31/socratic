@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { LAST_PROJECT_KEY } from "../App";
-import { api, DEPTHS, type Depth, type GenerationStatus, type Health, type ProjectSummary } from "../api";
+import {
+  api,
+  DEPTHS,
+  type Depth,
+  type GenerationStatus,
+  type Health,
+  type LectureLength,
+  type ProjectSummary,
+} from "../api";
 import {
   IconArrowRight,
   IconFilePlus,
@@ -19,7 +27,12 @@ interface Props {
 }
 
 const SLIDE_EXT = /\.(pdf|pptx|ppt|odp)$/i;
-const SLIDE_COUNTS = [8, 12, 16, 20] as const;
+/** The student picks a length; the professor picks the exact slide count within it. */
+const LENGTHS: ReadonlyArray<{ id: LectureLength; label: string; hint: string }> = [
+  { id: "short", label: "Short", hint: "5–10 slides · the essential idea and one real case" },
+  { id: "medium", label: "Medium", hint: "10–20 slides · full lecture with context and real-world examples" },
+  { id: "long", label: "Long", hint: "20–30 slides · history, connections, a case study per chapter" },
+];
 const GENERATION_POLL_MS = 1500;
 const GENERATION_STEPS: ReadonlyArray<{ stage: GenerationStatus["stage"]; label: string }> = [
   { stage: "planning", label: "Plan: why, prerequisites, objectives" },
@@ -54,7 +67,7 @@ function GenerationProgress({ status }: { status: GenerationStatus | null }) {
       )}
       <p className="tiny muted">
         {status?.message || "Designing the lecture"}
-        {status ? ` · ${Math.round(status.elapsed_s)} s` : ""} · usually 3 to 6 minutes
+        {status ? ` · ${Math.round(status.elapsed_s)} s` : ""} · usually 2 to 10 minutes, by length
       </p>
     </div>
   );
@@ -125,7 +138,7 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
   const [notesOpen, setNotesOpen] = useState(false);
   const [customTitle, setCustomTitle] = useState("");
   const [depth, setDepth] = useState<Depth>("intuition");
-  const [slideCount, setSlideCount] = useState<number>(12);
+  const [length, setLength] = useState<LectureLength>("medium");
   const [generation, setGeneration] = useState<GenerationStatus | null>(null);
   const mounted = useRef(true);
   const [busyMode, setBusyMode] = useState<"upload" | "generate" | null>(null);
@@ -240,7 +253,7 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
         notes: cleanNotes || undefined,
         title: customTitle.trim() || undefined,
         depth,
-        slide_count: slideCount,
+        length,
       });
       // Planning, writing, rendering and checking every slide takes a few minutes: poll.
       while (mounted.current) {
@@ -459,21 +472,22 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
                   </select>
                 </label>
 
-                <label className="omnibox-select-wrap" title="Target slide count">
-                  <span className="muted tiny">Slides</span>
-                  <select
-                    value={slideCount}
-                    disabled={busy}
-                    onChange={(e) => setSlideCount(Number(e.target.value))}
-                    aria-label="Slide count"
-                  >
-                    {SLIDE_COUNTS.map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="length-picker" role="radiogroup" aria-label="Lecture length">
+                  {LENGTHS.map((l) => (
+                    <button
+                      key={l.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={length === l.id}
+                      className={length === l.id ? "active" : ""}
+                      title={l.hint}
+                      disabled={busy}
+                      onClick={() => setLength(l.id)}
+                    >
+                      {l.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <button

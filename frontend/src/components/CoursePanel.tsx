@@ -473,7 +473,12 @@ function AttemptButton({ a, onOpen }: { a: PublicAssignment; onOpen: (id: string
   const label = a.status === "graded" ? `${Math.round((a.score ?? 0) * 100)}%` : "in progress";
   return (
     <button className="ghost small" onClick={() => onOpen(a.assignment_id)}>
-      {a.kind === "final_exam" ? "Exam" : "Attempt"} · {label}
+      {a.kind === "final_exam"
+        ? "Exam"
+        : a.kind === "recap" && a.slide_range
+          ? `Recap ${a.slide_range[0] + 1}–${a.slide_range[1] + 1}`
+          : "Attempt"}{" "}
+      · {label}
     </button>
   );
 }

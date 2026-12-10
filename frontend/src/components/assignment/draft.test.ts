@@ -46,3 +46,14 @@ describe("buildSubmission", () => {
     expect(out.d).toEqual({ audio: "eA==", audio_mime: "audio/webm" });
   });
 });
+
+describe("multiple choice", () => {
+  it("counts as answered once an option is chosen (option 0 included) and sends the index", async () => {
+    const mcq = item({ kind: "mcq", options: ["a", "b", "c", "d"] });
+    expect(isAnswered(mcq, { text: "", blanks: {} }, false)).toBe(false);
+    expect(isAnswered(mcq, { text: "", blanks: {}, choice: 0 }, false)).toBe(true);
+    const out = await buildSubmission([mcq], { q1: { text: "", blanks: {}, choice: 2 } }, {});
+    expect(out).toEqual({ q1: { choice: 2 } });
+    expect(await buildSubmission([mcq], {}, {})).toEqual({ q1: {} });
+  });
+});

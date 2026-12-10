@@ -15,12 +15,14 @@ const RUNNING: Record<string, string> = {
   draw_diagram: "Drawing a diagram…",
   fact_check_slide: "Checking the slide on the web…",
   scribe_notes: "Taking notes…",
+  prepare_recap: "Writing your recap questions…",
 };
 
 const DONE: Record<string, string> = {
   draw_diagram: "Diagram on the whiteboard",
   fact_check_slide: "Fact-check ready (Notes tab)",
   scribe_notes: "Notes updated",
+  prepare_recap: "Recap questions ready",
 };
 
 export function jobLabel(job: JobView): string {

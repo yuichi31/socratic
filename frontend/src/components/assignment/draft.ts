@@ -12,6 +12,7 @@ export interface Draft {
   text: string;
   blanks: Record<string, string>;
   audio?: Blob; // teach-back recording
+  choice?: number; // mcq: chosen option index
 }
 
 export const emptyDraft = (): Draft => ({ text: "", blanks: {} });
@@ -25,6 +26,7 @@ export function isAnswered(item: PublicItem, draft: Draft | undefined, hasDrawin
   if (item.kind === "short_answer") return Boolean(draft?.text.trim());
   if (item.kind === "fill_blank") return item.blank_ids.every((id) => draft?.blanks[id]?.trim());
   if (item.kind === "whiteboard") return hasDrawing;
+  if (item.kind === "mcq") return draft?.choice !== undefined;
   return hasDrawing || Boolean(draft?.audio);
 }
 
@@ -39,6 +41,7 @@ export async function buildSubmission(
     const answer: ItemSubmission = {};
     if (item.kind === "short_answer") answer.text = draft.text;
     if (item.kind === "fill_blank") answer.blanks = draft.blanks;
+    if (item.kind === "mcq" && draft.choice !== undefined) answer.choice = draft.choice;
     if (item.kind === "whiteboard" || item.kind === "teach_back") {
       const png = await canvases[item.id]?.exportPng();
       if (png) answer.png = await blobToBase64(png);

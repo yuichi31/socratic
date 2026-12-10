@@ -41,6 +41,8 @@ export interface Chapter {
   objectives?: string[];
   prerequisites?: string[];
   misconceptions?: string[];
+  /** Slides (0-based) after which a recap quiz follows. */
+  recap_after?: number[];
 }
 
 export interface Prerequisite {
@@ -71,12 +73,14 @@ export interface GenerationStatus {
   elapsed_s: number;
 }
 
+export type LectureLength = "short" | "medium" | "long";
+
 export interface GenerateRequest {
   prompt?: string;
   notes?: string;
   title?: string;
   depth?: Depth;
-  slide_count?: number;
+  length?: LectureLength;
 }
 
 export interface Misconception {
@@ -157,7 +161,7 @@ export interface ProjectUsage {
   cost_usd: number;
 }
 
-export type ItemKind = "short_answer" | "fill_blank" | "whiteboard" | "teach_back";
+export type ItemKind = "short_answer" | "fill_blank" | "whiteboard" | "teach_back" | "mcq";
 
 /** An assignment item as the server sends it (answers/rubric only after grading). */
 export interface PublicItem {
@@ -169,8 +173,12 @@ export interface PublicItem {
   code: boolean;
   hide_slide: boolean;
   blank_ids: string[];
+  concept?: string;
+  options?: string[]; // mcq
   rubric?: string;
   answers?: Record<string, string>;
+  correct?: number | null; // mcq, after grading
+  explanations?: string[]; // mcq, after grading: why each option is right or wrong
 }
 
 export interface ItemGrade {
@@ -183,12 +191,13 @@ export interface ItemGrade {
 
 export interface PublicAssignment {
   assignment_id: string;
-  kind: "checkpoint" | "final_exam";
+  kind: "checkpoint" | "recap" | "final_exam";
   chapter_id: string | null;
+  slide_range?: [number, number] | null; // recap: the slides it covers
   title: string;
   items: PublicItem[];
   status: "open" | "graded";
-  answers: Record<string, { text: string; blanks: Record<string, string>; transcript: string }>;
+  answers: Record<string, { text: string; blanks: Record<string, string>; transcript: string; choice?: number | null }>;
   grades: ItemGrade[];
   score: number | null;
   created_at: string;
@@ -202,6 +211,7 @@ export interface ItemSubmission {
   png?: string;
   audio?: string;
   audio_mime?: string;
+  choice?: number; // mcq
 }
 
 export interface Health {
@@ -278,6 +288,9 @@ export const api = {
   listAssignments: (id: string) => fetch(`/api/projects/${enc(id)}/assignments`).then((r) => json<PublicAssignment[]>(r)),
   createCheckpoint: (id: string, chapterId: string) =>
     fetch(`/api/projects/${enc(id)}/chapters/${enc(chapterId)}/checkpoint`, send("POST")).then((r) => json<PublicAssignment>(r)),
+  /** The recap quiz for the span of slides containing ``slide`` (the existing one if already written). */
+  createRecap: (id: string, slide: number) =>
+    fetch(`/api/projects/${enc(id)}/recap?slide=${slide}`, send("POST")).then((r) => json<PublicAssignment>(r)),
   createExam: (id: string, force = false) =>
     fetch(`/api/projects/${enc(id)}/exam${force ? "?force=true" : ""}`, send("POST")).then((r) => json<PublicAssignment>(r)),
   submit: (id: string, assignmentId: string, answers: Record<string, ItemSubmission>) =>
