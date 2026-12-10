@@ -19,14 +19,25 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from backend.config import ROLES
-from backend.ingestion import IngestionError, LibreOfficeNotFound, convert_pptx_to_pdf, ingest_pdf, merge_pdfs
+from backend.ingestion import (
+    IngestionError,
+    LibreOfficeNotFound,
+    convert_pptx_to_pdf,
+    generate_deck_with_llm,
+    ingest_generated_deck,
+    ingest_pdf,
+    merge_pdfs,
+    slides_from_notes,
+)
 from backend.ingestion.pdf import deck_key, slide_key
 from backend.ingestion.pptx import ConversionError
+from backend.llm.providers.base import ProviderError
 from backend.llm.router import ModelRouter
 from backend.llm.schemas import CanonicalMessage, TextPart
+from backend.llm.structured import StructuredOutputError
 from backend.services import Services
 from backend.state.manager import ProjectNotFound
-from backend.state.models import Citation, Diagram, ProjectState, SyllabusNode
+from backend.state.models import Citation, Depth, Diagram, Misconception, ProjectState, ReadinessSummary, SyllabusNode
 from backend.telemetry import tag
 
 router = APIRouter(prefix="/api")
@@ -49,6 +60,8 @@ class ProjectSummary(BaseModel):
     chapters_total: int = 0
     chapters_mastered: int = 0
     open_misconceptions: int = 0
+    mastery_score: int = 0
+    readiness_score: int = 0
     rolling_summary: str = ""
 
 
@@ -60,6 +73,8 @@ class SlideInfo(BaseModel):
 class ProjectDetail(ProjectSummary):
     slides: list[SlideInfo]
     syllabus: list[SyllabusNode]
+    misconceptions: list[Misconception] = []
+    readiness: ReadinessSummary
     baseline: str
     exam_unlocked: bool
     notes_markdown: str = ""
@@ -69,6 +84,14 @@ class ProjectDetail(ProjectSummary):
 
 class RenameProjectRequest(BaseModel):
     title: str = Field(min_length=1, max_length=120)
+
+
+class GenerateProjectRequest(BaseModel):
+    prompt: str = ""
+    notes: str = ""
+    title: Optional[str] = None
+    depth: Depth = "intuition"
+    slide_count: int = Field(default=6, ge=3, le=10)
 
 
 def services(request: Request) -> Services:
@@ -81,6 +104,15 @@ def _slug(name: str) -> str:
 
 
 def _summary_data(p: ProjectState) -> dict:
+    readiness = p.readiness_summary()
+    if p.syllabus:
+        ch_scores = [
+            c.mastery_score or (100 if c.mastery_status == "mastered" else (55 if c.mastery_status == "in_progress" else 0))
+            for c in p.syllabus
+        ]
+        mastery_score = round(sum(ch_scores) / len(ch_scores))
+    else:
+        mastery_score = 0
     return {
         "project_id": p.project_id,
         "title": p.title,
@@ -90,6 +122,8 @@ def _summary_data(p: ProjectState) -> dict:
         "chapters_total": len(p.syllabus),
         "chapters_mastered": sum(1 for c in p.syllabus if c.mastery_status == "mastered"),
         "open_misconceptions": len(p.open_misconceptions),
+        "mastery_score": mastery_score,
+        "readiness_score": readiness.readiness_score,
         "rolling_summary": p.rolling_summary,
     }
 
@@ -187,6 +221,8 @@ def get_project(project_id: str, request: Request):
         **_summary_data(project),
         slides=slides,
         syllabus=project.syllabus,
+        misconceptions=project.misconceptions,
+        readiness=project.readiness_summary(),
         baseline=project.baseline,
         exam_unlocked=project.all_chapters_mastered,
         notes_markdown=project.notes_markdown,
@@ -204,6 +240,78 @@ def project_usage(project_id: str, request: Request) -> dict:
     except ProjectNotFound:
         raise HTTPException(404, f"no project {project_id!r}")
     return svc.usage.project_usage(project_id)
+
+
+@router.post("/projects/generate", response_model=ProjectSummary, status_code=201)
+async def generate_project(body: GenerateProjectRequest, request: Request):
+    svc = services(request)
+    prompt = body.prompt.strip()
+    notes = body.notes.strip()
+    if not prompt and not notes:
+        raise HTTPException(422, "Provide a topic prompt or paste notes to generate slides.")
+
+    role = "scribe_fast" if svc.settings.model_for("scribe_fast") else "teacher_fast"
+    provider = svc.settings.provider_for(role)
+    has_llm = bool(svc.settings.model_for(role)) and (
+        provider == "mock" or (bool(svc.settings.gemini_api_key) and provider != "none")
+    )
+
+    custom_title = (body.title or "").strip() or None
+    seed_label = (
+        custom_title
+        or (prompt.splitlines()[0][:60] if prompt else "")
+        or (notes.splitlines()[0][:60] if notes else "")
+        or "topic"
+    )
+    project_id = _slug(seed_label)
+
+    if has_llm:
+        try:
+            with tag(project_id=project_id):
+                deck = await generate_deck_with_llm(
+                    svc.router,
+                    prompt=prompt,
+                    notes=notes,
+                    depth=body.depth,
+                    slide_count=body.slide_count,
+                )
+        except StructuredOutputError as exc:
+            if not notes:
+                raise HTTPException(502, f"Could not structure slides: {exc}")
+            deck = slides_from_notes(notes, title=custom_title, max_slides=body.slide_count)
+        except ProviderError as exc:
+            if not notes:
+                raise HTTPException(503, str(exc))
+            deck = slides_from_notes(notes, title=custom_title, max_slides=body.slide_count)
+    else:
+        if not notes:
+            raise HTTPException(
+                503,
+                "No Gemini key configured: paste Markdown notes to build slides locally, or add GEMINI_API_KEY to .env for prompt generation.",
+            )
+        deck = slides_from_notes(notes, title=custom_title, max_slides=body.slide_count)
+
+    if custom_title:
+        deck.title = custom_title[:80]
+
+    svc.state.create_project(project_id, USER_ID, title=deck.title[:80])
+    try:
+        with Session(svc.engine) as db:
+            _slides, chapters = ingest_generated_deck(USER_ID, project_id, deck, body.depth, svc.storage, db)
+            db.commit()
+    except Exception:
+        _cleanup_failed_upload(svc, project_id)
+        raise
+
+    def apply_syllabus(p: ProjectState) -> None:
+        p.title = deck.title[:80]
+        p.target_depth = body.depth
+        p.syllabus = chapters
+        if notes:
+            p.notes_markdown = notes[:8000]
+
+    updated, _ = svc.state.update_project(USER_ID, project_id, apply_syllabus)
+    return ProjectSummary(**_summary_data(updated))
 
 
 @router.post("/projects", response_model=ProjectSummary, status_code=201)

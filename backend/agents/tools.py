@@ -10,19 +10,32 @@ TeacherAgent handles it itself because it drives the anti-loop state machine.
 
 from __future__ import annotations
 
+import uuid
 from typing import Callable, Literal, Optional
 
 from pydantic import BaseModel, Field, ValidationError
 
+from backend.curriculum.progress import (
+    apply_calibration,
+    record_misconception,
+    resolve_misconception,
+    set_chapter_depth,
+)
 from backend.jobs.registry import JobRegistry
 from backend.llm.schemas import ToolCallPart, ToolDefinition
 from backend.state.manager import StateManager
-from backend.curriculum.progress import apply_calibration, record_misconception, set_chapter_depth
-from backend.state.models import ProjectState, SessionState
+from backend.state.models import AnnotationColor, AnnotationKind, ProjectState, SessionState, SlideAnnotation
 
 ASSESS = "record_turn_assessment"
 CALIBRATE = "set_calibration"
-SYNC_TOOLS = frozenset({ASSESS, CALIBRATE, "log_misconception", "update_syllabus_depth"})
+SYNC_TOOLS = frozenset({
+    ASSESS,
+    CALIBRATE,
+    "log_misconception",
+    "resolve_misconception",
+    "update_syllabus_depth",
+    "annotate_slide",
+})
 ASYNC_TOOLS = frozenset({"draw_diagram", "fact_check_slide"})
 
 
@@ -34,12 +47,17 @@ class RecordTurnAssessment(BaseModel):
         description="only when the answer is incorrect: the specific wrong belief it shows, in one sentence; "
         "otherwise empty",
     )
+    concept: str = Field(default="", description="optional key concept name being assessed")
 
 
 class LogMisconception(BaseModel):
     chapter_id: Optional[str] = None
     concept: str = Field(min_length=1)
     description: str = Field(min_length=1)
+
+
+class ResolveMisconception(BaseModel):
+    misconception_id: str = Field(min_length=1, description="id (e.g. misc_01) or concept name to mark resolved")
 
 
 class UpdateSyllabusDepth(BaseModel):
@@ -50,6 +68,17 @@ class UpdateSyllabusDepth(BaseModel):
 class SetCalibration(BaseModel):
     target_depth: Literal["intuition", "implementation", "math"]
     baseline: str = Field(default="", description="what the student already knows, in a sentence")
+
+
+class AnnotateSlide(BaseModel):
+    kind: AnnotationKind
+    x: float = Field(ge=0, le=1000, description="normalized 0..1000 horizontal center or start coordinate")
+    y: float = Field(ge=0, le=1000, description="normalized 0..1000 vertical center or start coordinate")
+    x2: Optional[float] = Field(default=None, ge=0, le=1000, description="width/end X in 0..1000 coords (box/highlight/arrow)")
+    y2: Optional[float] = Field(default=None, ge=0, le=1000, description="height/end Y in 0..1000 coords (box/highlight/arrow)")
+    label: str = Field(default="", description="short 1-5 word callout label")
+    color: AnnotationColor = "red"
+    clear_previous: bool = False
 
 
 class DrawDiagram(BaseModel):
@@ -65,8 +94,10 @@ class FactCheckSlide(BaseModel):
 ARG_MODELS: dict[str, type[BaseModel]] = {
     ASSESS: RecordTurnAssessment,
     "log_misconception": LogMisconception,
+    "resolve_misconception": ResolveMisconception,
     "update_syllabus_depth": UpdateSyllabusDepth,
     CALIBRATE: SetCalibration,
+    "annotate_slide": AnnotateSlide,
     "draw_diagram": DrawDiagram,
     "fact_check_slide": FactCheckSlide,
 }
@@ -75,9 +106,11 @@ _DESCRIPTIONS = {
     ASSESS: "Classify the student's latest answer to your last question. Call this before replying. "
     "If the answer is incorrect because of a specific wrong belief, state it in misconception.",
     "log_misconception": "Record a specific misconception the student showed, so it is reviewed later.",
+    "resolve_misconception": "Mark a previously logged misconception as resolved once the student demonstrates understanding.",
     "update_syllabus_depth": "Set the target depth for a chapter when the student asks for more or less depth.",
     CALIBRATE: "Record the student's target depth for the whole deck and what they already know. "
     "Call once calibration is done.",
+    "annotate_slide": "Draw a visual Zoom-style annotation directly over the current slide (circle, box, highlight, arrow, callout, or spotlight) using 0..1000 coordinates.",
     "draw_diagram": "Start drawing a diagram in the background. Returns immediately; keep talking.",
     "fact_check_slide": "Start a background fact-check of a claim on a slide that may be outdated or wrong. "
     "Returns immediately; keep talking.",
@@ -133,12 +166,28 @@ class ToolExecutor:
             payload.setdefault("slide_index", session.current_slide_index)  # where the student was looking
             job = self.jobs.dispatch(session, call.name, payload)
             return {"status": "dispatched", "job_id": job.job_id}
+        if isinstance(args, AnnotateSlide):
+            ann = SlideAnnotation(
+                annotation_id=f"ann_{uuid.uuid4().hex[:8]}",
+                slide_index=session.current_slide_index,
+                kind=args.kind,
+                x=args.x,
+                y=args.y,
+                x2=args.x2,
+                y2=args.y2,
+                label=args.label.strip()[:48],
+                color=args.color,
+                clear_previous=args.clear_previous,
+            )
+            return {"status": "annotated", "annotation": ann.model_dump()}
         if isinstance(args, LogMisconception):
             chapter_id = args.chapter_id or session.active_chapter_id
             return self.apply(
                 project,
                 lambda p: record_misconception(p, chapter_id, args.concept, args.description, session.current_slide_index),
             )
+        if isinstance(args, ResolveMisconception):
+            return self.apply(project, lambda p: resolve_misconception(p, args.misconception_id, True))
         if isinstance(args, UpdateSyllabusDepth):
             return self.apply(project, lambda p: set_chapter_depth(p, args.chapter_id, args.depth))
         if isinstance(args, SetCalibration):

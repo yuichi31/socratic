@@ -1,6 +1,7 @@
 import Markdown from "react-markdown";
 import type { Citation, Diagram } from "../api";
 import { IconExternalLink, IconFileText } from "./Icons";
+import { InlineDiagramCard } from "./InlineDiagramCard";
 
 interface Props {
   notes: string;
@@ -18,7 +19,10 @@ const VERDICT_LABEL: Record<Citation["verdict"], string> = {
 };
 
 /**
- * Background worker outputs: Scribe notes, web fact-checks of slide claims, and saved diagrams.
+ * Visual-first Notes tab:
+ *   - Inline visual diagrams (from Visual Worker & fenced ```mermaid blocks in Scribe notes)
+ *   - Grounded web fact-check citations
+ *   - Formatted Scribe Markdown takeaways
  */
 export function NotesPanel({ notes, citations, diagrams, onGoToSlide, onShowDiagram }: Props) {
   const empty = !notes.trim() && citations.length === 0 && diagrams.length === 0;
@@ -28,10 +32,30 @@ export function NotesPanel({ notes, citations, diagrams, onGoToSlide, onShowDiag
         <div className="empty-notes muted">
           <IconFileText size={22} />
           <p>
-            Notes appear here as you study: the tutor takes notes every few turns and when you move to a new chapter,
-            fact-checks slide claims on the web, and keeps the diagrams it draws.
+            Visual notes appear here as you study: the tutor summarizes key takeaways with diagrams every few turns,
+            fact-checks slide claims on the web, and saves sketches.
           </p>
         </div>
+      )}
+
+      {diagrams.length > 0 && (
+        <section className="notes-diagrams">
+          <h3>Visual diagrams</h3>
+          <div className="diagram-cards-grid">
+            {[...diagrams].reverse().map((d) => (
+              <InlineDiagramCard
+                key={d.diagram_id}
+                title={d.title}
+                caption={d.caption}
+                format={d.format}
+                source={d.source}
+                slideIndex={d.slide_index}
+                onGoToSlide={onGoToSlide}
+                onPinToBoard={() => onShowDiagram(d)}
+              />
+            ))}
+          </div>
+        </section>
       )}
 
       {citations.length > 0 && (
@@ -61,30 +85,22 @@ export function NotesPanel({ notes, citations, diagrams, onGoToSlide, onShowDiag
         </section>
       )}
 
-      {diagrams.length > 0 && (
-        <section>
-          <h3>Diagrams</h3>
-          <ul className="diagram-list">
-            {[...diagrams].reverse().map((d) => (
-              <li key={d.diagram_id}>
-                <button className="link" onClick={() => onShowDiagram(d)}>
-                  {d.title}
-                </button>
-                <span className="muted">
-                  {" "}
-                  · slide {d.slide_index + 1}
-                  {d.caption ? ` · ${d.caption}` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       {notes.trim() && (
         <section className="notes-markdown">
-          <h3>Notes</h3>
-          <Markdown>{notes}</Markdown>
+          <h3>Study notes</h3>
+          <Markdown
+            components={{
+              code({ className, children }) {
+                const raw = String(children).replace(/\n$/, "");
+                if (className?.includes("language-mermaid")) {
+                  return <InlineDiagramCard title="Concept map" format="mermaid" source={raw} />;
+                }
+                return <code className={className}>{children}</code>;
+              },
+            }}
+          >
+            {notes}
+          </Markdown>
         </section>
       )}
     </div>

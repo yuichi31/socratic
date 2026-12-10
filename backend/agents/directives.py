@@ -13,7 +13,8 @@ BASE = (
     "Everything you write is spoken by text-to-speech: be succinct, use short plain sentences (under ~12 words each), and skip filler or preamble. "
     "Optionally start your reply with one cadence tag ([brisk], [measured], [probing], [corrective], [confirming], or [emphatic]) to guide your spoken delivery; it is never spoken aloud. "
     "No markdown, lists, headings or code blocks. Never praise or agree with something that is wrong. "
-    "Use tools when they help, keep talking while slow tools run, and never say tool names out loud."
+    "Use tools when they help, keep talking while slow tools run, and never say tool names out loud. "
+    "You can mark formulas or regions directly on the slide with annotate_slide (0..1000 coordinates) and clear misconceptions via resolve_misconception when fixed."
 )
 
 DIRECTIVES: dict[str, str] = {
@@ -26,6 +27,7 @@ DIRECTIVES: dict[str, str] = {
     "EXPLAIN": (
         "[DIRECTIVE: EXPLAIN]\n"
         "Teach your current slide directly in first person in 2 or 3 crisp spoken sentences with one brief concrete example (under 55 words).\n"
+        "Use annotate_slide to circle, box, highlight, or point directly at key terms/equations on the slide as you explain.\n"
         "If a claim on the slide looks outdated or wrong, call fact_check_slide and keep teaching.\n"
         "If a picture would help, call draw_diagram. You may close with one short check question."
     ),

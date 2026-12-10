@@ -80,6 +80,7 @@ export function App() {
       darkMode={darkMode}
       onToggleDark={toggleDarkMode}
       onBack={() => open(null)}
+      onSelectProject={(id) => open(id)}
     />
   ) : (
     <ProjectPicker health={health} darkMode={darkMode} onToggleDark={toggleDarkMode} onOpen={open} />

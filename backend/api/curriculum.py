@@ -32,6 +32,10 @@ class DepthIn(BaseModel):
     depth: Depth
 
 
+class ResolveMisconceptionIn(BaseModel):
+    resolved: bool = True
+
+
 def curriculum(request: Request) -> CurriculumService:
     return CurriculumService(services(request), USER_ID)
 
@@ -71,6 +75,16 @@ async def calibrate(project_id: str, body: CalibrationIn, request: Request):
 async def set_depth(project_id: str, chapter_id: str, body: DepthIn, request: Request):
     project = await _call(_sync(curriculum(request).set_depth, project_id, chapter_id, body.depth))
     return project.chapter(chapter_id)
+
+
+@router.post("/misconceptions/{misconception_id}/resolve")
+async def resolve_misconception(project_id: str, misconception_id: str, body: ResolveMisconceptionIn, request: Request):
+    project = await _call(_sync(curriculum(request).resolve_misconception, project_id, misconception_id, body.resolved))
+    return {
+        "misconceptions": [m.model_dump() for m in project.misconceptions],
+        "open_misconceptions": len(project.open_misconceptions),
+        "readiness": project.readiness_summary().model_dump(),
+    }
 
 
 @router.get("/assignments")

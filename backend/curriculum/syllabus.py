@@ -12,6 +12,7 @@ from typing import Sequence
 from pydantic import BaseModel, Field
 
 from backend.curriculum import prompts
+from backend.curriculum.progress import sync_chapter_concepts
 from backend.ingestion.slides import Slide
 from backend.llm.router import ModelRouter
 from backend.llm.schemas import TextPart
@@ -85,16 +86,16 @@ def normalize_chapters(
     nodes = []
     for i, chapter in enumerate(kept):
         end = starts[i + 1] - 1 if i + 1 < len(kept) else total_slides - 1
-        nodes.append(
-            SyllabusNode(
-                chapter_id=f"ch_{i + 1}",
-                title=chapter.title.strip() or f"Chapter {i + 1}",
-                slide_range=(starts[i], end),
-                depth=depth,
-                summary=chapter.summary.strip(),
-                key_concepts=[k.strip() for k in chapter.key_concepts if k.strip()][:MAX_KEY_CONCEPTS],
-            )
+        node = SyllabusNode(
+            chapter_id=f"ch_{i + 1}",
+            title=chapter.title.strip() or f"Chapter {i + 1}",
+            slide_range=(starts[i], end),
+            depth=depth,
+            summary=chapter.summary.strip(),
+            key_concepts=[k.strip() for k in chapter.key_concepts if k.strip()][:MAX_KEY_CONCEPTS],
         )
+        sync_chapter_concepts(node)
+        nodes.append(node)
     return nodes
 
 

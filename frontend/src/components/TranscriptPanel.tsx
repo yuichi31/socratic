@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import type { TranscriptEntry } from "../session/useTutorSession";
+import type { InlineDiagramPayload, TranscriptEntry } from "../session/transcript";
 import { BrandMark, IconArrowDown, IconCheck, IconCopy, IconStop, SoundWave } from "./Icons";
+import { InlineDiagramCard } from "./InlineDiagramCard";
 
 interface Props {
   entries: TranscriptEntry[];
@@ -10,6 +11,8 @@ interface Props {
   playbackRate?: number;
   onStopSpeaking?: () => void;
   onQuickPrompt?: (text: string) => void;
+  onGoToSlide?: (index: number) => void;
+  onPinDiagram?: (diagram: InlineDiagramPayload) => void;
   canPrompt?: boolean;
 }
 
@@ -23,7 +26,7 @@ const QUICK_PROMPTS = [
  * Running seminar conversation:
  *   - Live speaking strip with waveform & Stop control
  *   - Auto-scroll on updates + floating "Latest" jump button when scrolled up
- *   - Copyable professor turns & clickable starter prompts
+ *   - Copyable professor turns, inline SVG/Mermaid visuals & clickable starter prompts
  */
 export function TranscriptPanel({
   entries,
@@ -33,6 +36,8 @@ export function TranscriptPanel({
   playbackRate = 1.2,
   onStopSpeaking,
   onQuickPrompt,
+  onGoToSlide,
+  onPinDiagram,
   canPrompt = false,
 }: Props) {
   const listRef = useRef<HTMLElement>(null);
@@ -142,10 +147,22 @@ export function TranscriptPanel({
                 </button>
               )}
             </div>
-            <p>
-              {e.text}
-              {e.interrupted && <em className="muted"> (interrupted)</em>}
-            </p>
+            {e.diagram ? (
+              <InlineDiagramCard
+                title={e.diagram.title}
+                caption={e.diagram.caption}
+                format={e.diagram.format}
+                source={e.diagram.source}
+                slideIndex={e.diagram.slideIndex}
+                onGoToSlide={onGoToSlide}
+                onPinToBoard={onPinDiagram ? () => onPinDiagram(e.diagram!) : undefined}
+              />
+            ) : (
+              <p>
+                {e.text}
+                {e.interrupted && <em className="muted"> (interrupted)</em>}
+              </p>
+            )}
           </div>
         ))}
 

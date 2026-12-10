@@ -43,7 +43,7 @@ from typing import Awaitable, Callable, Optional
 
 from pydantic import BaseModel
 
-from backend.agents.teacher import SentenceEvent, TeacherAgent, TurnDone
+from backend.agents.teacher import SentenceEvent, SlideAnnotationEvent, TeacherAgent, TurnDone
 from backend.jobs.registry import Job, JobContext
 from backend.llm.router import ModelCallError
 from backend.services import Services
@@ -390,6 +390,8 @@ class VoiceSession:
                             timings.first_sentence_ms = _ms(self._turn_start)
                         await self.send(p.SentenceMessage(turn_id=turn_id, seq=event.seq, text=event.text))
                         await queue.put(event)
+                    elif isinstance(event, SlideAnnotationEvent):
+                        await self.send(p.SlideAnnotationMessage(turn_id=turn_id, annotation=event.annotation))
                     else:
                         done.append(event)
             finally:

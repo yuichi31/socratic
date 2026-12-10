@@ -18,7 +18,7 @@ import { Mic } from "../audio/mic";
 import { PcmPlayer } from "../audio/player";
 import { Recorder } from "../audio/recorder";
 import { blobToBase64, bytesToBase64 } from "../audio/wav";
-import type { ClientMessage, ServerMessage, SessionStats, TutorMode } from "../protocol";
+import type { ClientMessage, ServerMessage, SessionStats, SlideAnnotation, TutorMode } from "../protocol";
 import { renderDiagram, type RenderedDiagram } from "../whiteboard/diagrams";
 import { upsertJob, type JobView } from "./jobs";
 import { appendTutorText, markInterrupted, type TranscriptEntry } from "./transcript";
@@ -53,6 +53,7 @@ export interface SessionView {
   stats: SessionStats | null;
   retryText: string | null; // what to resend when the last turn failed before the tutor spoke
   pendingDiagrams: PendingDiagram[];
+  slideAnnotations: Record<number, SlideAnnotation[]>;
 }
 
 const INITIAL: SessionView = {
@@ -72,6 +73,7 @@ const INITIAL: SessionView = {
   stats: null,
   retryText: null,
   pendingDiagrams: [],
+  slideAnnotations: {},
 };
 
 const RATE_KEY = "socratic:playbackRate";
@@ -315,8 +317,22 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
         void renderForCheck(msg.job_id, msg.attempt, msg.format, msg.source);
         break;
       case "diagram":
-        void queueDiagram(msg.job_id, msg.attempt, msg.format, msg.source, msg.title, msg.caption);
+        void queueDiagram(msg.job_id, msg.attempt, msg.diagram_id, msg.slide_index, msg.format, msg.source, msg.title, msg.caption);
         break;
+      case "slide_annotation": {
+        const ann = msg.annotation;
+        setView((v) => {
+          const existing = ann.clear_previous ? [] : (v.slideAnnotations[ann.slide_index] ?? []);
+          return {
+            ...v,
+            slideAnnotations: {
+              ...v.slideAnnotations,
+              [ann.slide_index]: [...existing, ann],
+            },
+          };
+        });
+        break;
+      }
       case "stats": {
         const { type: _type, ...stats } = msg;
         setView((v) => ({ ...v, stats }));
@@ -340,18 +356,35 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
   }
 
   async function queueDiagram(
-    jobId: string, attempt: number, format: "mermaid" | "svg", source: string, title: string, caption: string,
+    jobId: string,
+    attempt: number,
+    diagramId: string,
+    slideIndex: number,
+    format: "mermaid" | "svg",
+    source: string,
+    title: string,
+    caption: string,
   ) {
     const key = `${jobId}:${attempt}`;
-    try {
-      const rendered = renders.current.get(key) ?? (await renderDiagram(format, source));
-      for (const cached of renders.current.keys()) {
-        if (cached.startsWith(`${jobId}:`)) renders.current.delete(cached);
-      }
-      setView((v) => ({ ...v, pendingDiagrams: [...v.pendingDiagrams, { key, title, caption, rendered }] }));
-    } catch (err) {
-      pushError(`Couldn't show the diagram: ${err instanceof Error ? err.message : String(err)}`);
+    for (const cached of renders.current.keys()) {
+      if (cached.startsWith(`${jobId}:`)) renders.current.delete(cached);
     }
+    const id = `diag:${diagramId || key}`;
+    setView((v) => {
+      if (v.transcript.some((entry) => entry.id === id)) return v;
+      return {
+        ...v,
+        transcript: [
+          ...v.transcript,
+          {
+            id,
+            role: "tutor",
+            text: caption || title,
+            diagram: { diagramId, format, source, title, caption, slideIndex },
+          },
+        ],
+      };
+    });
   }
 
   // --- connection ----------------------------------------------------------
@@ -677,6 +710,15 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     send({ type: "debrief", assignment_id: assignmentId });
   }, [clearSlideTimer, interruptTutor, send]);
 
+  const clearProfessorAnnotations = useCallback((slideIndex: number) => {
+    setView((v) => {
+      if (!v.slideAnnotations[slideIndex]) return v;
+      const next = { ...v.slideAnnotations };
+      delete next[slideIndex];
+      return { ...v, slideAnnotations: next };
+    });
+  }, []);
+
   /** Turn the VAD mic off (e.g. while recording a teach-back, so it isn't sent to the tutor). */
   const stopMic = useCallback(async () => {
     cancelPushToTalk();
@@ -690,6 +732,6 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     view, playbackRate, setPlaybackRate, autoNarrate, setAutoNarrate, voice, setVoice,
     speaking, stopSpeaking, ptt, pttHint, isPttHeld, startPushToTalk, stopPushToTalk, cancelPushToTalk,
     audioBlocked, unlockAudio, narrateCurrentSlide, sendText, toggleMic, goToSlide, setMode, sendWhiteboard,
-    dismissErrors, debrief, stopMic, retry, reconnect, showDiagram, diagramsPlaced,
+    dismissErrors, debrief, stopMic, retry, reconnect, showDiagram, diagramsPlaced, clearProfessorAnnotations,
   };
 }

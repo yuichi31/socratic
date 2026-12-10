@@ -24,7 +24,7 @@ from typing import Annotated, Literal, Optional, Union
 
 from pydantic import BaseModel, Field, TypeAdapter
 
-from backend.state.models import TutorMode
+from backend.state.models import SlideAnnotation, TutorMode
 
 # client -> server
 
@@ -192,6 +192,14 @@ class DiagramReady(BaseModel):
     caption: str = ""
 
 
+class SlideAnnotationMessage(BaseModel):
+    """A visual annotation drawn directly on top of the slide by the professor."""
+
+    type: Literal["slide_annotation"] = "slide_annotation"
+    turn_id: str
+    annotation: SlideAnnotation
+
+
 class TurnStats(BaseModel):
     turn_id: str
     stt_ms: Optional[float] = None
@@ -219,7 +227,7 @@ class StatsMessage(BaseModel):
 
 ServerMessage = Union[
     SessionInfo, StateUpdate, TranscriptMessage, SentenceMessage, AudioMessage, TurnEnd, Interrupted, ErrorMessage,
-    JobUpdate, DiagramRender, DiagramReady, StatsMessage,
+    JobUpdate, DiagramRender, DiagramReady, SlideAnnotationMessage, StatsMessage,
 ]
 
 CLIENT_TYPES = (
@@ -227,5 +235,5 @@ CLIENT_TYPES = (
 )
 SERVER_TYPES = (
     "session", "state", "transcript", "sentence", "audio", "turn_end", "interrupted", "error",
-    "job", "diagram_render", "diagram", "stats",
+    "job", "diagram_render", "diagram", "slide_annotation", "stats",
 )

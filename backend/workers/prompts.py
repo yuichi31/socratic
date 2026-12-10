@@ -78,7 +78,8 @@ def notes_prompt(chapter_title: str, existing_bullets: list[str], transcript: st
         "Write 0-5 NEW bullet points capturing what the student should remember from this stretch: key ideas in "
         "one sentence each, with the analogy or example used when there was one. Add a bullet starting "
         "'Watch out:' for any mistake the student made and its correction. Do not repeat existing notes. "
-        "Return an empty list if nothing new was taught."
+        "Return an empty list if nothing new was taught. "
+        "Optionally also include `diagram_mermaid` (a compact 3-6 node `flowchart LR` or empty string if not needed, no fences) when a visual relationship helps."
     )
 
 

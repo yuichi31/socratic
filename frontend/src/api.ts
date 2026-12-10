@@ -9,11 +9,22 @@ export interface ProjectSummary {
   chapters_total?: number;
   chapters_mastered?: number;
   open_misconceptions?: number;
+  mastery_score?: number;
+  readiness_score?: number;
   rolling_summary?: string;
 }
 
 export type Depth = "intuition" | "implementation" | "math";
 export const DEPTHS: Depth[] = ["intuition", "implementation", "math"];
+
+export interface ConceptMastery {
+  concept_id: string;
+  name: string;
+  score: number;
+  attempts: number;
+  correct: number;
+  last_assessed_at?: string | null;
+}
 
 export interface Chapter {
   chapter_id: string;
@@ -21,8 +32,32 @@ export interface Chapter {
   slide_range: [number, number];
   depth: Depth;
   mastery_status: "not_started" | "in_progress" | "mastered";
+  mastery_score?: number;
   summary: string;
   key_concepts: string[];
+  concepts?: ConceptMastery[];
+}
+
+export interface Misconception {
+  id: string;
+  chapter_id: string;
+  concept: string;
+  description: string;
+  status: "open" | "resolved";
+  logged_at_slide?: number | null;
+}
+
+export interface ReadinessSummary {
+  readiness_score: number;
+  chapters_mastered: number;
+  chapters_total: number;
+  concepts_total: number;
+  concepts_mastered: number;
+  concepts_developing: number;
+  concepts_weak: number;
+  open_misconceptions: number;
+  resolved_misconceptions: number;
+  recommended_action: string;
 }
 
 export interface Citation {
@@ -49,6 +84,8 @@ export interface ProjectDetail extends ProjectSummary {
   rolling_summary: string;
   open_misconceptions: number;
   syllabus: Chapter[];
+  misconceptions?: Misconception[];
+  readiness?: ReadinessSummary;
   target_depth: Depth | null;
   baseline: string;
   exam_unlocked: boolean;
@@ -165,6 +202,8 @@ export const api = {
     if (title?.trim()) form.append("title", title.trim());
     return fetch("/api/projects", { method: "POST", body: form }).then((r) => json<ProjectSummary>(r));
   },
+  generateProject: (payload: { prompt?: string; notes?: string; title?: string; depth?: Depth; slide_count?: number }) =>
+    fetch("/api/projects/generate", send("POST", payload)).then((r) => json<ProjectSummary>(r)),
   renameProject: (id: string, title: string) =>
     fetch(`/api/projects/${enc(id)}`, send("PATCH", { title })).then((r) => json<ProjectSummary>(r)),
   deleteProject: async (id: string): Promise<void> => {
@@ -185,6 +224,10 @@ export const api = {
     fetch(`/api/projects/${enc(id)}/calibration`, send("PUT", { target_depth, baseline })).then((r) => json<unknown>(r)),
   setDepth: (id: string, chapterId: string, depth: Depth) =>
     fetch(`/api/projects/${enc(id)}/chapters/${enc(chapterId)}/depth`, send("PUT", { depth })).then((r) => json<Chapter>(r)),
+  resolveMisconception: (id: string, misconceptionId: string, resolved = true) =>
+    fetch(`/api/projects/${enc(id)}/misconceptions/${enc(misconceptionId)}/resolve`, send("POST", { resolved })).then((r) =>
+      json<{ misconceptions: Misconception[]; open_misconceptions: number; readiness: ReadinessSummary }>(r),
+    ),
   listAssignments: (id: string) => fetch(`/api/projects/${enc(id)}/assignments`).then((r) => json<PublicAssignment[]>(r)),
   createCheckpoint: (id: string, chapterId: string) =>
     fetch(`/api/projects/${enc(id)}/chapters/${enc(chapterId)}/checkpoint`, send("POST")).then((r) => json<PublicAssignment>(r)),

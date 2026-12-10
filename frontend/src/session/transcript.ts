@@ -1,10 +1,20 @@
 // Transcript state updates. Pure; tested in transcript.test.ts.
 
+export interface InlineDiagramPayload {
+  diagramId: string;
+  format: "mermaid" | "svg";
+  source: string;
+  title: string;
+  caption: string;
+  slideIndex: number;
+}
+
 export interface TranscriptEntry {
   id: string; // `${turn_id}:${role}`
   role: "student" | "tutor";
   text: string;
   interrupted?: boolean;
+  diagram?: InlineDiagramPayload;
 }
 
 /** Add one streamed sentence to the tutor's entry for this turn. */

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { api, type Chapter } from "../api";
+import type { SlideAnnotation } from "../protocol";
 import {
   IconChevronLeft,
   IconChevronRight,
@@ -16,6 +17,7 @@ interface Props {
   index: number;
   total: number;
   chapters?: Chapter[];
+  professorAnnotations?: SlideAnnotation[];
   annotating?: boolean;
   boardOpen?: boolean;
   filmstripOpen?: boolean;
@@ -24,19 +26,21 @@ interface Props {
   onNarrate?: () => void;
   onToggleAnnotate?: () => void;
   onSendAnnotation?: (png: Blob, summary?: string) => Promise<void> | void;
+  onClearProfessorAnnotations?: () => void;
   onToggleFilmstrip?: () => void;
   onToggleFocus?: () => void;
 }
 
 /**
  * Keynote-grade slide stage with directional flip animations, edge hover chevrons,
- * interactive chapter-aware scrubber, collapsible filmstrip drawer, and slide ink overlay.
+ * interactive chapter-aware scrubber, collapsible filmstrip drawer, and Zoom slide ink overlay.
  */
 export function SlideViewer({
   projectId,
   index,
   total,
   chapters = [],
+  professorAnnotations = [],
   annotating = false,
   boardOpen = false,
   filmstripOpen = false,
@@ -45,6 +49,7 @@ export function SlideViewer({
   onNarrate,
   onToggleAnnotate,
   onSendAnnotation,
+  onClearProfessorAnnotations,
   onToggleFilmstrip,
   onToggleFocus,
 }: Props) {
@@ -171,6 +176,8 @@ export function SlideViewer({
                 active={annotating}
                 slideIndex={index}
                 imgRef={imgRef}
+                professorAnnotations={professorAnnotations}
+                onClearProfessorAnnotations={onClearProfessorAnnotations}
                 onSend={onSendAnnotation}
                 onClose={onToggleAnnotate}
               />

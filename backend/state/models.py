@@ -18,6 +18,8 @@ from backend.llm.schemas import CanonicalMessage
 Depth = Literal["intuition", "implementation", "math"]
 MasteryStatus = Literal["not_started", "in_progress", "mastered"]
 Assessment = Literal["correct", "partial", "incorrect", "no_idea"]
+AnnotationKind = Literal["circle", "box", "highlight", "arrow", "callout", "spotlight"]
+AnnotationColor = Literal["teal", "red", "amber", "blue"]
 
 MAX_RECENT_TURNS = 8
 
@@ -30,14 +32,51 @@ class TutorMode(str, Enum):
     ASSIGNMENT_DEBRIEF = "ASSIGNMENT_DEBRIEF"
 
 
+class ConceptMastery(BaseModel):
+    concept_id: str
+    name: str
+    score: int = Field(default=0, ge=0, le=100)
+    attempts: int = 0
+    correct: int = 0
+    last_assessed_at: Optional[str] = None
+
+
+class SlideAnnotation(BaseModel):
+    annotation_id: str
+    slide_index: int = Field(ge=0)
+    kind: AnnotationKind
+    x: float = Field(ge=0, le=1000)
+    y: float = Field(ge=0, le=1000)
+    x2: Optional[float] = Field(default=None, ge=0, le=1000)
+    y2: Optional[float] = Field(default=None, ge=0, le=1000)
+    label: str = ""
+    color: AnnotationColor = "red"
+    clear_previous: bool = False
+
+
+class ReadinessSummary(BaseModel):
+    readiness_score: int = Field(default=0, ge=0, le=100)
+    chapters_mastered: int = 0
+    chapters_total: int = 0
+    concepts_total: int = 0
+    concepts_mastered: int = 0
+    concepts_developing: int = 0
+    concepts_weak: int = 0
+    open_misconceptions: int = 0
+    resolved_misconceptions: int = 0
+    recommended_action: str = ""
+
+
 class SyllabusNode(BaseModel):
     chapter_id: str
     title: str
     slide_range: tuple[int, int]  # inclusive, 0-based slide indexes
     depth: Depth = "intuition"
     mastery_status: MasteryStatus = "not_started"
+    mastery_score: int = Field(default=0, ge=0, le=100)
     summary: str = ""
     key_concepts: list[str] = Field(default_factory=list)  # also biases speech recognition
+    concepts: list[ConceptMastery] = Field(default_factory=list)
 
 
 class Misconception(BaseModel):
@@ -117,6 +156,74 @@ class ProjectState(BaseModel):
     @property
     def all_chapters_mastered(self) -> bool:
         return bool(self.syllabus) and all(c.mastery_status == "mastered" for c in self.syllabus)
+
+    def readiness_summary(self) -> ReadinessSummary:
+        open_misc = len(self.open_misconceptions)
+        resolved_misc = sum(1 for m in self.misconceptions if m.status == "resolved")
+        chapters_total = len(self.syllabus)
+        chapters_mastered = sum(1 for c in self.syllabus if c.mastery_status == "mastered")
+
+        concepts_total = 0
+        concepts_mastered = 0
+        concepts_developing = 0
+        concepts_weak = 0
+        chapter_scores: list[int] = []
+
+        for c in self.syllabus:
+            fallback_score = 100 if c.mastery_status == "mastered" else (55 if c.mastery_status == "in_progress" else 0)
+            ch_score = max(c.mastery_score, fallback_score) if c.mastery_status == "mastered" else (c.mastery_score or fallback_score)
+            chapter_scores.append(ch_score)
+
+            if c.concepts:
+                for cm in c.concepts:
+                    concepts_total += 1
+                    score = cm.score if (cm.attempts > 0 or cm.score > 0) else fallback_score
+                    if score >= 80:
+                        concepts_mastered += 1
+                    elif score >= 50:
+                        concepts_developing += 1
+                    elif cm.attempts > 0 or c.mastery_status != "not_started":
+                        concepts_weak += 1
+            else:
+                for _ in c.key_concepts:
+                    concepts_total += 1
+                    if fallback_score >= 80:
+                        concepts_mastered += 1
+                    elif fallback_score >= 50:
+                        concepts_developing += 1
+
+        if chapter_scores:
+            base_score = round(sum(chapter_scores) / len(chapter_scores))
+        else:
+            base_score = 0
+        penalty = min(25, open_misc * 6)
+        readiness_score = max(0, min(100, base_score - penalty))
+
+        exam_passed = any(a.kind == "final_exam" and a.status == "graded" and (a.score or 0) >= 0.8 for a in self.assignments)
+        if not self.syllabus:
+            action = "Build the course outline to unlock subtopic tracking, checkpoints, and exam readiness."
+        elif open_misc > 0:
+            action = f"Drill and clear {open_misc} open misconception{'s' if open_misc != 1 else ''} before testing."
+        elif chapters_mastered < chapters_total:
+            next_ch = next((c for c in self.syllabus if c.mastery_status != "mastered"), self.syllabus[0])
+            action = f'Study "{next_ch.title}" and pass its checkpoint (80%+) to master it.'
+        elif not exam_passed:
+            action = "All chapters mastered — start the Final Exam with spoken teach-back."
+        else:
+            action = "Ready! Review any lower-scoring subtopics to lock in long-term retention."
+
+        return ReadinessSummary(
+            readiness_score=readiness_score,
+            chapters_mastered=chapters_mastered,
+            chapters_total=chapters_total,
+            concepts_total=concepts_total,
+            concepts_mastered=concepts_mastered,
+            concepts_developing=concepts_developing,
+            concepts_weak=concepts_weak,
+            open_misconceptions=open_misc,
+            resolved_misconceptions=resolved_misc,
+            recommended_action=action,
+        )
 
 
 # A turn record is a canonical message tagged with its turn_id.

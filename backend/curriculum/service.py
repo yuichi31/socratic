@@ -21,7 +21,9 @@ from backend.curriculum.models import Answer, Assignment
 from backend.curriculum.progress import (
     MASTERY_THRESHOLD,
     apply_calibration,
+    record_concept_evidence,
     record_misconception,
+    resolve_misconception as mark_misconception_resolved,
     set_chapter_depth,
     update_mastery,
 )
@@ -92,6 +94,12 @@ class CurriculumService:
             raise CurriculumError(outcome["error"])
         return project
 
+    def resolve_misconception(self, project_id: str, misconception_id: str, resolved: bool = True) -> ProjectState:
+        project, outcome = self._update(project_id, lambda p: mark_misconception_resolved(p, misconception_id, resolved))
+        if outcome["status"] == "not_found":
+            raise CurriculumError(f"unknown misconception {misconception_id!r}")
+        return project
+
     # assignments
 
     async def create_checkpoint(self, project_id: str, chapter_id: str) -> Assignment:
@@ -136,10 +144,19 @@ class CurriculumService:
                 raise CurriculumError("this assignment was already graded; start a new one")
             chapter_id = stored.chapter_id or EXAM_CHAPTER
             grades = []
+            ch = p.chapter(stored.chapter_id) if stored.chapter_id else None
             for g in graded:
                 if g.misconception:
                     logged = record_misconception(p, chapter_id, *g.misconception)
                     g.grade.misconception_id = logged["misconception_id"]
+                    if stored.chapter_id:
+                        record_concept_evidence(p, stored.chapter_id, g.misconception[0], g.grade.score)
+                elif ch:
+                    item = stored.item(g.grade.item_id)
+                    if item:
+                        matched = next((kc for kc in ch.key_concepts if kc.lower() in item.prompt.lower()), None)
+                        if matched:
+                            record_concept_evidence(p, stored.chapter_id, matched, g.grade.score)
                 grades.append(g.grade)
             stored.answers, stored.grades = answers, grades
             stored.score = sum(g.score for g in grades) / len(grades)

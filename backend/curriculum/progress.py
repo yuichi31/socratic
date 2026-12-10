@@ -7,12 +7,34 @@ there is exactly one implementation of each rule. Callers persist with
 
 from __future__ import annotations
 
+import re
+from datetime import datetime, timezone
 from typing import Optional
 
-from backend.state.models import Depth, Misconception, ProjectState
+from backend.state.models import ConceptMastery, Depth, Misconception, ProjectState, SyllabusNode
 
 MASTERY_THRESHOLD = 0.8  # checkpoint score at or above this masters the chapter
 DEPTHS: tuple[Depth, ...] = ("intuition", "implementation", "math")
+
+
+def _concept_slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", name.strip().lower()).strip("_")[:48] or "concept"
+
+
+def sync_chapter_concepts(chapter: SyllabusNode) -> None:
+    """Ensure every string in ``chapter.key_concepts`` has a ``ConceptMastery`` entry."""
+    existing = {c.name.strip().lower() for c in chapter.concepts}
+    seen_ids = {c.concept_id for c in chapter.concepts}
+    for term in chapter.key_concepts:
+        clean = term.strip()
+        if not clean or clean.lower() in existing:
+            continue
+        cid = _concept_slug(clean)
+        if cid in seen_ids:
+            cid = f"{cid}_{len(chapter.concepts) + 1}"
+        seen_ids.add(cid)
+        existing.add(clean.lower())
+        chapter.concepts.append(ConceptMastery(concept_id=cid, name=clean))
 
 
 def record_misconception(
@@ -32,6 +54,62 @@ def record_misconception(
     )
     project.misconceptions.append(misconception)
     return {"status": "logged", "misconception_id": misconception.id}
+
+
+def resolve_misconception(project: ProjectState, misconception_id: str, resolved: bool = True) -> dict:
+    """Mark a logged misconception resolved (or reopen it), matching by id or concept name."""
+    target = misconception_id.strip().lower()
+    for m in project.misconceptions:
+        if m.id.lower() == target or m.concept.strip().lower() == target:
+            m.status = "resolved" if resolved else "open"
+            return {"status": m.status, "misconception_id": m.id, "concept": m.concept}
+    return {"status": "not_found", "misconception_id": misconception_id}
+
+
+def _recompute_chapter_score(chapter: SyllabusNode) -> None:
+    assessed = [c.score for c in chapter.concepts if c.attempts > 0 or c.score > 0]
+    if assessed:
+        mean_score = round(sum(assessed) / len(assessed))
+        chapter.mastery_score = max(chapter.mastery_score, mean_score) if chapter.mastery_status == "mastered" else mean_score
+
+
+def record_concept_evidence(
+    project: ProjectState, chapter_id: Optional[str], concept_name: str, score: float
+) -> dict:
+    """Record probe or checkpoint evidence for one subtopic/concept inside a chapter."""
+    chapter = project.chapter(chapter_id) if chapter_id else (project.syllabus[0] if project.syllabus else None)
+    if chapter is None:
+        return {"status": "no_chapter"}
+    sync_chapter_concepts(chapter)
+    needle = concept_name.strip()
+    if not needle:
+        return {"status": "skipped"}
+
+    lower = needle.lower()
+    target = next(
+        (c for c in chapter.concepts if c.name.strip().lower() == lower or lower in c.name.strip().lower() or c.name.strip().lower() in lower),
+        None,
+    )
+    if target is None:
+        cid = _concept_slug(needle)
+        if any(c.concept_id == cid for c in chapter.concepts):
+            cid = f"{cid}_{len(chapter.concepts) + 1}"
+        target = ConceptMastery(concept_id=cid, name=needle[:64])
+        chapter.concepts.append(target)
+        if len(chapter.key_concepts) < 10 and needle not in chapter.key_concepts:
+            chapter.key_concepts.append(needle[:64])
+
+    pct = max(0, min(100, round(score * 100)))
+    target.score = pct if target.attempts == 0 else max(0, min(100, round(0.45 * target.score + 0.55 * pct)))
+    target.attempts += 1
+    if score >= MASTERY_THRESHOLD:
+        target.correct += 1
+    target.last_assessed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    if chapter.mastery_status == "not_started":
+        chapter.mastery_status = "in_progress"
+    _recompute_chapter_score(chapter)
+    return {"status": "updated", "concept_id": target.concept_id, "score": target.score, "chapter_score": chapter.mastery_score}
 
 
 def set_chapter_depth(project: ProjectState, chapter_id: str, depth: Depth) -> dict:
@@ -58,6 +136,12 @@ def update_mastery(project: ProjectState, chapter_id: str, score: float) -> str:
     chapter = project.chapter(chapter_id)
     if chapter is None:
         return "unknown"
+    pct = max(0, min(100, round(score * 100)))
+    chapter.mastery_score = max(chapter.mastery_score, pct)
+    sync_chapter_concepts(chapter)
+    for cm in chapter.concepts:
+        if cm.attempts == 0:
+            cm.score = max(cm.score, pct)
     if score >= MASTERY_THRESHOLD:
         chapter.mastery_status = "mastered"
     elif chapter.mastery_status != "mastered":

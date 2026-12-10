@@ -48,7 +48,7 @@ from backend.agents.directives import directive_text
 from backend.agents.policy import Transition, apply_assessment, next_mode_after_reply
 from backend.agents.sentences import SentenceSplitter
 from backend.agents.tools import ASSESS, CALIBRATE, ToolExecutor, parse_args, tool_definitions
-from backend.curriculum.progress import record_misconception
+from backend.curriculum.progress import record_concept_evidence, record_misconception
 from backend.jobs.registry import JobRegistry
 from backend.llm.history import strip_images, trim_and_sanitize_turns
 from backend.llm.providers.base import ProviderError
@@ -66,7 +66,7 @@ from backend.llm.schemas import (
     ToolResultPart,
 )
 from backend.state.manager import StateManager
-from backend.state.models import MAX_RECENT_TURNS, Assessment, ProjectState, SessionState, TutorMode
+from backend.state.models import MAX_RECENT_TURNS, Assessment, ProjectState, SessionState, SlideAnnotation, TutorMode
 
 MAX_REPLY_STEPS = 4
 
@@ -97,11 +97,17 @@ class SentenceEvent:
 
 
 @dataclass(frozen=True)
+class SlideAnnotationEvent:
+    turn_id: str
+    annotation: SlideAnnotation
+
+
+@dataclass(frozen=True)
 class TurnDone:
     result: TeacherTurnResult
 
 
-TurnEvent = Union[SentenceEvent, TurnDone]
+TurnEvent = Union[SentenceEvent, SlideAnnotationEvent, TurnDone]
 
 
 @dataclass
@@ -230,17 +236,26 @@ class TeacherAgent:
                 "probe_attempt": transition.attempt,
                 "circuit_breaker": transition.tripped,
             }
-            if args.assessment == "incorrect" and args.misconception.strip():
-                session = turn.ctx.session
-                logged = self.tools.apply(
-                    turn.ctx.project,
-                    lambda p: record_misconception(
-                        p, session.active_chapter_id, args.misconception.strip()[:80], args.misconception.strip(),
-                        session.current_slide_index,
-                    ),
-                )
-                outcome["misconception"] = logged.get("status")
-                turn.result.misconception_logged = True
+            session = turn.ctx.session
+            has_misconception = args.assessment == "incorrect" and bool(args.misconception.strip())
+            concept_name = (args.concept or "").strip() or (args.misconception.strip()[:48] if has_misconception else "")
+            if has_misconception or concept_name:
+                score_map = {"correct": 1.0, "partial": 0.55, "incorrect": 0.2, "no_idea": 0.1}
+                def _apply_eval(p: ProjectState) -> dict:
+                    res: dict = {}
+                    if has_misconception:
+                        res = record_misconception(
+                            p, session.active_chapter_id, args.misconception.strip()[:80], args.misconception.strip(),
+                            session.current_slide_index,
+                        )
+                    if concept_name:
+                        res["concept"] = record_concept_evidence(p, session.active_chapter_id, concept_name, score_map[args.assessment])
+                    return res
+
+                logged = self.tools.apply(turn.ctx.project, _apply_eval)
+                if has_misconception:
+                    outcome["misconception"] = logged.get("status")
+                    turn.result.misconception_logged = True
             outcome["next_instruction"] = directive_text(transition.directive, turn.result.misconception_logged)
             return outcome
 
@@ -250,8 +265,9 @@ class TeacherAgent:
             turn.result.assessment = transition.assessment
             turn.result.tripped = transition.tripped
 
-    async def _reply_phase(self, turn: _Turn) -> AsyncIterator[SentenceEvent]:
+    async def _reply_phase(self, turn: _Turn) -> AsyncIterator[Union[SentenceEvent, SlideAnnotationEvent]]:
         tools = tool_definitions(exclude=frozenset({ASSESS}))
+        pending_annotations: list[SlideAnnotation] = []
 
         def handle(call: ToolCallPart) -> dict:
             if call.name == ASSESS:
@@ -259,6 +275,8 @@ class TeacherAgent:
             outcome = self.tools.execute(call, turn.ctx.project, turn.ctx.session)
             if call.name == CALIBRATE and outcome.get("status") == "calibrated":
                 turn.result.calibrated = True
+            if call.name == "annotate_slide" and outcome.get("status") == "annotated":
+                pending_annotations.append(SlideAnnotation.model_validate(outcome["annotation"]))
             return outcome
 
         chapter = (
@@ -305,6 +323,9 @@ class TeacherAgent:
             if not message.tool_calls:
                 break
             self._run_tool_calls(turn, message, handle)
+            for ann in pending_annotations:
+                yield SlideAnnotationEvent(turn.turn_id, ann)
+            pending_annotations.clear()
 
     def _finish(self, turn: _Turn) -> None:
         session, result = turn.ctx.session, turn.result

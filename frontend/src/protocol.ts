@@ -53,10 +53,26 @@ export type ServerMessage =
       title: string;
       caption: string;
     }
+  | { type: "slide_annotation"; turn_id: string; annotation: SlideAnnotation }
   | ({ type: "stats" } & SessionStats);
 
 export type JobStatus = "dispatched" | "completed" | "failed" | "cancelled";
 export type DiagramFormat = "mermaid" | "svg";
+export type AnnotationKind = "circle" | "box" | "highlight" | "arrow" | "callout" | "spotlight";
+export type AnnotationColor = "teal" | "red" | "amber" | "blue";
+
+export interface SlideAnnotation {
+  annotation_id: string;
+  slide_index: number;
+  kind: AnnotationKind;
+  x: number;
+  y: number;
+  x2?: number | null;
+  y2?: number | null;
+  label?: string;
+  color: AnnotationColor;
+  clear_previous?: boolean;
+}
 
 export interface TurnStats {
   turn_id: string;

@@ -31,6 +31,7 @@ GENERAL_HEADING = "General"
 
 class NoteBullets(BaseModel):
     bullets: list[str] = Field(default_factory=list)
+    diagram_mermaid: str = ""
 
 
 class SessionSummary(BaseModel):
@@ -39,7 +40,10 @@ class SessionSummary(BaseModel):
 
 NOTES_SCHEMA = {
     "type": "object",
-    "properties": {"bullets": {"type": "array", "items": {"type": "string"}}},
+    "properties": {
+        "bullets": {"type": "array", "items": {"type": "string"}},
+        "diagram_mermaid": {"type": "string"},
+    },
     "required": ["bullets"],
 }
 SUMMARY_SCHEMA = {"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"]}
@@ -82,6 +86,25 @@ def merge_notes(markdown: str, heading: str, bullets: Sequence[str]) -> str:
     return markdown[: match.start(2)] + new_body + ("\n" if match.end(2) < len(markdown) else "") + markdown[match.end(2):].lstrip("\n")
 
 
+def merge_diagram_note(markdown: str, heading: str, mermaid: str) -> str:
+    """Append a compact fenced ```mermaid diagram block under ``## heading`` once if clean and new."""
+    clean = mermaid.strip()
+    if clean.startswith("```"):
+        clean = re.sub(r"^```(?:mermaid)?\s*|\s*```$", "", clean, flags=re.IGNORECASE | re.DOTALL).strip()
+    if not clean or not re.match(r"^(?:flowchart|graph|sequenceDiagram|classDiagram)\b", clean):
+        return markdown
+    fence = f"```mermaid\n{clean}\n```"
+    if clean in markdown:
+        return markdown
+    match = _section(markdown, heading)
+    if match is None:
+        prefix = markdown.rstrip() + "\n\n" if markdown.strip() else ""
+        return f"{prefix}## {heading}\n{fence}\n"
+    body = match.group(2).rstrip("\n")
+    new_body = (body + "\n\n" if body else "") + fence + "\n"
+    return markdown[: match.start(2)] + new_body + ("\n" if match.end(2) < len(markdown) else "") + markdown[match.end(2):].lstrip("\n")
+
+
 def _section(markdown: str, heading: str) -> Optional[re.Match]:
     """Group 1: the ``## heading`` line; group 2: its body, up to the next ``## ``."""
     return re.search(rf"^(## {re.escape(heading)}[ \t]*\n)((?:(?!^## ).*\n?)*)", markdown, re.MULTILINE)
@@ -117,10 +140,13 @@ async def write_notes(job: Job, ctx: JobContext) -> dict:
         NOTES_SCHEMA, NoteBullets, system=prompts.SCRIBE_SYSTEM, purpose="scribe.notes",
     )
     bullets = [b for b in notes.bullets if b.strip()][:5]
+    mermaid = (notes.diagram_mermaid or "").strip()
 
     def merge(p: ProjectState) -> int:
         before = p.notes_markdown
         p.notes_markdown = merge_notes(p.notes_markdown, heading, bullets)
+        if mermaid:
+            p.notes_markdown = merge_diagram_note(p.notes_markdown, heading, mermaid)
         return p.notes_markdown.count("\n- ") - before.count("\n- ")
 
     _, added = services.state.update_project(session.user_id, session.project_id, merge)

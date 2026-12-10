@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { api, type Health, type ItemSubmission, type PublicAssignment } from "../api";
+import { api, type Health, type ItemSubmission, type ProjectSummary, type PublicAssignment } from "../api";
 import { useProject } from "../session/useProject";
 import { useTutorSession, VOICE_OPTIONS } from "../session/useTutorSession";
 import { AssignmentPanel } from "./assignment/AssignmentPanel";
@@ -15,6 +15,7 @@ import {
   IconMinimize,
   IconMoon,
   IconPencil,
+  IconSidebar,
   IconSparkles,
   IconSun,
   IconVolume,
@@ -22,6 +23,7 @@ import {
   SoundWave,
 } from "./Icons";
 import { JobChips, StatsBadge } from "./SessionMeters";
+import { Sidebar } from "./Sidebar";
 import { SlideViewer } from "./SlideViewer";
 import { TranscriptPanel } from "./TranscriptPanel";
 import { WhiteboardDrawer } from "./WhiteboardDrawer";
@@ -58,6 +60,7 @@ interface Props {
   darkMode: boolean;
   onToggleDark: () => void;
   onBack: () => void;
+  onSelectProject?: (projectId: string) => void;
 }
 
 function formatRate(rate: number): string {
@@ -87,14 +90,17 @@ const SHORTCUTS: ReadonlyArray<{ keys: string[]; label: string }> = [
 /**
  * Editorial Academic Studio study workspace:
  *   - Streamlined topbar with voice+speed+auto audio cluster, connection state, and shortcuts
+ *   - Collapsible slide-over topics sidebar
  *   - Resizable split workspace (slide stage on left, glass seminar workspace on right)
- *   - Slide-scoped Excalidraw & transparent direct-ink overlay
+ *   - Slide-scoped Excalidraw & bi-directional Zoom-style annotation overlay
  */
-export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }: Props) {
+export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, onSelectProject }: Props) {
   const session = useTutorSession(projectId, { llmConfigured: Boolean(health?.llm_configured) });
   const course = useProject(projectId);
   const { view } = session;
   const [tab, setTab] = useState<Tab>("conversation");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [boardOpen, setBoardOpen] = useState(false);
   const [annotating, setAnnotating] = useState(false);
   const [filmstripOpen, setFilmstripOpen] = useState(false);
@@ -115,6 +121,11 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
   const open: PublicAssignment | undefined = course.assignments.find((a) => a.assignment_id === openId);
   const displayTitle = titleOverride ?? (view.title || "…");
   const activeVoiceLabel = VOICE_OPTIONS.find((v) => v.id === session.voice)?.label ?? session.voice;
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    api.listProjects().then(setProjects).catch(() => undefined);
+  }, [sidebarOpen]);
 
   // The tutor's tools and background jobs change calibration, depth, misconceptions,
   // notes and fact-checks: refresh after each turn and each finished job.
@@ -192,6 +203,8 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
         if (isPttHeld()) {
           e.preventDefault();
           cancelPushToTalk();
+        } else if (sidebarOpen) {
+          setSidebarOpen(false);
         } else if (shortcutsOpen) {
           setShortcutsOpen(false);
         } else if (annotating) {
@@ -207,7 +220,7 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
 
       if (e.code === "Space" || e.key === " ") {
-        if (!boardOpen && !shortcutsOpen && !assignmentRecording && view.connected) {
+        if (!boardOpen && !shortcutsOpen && !sidebarOpen && !assignmentRecording && view.connected) {
           e.preventDefault();
           if (!e.repeat) void startPushToTalk();
         }
@@ -219,7 +232,7 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
         setShortcutsOpen((s) => !s);
         return;
       }
-      if (boardOpen) return;
+      if (boardOpen || sidebarOpen) return;
 
       if (e.key === "/") {
         e.preventDefault();
@@ -263,6 +276,7 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
       window.removeEventListener("blur", onBlur);
     };
   }, [
+    sidebarOpen,
     shortcutsOpen,
     annotating,
     boardOpen,
@@ -345,6 +359,15 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
   return (
     <div className={darkMode ? "study dark-app" : "study"}>
       <header className="topbar glass-surface">
+        <button
+          type="button"
+          className="ghost icon-btn"
+          aria-label="Toggle topics sidebar"
+          title="Topics sidebar"
+          onClick={() => setSidebarOpen((o) => !o)}
+        >
+          <IconSidebar size={15} />
+        </button>
         <button className="ghost back-btn" onClick={onBack}>
           <IconArrowLeft size={14} /> Library
         </button>
@@ -502,6 +525,7 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
             index={view.slideIndex}
             total={view.totalSlides}
             chapters={course.project?.syllabus}
+            professorAnnotations={view.slideAnnotations[view.slideIndex] ?? []}
             annotating={annotating}
             boardOpen={boardOpen}
             filmstripOpen={filmstripOpen}
@@ -510,6 +534,7 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
             onNarrate={health?.llm_configured ? session.narrateCurrentSlide : undefined}
             onToggleAnnotate={toggleAnnotate}
             onSendAnnotation={session.sendWhiteboard}
+            onClearProfessorAnnotations={() => session.clearProfessorAnnotations(view.slideIndex)}
             onToggleFilmstrip={() => setFilmstripOpen((f) => !f)}
             onToggleFocus={() => setFocusMode((f) => !f)}
           />
@@ -578,6 +603,8 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
                   playbackRate={session.playbackRate}
                   onStopSpeaking={session.stopSpeaking}
                   onQuickPrompt={session.sendText}
+                  onGoToSlide={session.goToSlide}
+                  onPinDiagram={(d) => void session.showDiagram(d.format, d.source, d.title, d.caption)}
                   canPrompt={view.connected}
                 />
               )}
@@ -596,6 +623,15 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
                   onCheckpoint={async (c) => showAssignment((await course.run(`checkpoint:${c}`, () => api.createCheckpoint(projectId, c)))?.assignment_id)}
                   onExam={async (force) => showAssignment((await course.run("exam", () => api.createExam(projectId, force)))?.assignment_id)}
                   onOpenAssignment={showAssignment}
+                  onDrillConcept={(prompt, slideIdx) => {
+                    if (typeof slideIdx === "number") session.goToSlide(slideIdx);
+                    setTab("conversation");
+                    void session.sendText(prompt);
+                  }}
+                  onResolveMisconception={async (mid, resolved) => {
+                    await api.resolveMisconception(projectId, mid, resolved);
+                    await course.refresh();
+                  }}
                 />
               )}
               {tab === "notes" && course.project && (
@@ -711,6 +747,45 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
                 </div>
               ))}
             </dl>
+          </div>
+        </div>
+      )}
+
+      {sidebarOpen && (
+        <div className="sidebar-drawer-backdrop" onClick={() => setSidebarOpen(false)}>
+          <div className="sidebar-drawer-panel" onClick={(e) => e.stopPropagation()}>
+            <Sidebar
+              projects={projects}
+              activeId={projectId}
+              lastProjectId={projectId}
+              darkMode={darkMode}
+              onToggleDark={onToggleDark}
+              onSelect={(id) => {
+                setSidebarOpen(false);
+                if (id !== projectId) {
+                  if (onSelectProject) onSelectProject(id);
+                  else location.hash = id;
+                }
+              }}
+              onNewTopic={() => {
+                setSidebarOpen(false);
+                onBack();
+              }}
+              onRename={async (id, title) => {
+                const updated = await api.renameProject(id, title);
+                setProjects((prev) => prev?.map((p) => (p.project_id === id ? updated : p)) ?? null);
+                if (id === projectId) setTitleOverride(updated.title);
+              }}
+              onDelete={async (id) => {
+                await api.deleteProject(id);
+                setProjects((prev) => prev?.filter((p) => p.project_id !== id) ?? null);
+                if (id === projectId) {
+                  setSidebarOpen(false);
+                  onBack();
+                }
+              }}
+              onClose={() => setSidebarOpen(false)}
+            />
           </div>
         </div>
       )}

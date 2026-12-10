@@ -1,19 +1,15 @@
-import { useEffect, useRef, useState, type CSSProperties, type ChangeEvent, type DragEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { LAST_PROJECT_KEY } from "../App";
-import { api, type Health, type ProjectSummary } from "../api";
+import { api, DEPTHS, type Depth, type Health, type ProjectSummary } from "../api";
 import {
-  BrandMark,
   IconArrowRight,
-  IconCheck,
-  IconMoon,
-  IconPencil,
-  IconPlus,
-  IconSearch,
-  IconSun,
-  IconTrash,
+  IconFilePlus,
+  IconPaperclip,
+  IconSparkles,
   IconUpload,
   IconX,
 } from "./Icons";
+import { Sidebar } from "./Sidebar";
 
 interface Props {
   health: Health | null;
@@ -22,7 +18,52 @@ interface Props {
   onOpen: (projectId: string) => void;
 }
 
-const VALID_EXT = /\.(pdf|pptx|ppt|odp)$/i;
+const SLIDE_EXT = /\.(pdf|pptx|ppt|odp)$/i;
+const NOTES_EXT = /\.(md|markdown|txt)$/i;
+
+const STARTER_PROMPTS: ReadonlyArray<{ label: string; prompt: string; depth: Depth }> = [
+  {
+    label: "Black-Scholes & Delta Hedging",
+    depth: "math",
+    prompt:
+      "Explain the Black-Scholes option pricing intuition, dynamic delta-gamma hedging, and how implied volatility relates to realized variance.",
+  },
+  {
+    label: "Transformer KV Cache & Decode",
+    depth: "implementation",
+    prompt:
+      "Teach me Transformer causal self-attention, why KV caching removes redundant work during decode, and the memory-bandwidth tradeoff.",
+  },
+  {
+    label: "Gradient Descent & Convexity",
+    depth: "intuition",
+    prompt:
+      "Walk me through convex optimization, why L-smoothness caps step size at 2/L, and how condition numbers stretch convergence.",
+  },
+];
+
+const SAMPLE_NOTES_TITLE = "Option Greeks & Delta Hedging";
+const SAMPLE_NOTES_MD = `# Option Greeks & Dynamic Hedging
+
+## Call & Put Payoff Structure
+- European call payoff at expiry: max(S_T - K, 0)
+- Put-Call Parity links C - P = S_0 - K * exp(-rT)
+- Intrinsic value captures immediate exercise profit; time value captures optionality
+
+## Delta & Gamma Risk
+- Delta = dV / dS measures sensitivity to spot price changes
+- Gamma = d^2V / dS^2 measures curvature and how fast Delta shifts
+- Delta-neutral portfolios remain exposed to large moves via positive or negative Gamma
+
+## Volatility Smile & Vega
+- Vega measures sensitivity to implied volatility sigma
+- Real-world equity markets exhibit skew because crash protection commands a premium
+- Comparing implied volatility against realized volatility drives dispersion and gamma scalping
+
+## Theta Decay Tradeoff
+- Theta measures time decay as expiry approaches
+- Under Black-Scholes neutrality, long Gamma benefits from big moves while paying daily Theta
+- At-the-money options exhibit peak Gamma and steepest Theta right before expiration`;
 
 function readLastProjectId(): string | null {
   try {
@@ -32,34 +73,27 @@ function readLastProjectId(): string | null {
   }
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function fileExtLabel(name: string): string {
-  const m = name.match(/\.([a-z0-9]+)$/i);
-  return m ? m[1].toUpperCase() : "FILE";
-}
-
 /**
- * Editorial Academic Studio library & onboarding view:
- *   - Empty state: focused editorial showcase with instant multi-file dropzone
- *   - Active library: frosted topbar, quick-drop ribbon, Featured hero, and staggered deck grid
+ * Chat-app home page with persistent ~28-30% left topics sidebar,
+ * central one-shot deck/notes generator omnibox, quick slide upload,
+ * starter prompt chips, and Continue Lecture banner.
  */
 export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
-  const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [dragging, setDragging] = useState(false);
-  const [composerOpen, setComposerOpen] = useState(false);
-  const [staged, setStaged] = useState<File[]>([]);
+  const [prompt, setPrompt] = useState("");
+  const [notes, setNotes] = useState("");
+  const [notesOpen, setNotesOpen] = useState(false);
   const [customTitle, setCustomTitle] = useState("");
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [draftTitle, setDraftTitle] = useState("");
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [depth, setDepth] = useState<Depth>("intuition");
+  const [slideCount, setSlideCount] = useState<number>(6);
+  const [busyMode, setBusyMode] = useState<"upload" | "generate" | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
   const searchRef = useRef<HTMLInputElement>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+
+  const busy = busyMode !== null;
 
   useEffect(() => {
     api.listProjects().then(setProjects).catch((e) => setError(String(e)));
@@ -76,9 +110,6 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
       if (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
         searchRef.current?.focus();
-      } else if (e.key === "Escape" && document.activeElement === searchRef.current) {
-        setQuery("");
-        searchRef.current?.blur();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -87,7 +118,7 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
 
   const uploadBatch = async (files: File[], title?: string) => {
     if (files.length === 0) return;
-    setBusy(true);
+    setBusyMode("upload");
     setError(null);
     try {
       const created = await api.uploadProject(files, title);
@@ -95,7 +126,7 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(false);
+      setBusyMode(null);
     }
   };
 
@@ -103,503 +134,389 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
     const list = e.target.files ? Array.from(e.target.files) : [];
     e.target.value = "";
     if (list.length === 0) return;
-    await uploadBatch(list);
+    await uploadBatch(list, customTitle.trim() || undefined);
+  };
+
+  const loadNotesFiles = async (files: File[]) => {
+    if (files.length === 0) return;
+    try {
+      const contents = await Promise.all(files.map((f) => f.text()));
+      const merged = contents.map((c) => c.trim()).filter(Boolean).join("\n\n");
+      setNotes((prev) => (prev.trim() ? `${prev.trim()}\n\n${merged}` : merged));
+      setNotesOpen(true);
+      if (!customTitle.trim()) {
+        const stem = files[0].name.replace(NOTES_EXT, "").replace(/[_-]+/g, " ").trim();
+        if (stem) setCustomTitle(stem);
+      }
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const onNotesInput = async (e: ChangeEvent<HTMLInputElement>) => {
+    const list = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = "";
+    await loadNotesFiles(list);
   };
 
   const onDrop = async (e: DragEvent<HTMLElement>) => {
     e.preventDefault();
     setDragging(false);
-    const list = Array.from(e.dataTransfer.files).filter((f) => VALID_EXT.test(f.name));
-    if (list.length === 0) {
-      setError("Drop .pdf or .pptx slide files.");
+    const dropped = Array.from(e.dataTransfer.files);
+    const slideFiles = dropped.filter((f) => SLIDE_EXT.test(f.name));
+    const noteFiles = dropped.filter((f) => NOTES_EXT.test(f.name));
+
+    if (noteFiles.length > 0) {
+      await loadNotesFiles(noteFiles);
+    }
+    if (slideFiles.length > 0) {
+      await uploadBatch(slideFiles, customTitle.trim() || undefined);
       return;
     }
-    if (composerOpen) {
-      setStaged((prev) => [...prev, ...list]);
-    } else {
-      await uploadBatch(list);
+    if (slideFiles.length === 0 && noteFiles.length === 0) {
+      setError("Drop .pdf / .pptx slide files or .md / .txt study notes.");
     }
   };
 
-  const addStaged = (e: ChangeEvent<HTMLInputElement>) => {
-    const list = e.target.files ? Array.from(e.target.files) : [];
-    e.target.value = "";
-    if (list.length) setStaged((prev) => [...prev, ...list]);
-  };
-
-  const moveStaged = (idx: number, delta: -1 | 1) => {
-    setStaged((prev) => {
-      const target = idx + delta;
-      if (target < 0 || target >= prev.length) return prev;
-      const copy = [...prev];
-      [copy[idx], copy[target]] = [copy[target], copy[idx]];
-      return copy;
-    });
-  };
-
-  const startRename = (p: ProjectSummary) => {
-    setEditingId(p.project_id);
-    setDraftTitle(p.title);
-    setConfirmDeleteId(null);
-  };
-
-  const commitRename = async (id: string) => {
-    const clean = draftTitle.trim();
-    setEditingId(null);
-    if (!clean) return;
+  const handleGenerate = async () => {
+    const cleanPrompt = prompt.trim();
+    const cleanNotes = notes.trim();
+    if (!cleanPrompt && !cleanNotes) return;
+    setBusyMode("generate");
+    setError(null);
     try {
-      const updated = await api.renameProject(id, clean);
+      const created = await api.generateProject({
+        prompt: cleanPrompt || undefined,
+        notes: cleanNotes || undefined,
+        title: customTitle.trim() || undefined,
+        depth,
+        slide_count: slideCount,
+      });
+      onOpen(created.project_id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyMode(null);
+    }
+  };
+
+  const handleRename = async (id: string, cleanTitle: string) => {
+    try {
+      const updated = await api.renameProject(id, cleanTitle);
       setProjects((prev) => prev?.map((item) => (item.project_id === id ? updated : item)) ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
   };
 
-  const removeTopic = async (id: string) => {
+  const handleDelete = async (id: string) => {
     try {
       await api.deleteProject(id);
-      setConfirmDeleteId(null);
       setProjects((prev) => prev?.filter((item) => item.project_id !== id) ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
   };
 
-  const normalized = query.trim().toLowerCase();
-  const filtered = projects?.filter((p) => p.title.toLowerCase().includes(normalized)) ?? [];
+  const resetDraft = () => {
+    setPrompt("");
+    setNotes("");
+    setCustomTitle("");
+    setNotesOpen(false);
+    setError(null);
+    promptRef.current?.focus();
+  };
+
   const lastProjectId = readLastProjectId();
   const featured =
-    !normalized && projects && projects.length > 0
+    projects && projects.length > 0
       ? (projects.find((p) => p.project_id === lastProjectId) ?? projects[0])
       : null;
-  const gridItems = featured ? filtered.filter((p) => p.project_id !== featured.project_id) : filtered;
-  const isEmptyLibrary = projects !== null && projects.length === 0 && !normalized;
-
-  const totalSlides = projects?.reduce((acc, p) => acc + p.total_slides, 0) ?? 0;
-  const masteredChapters = projects?.reduce((acc, p) => acc + (p.chapters_mastered ?? 0), 0) ?? 0;
-  const totalChapters = projects?.reduce((acc, p) => acc + (p.chapters_total ?? 0), 0) ?? 0;
 
   return (
-    <div className={darkMode ? "dashboard dark-app" : "dashboard"}>
-      <header className="dash-bar glass-surface">
-        <div className="dash-brand">
-          <span className="brand-mark-wrap">
-            <BrandMark size={24} />
-          </span>
-          <h1>Socratic</h1>
-          <span className="brand-sep" aria-hidden="true" />
-          <span className="brand-sub muted small">Seminar Studio</span>
-        </div>
+    <div className={darkMode ? "app-shell dark-app" : "app-shell"}>
+      <Sidebar
+        projects={projects}
+        activeId={null}
+        lastProjectId={lastProjectId}
+        darkMode={darkMode}
+        onToggleDark={onToggleDark}
+        onSelect={onOpen}
+        onNewTopic={resetDraft}
+        onRename={handleRename}
+        onDelete={handleDelete}
+        searchRef={searchRef}
+      />
 
-        <div className="search-wrap">
-          <IconSearch size={14} className="search-icon" />
-          <input
-            ref={searchRef}
-            type="search"
-            className="dash-search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search topics…"
-            aria-label="Search topics"
-          />
-          {!query && <kbd className="search-kbd" aria-hidden="true">/</kbd>}
-        </div>
-
-        <div className="dash-actions">
-          <button
-            type="button"
-            className={composerOpen ? "ghost small active-pill" : "small"}
-            onClick={() => setComposerOpen((o) => !o)}
-          >
-            {composerOpen ? (
-              <>
-                <IconX size={14} /> Close composer
-              </>
-            ) : (
-              "+ Compose topic"
-            )}
-          </button>
-          <button
-            type="button"
-            className="ghost small theme-btn"
-            aria-pressed={darkMode}
-            onClick={onToggleDark}
-            title={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-          >
-            {darkMode ? <IconSun size={14} /> : <IconMoon size={14} />}
-            {darkMode ? "Light" : "Dark"}
-          </button>
-        </div>
-      </header>
-
-      <main className="dash-main">
-        {health && !health.llm_configured && (
-          <div className="banner">
-            <span>
-              No Gemini key configured: slides and the whiteboard work locally, but live narration and auto-naming wait for{" "}
-              <code>GEMINI_API_KEY</code> in <code>.env</code>.
-            </span>
-          </div>
-        )}
-        {error && (
-          <div className="banner error" role="alert">
-            <span>{error}</span>
-            <button type="button" className="ghost small" onClick={() => setError(null)}>Dismiss</button>
-          </div>
-        )}
-
-        {isEmptyLibrary && !composerOpen && (
-          <section className="onboarding-stage">
-            <div className="onboarding-header">
-              <span className="eyebrow">Interactive Lecture Hall</span>
-              <h2 className="onboarding-title">Turn any deck into a live Socratic seminar.</h2>
-              <p className="onboarding-sub muted">
-                Drop one deck or multiple files at once. Your professor narrates every slide, hears interruptions mid-sentence, and grades conceptual mastery.
-              </p>
+      <main
+        className={`home-canvas ${dragging ? "dragging" : ""}`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target) setDragging(false);
+        }}
+        onDrop={(e) => void onDrop(e)}
+      >
+        <div className="home-container">
+          {health && !health.llm_configured && (
+            <div className="banner">
+              <span>
+                No Gemini key configured: <strong>PDF / PPTX decks</strong> and{" "}
+                <strong>Markdown / text notes</strong> generate slides locally, while prompt-only AI slide
+                generation waits for <code>GEMINI_API_KEY</code> in <code>.env</code>.
+              </span>
             </div>
+          )}
 
-            <div
-              className={`dropzone onboarding-drop glass-surface ${busy ? "busy" : ""} ${dragging ? "dragging" : ""}`}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragging(true);
+          {error && (
+            <div className="banner error" role="alert">
+              <span>{error}</span>
+              <button type="button" className="ghost small" onClick={() => setError(null)}>
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          <header className="home-hero">
+            <span className="eyebrow">Interactive Seminar Studio</span>
+            <h1 className="home-title">What do you want to master today?</h1>
+            <p className="home-sub muted">
+              Generate a lecture deck one-shot from a topic or Markdown notes, or upload PDF / PPTX slides for a live
+              Socratic seminar with Zoom-style annotations.
+            </p>
+          </header>
+
+          <section className="omnibox-card glass-surface" aria-label="Create or generate a study seminar">
+            <textarea
+              ref={promptRef}
+              className="omnibox-textarea"
+              rows={3}
+              value={prompt}
+              disabled={busy}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && (prompt.trim() || notes.trim()) && !busy) {
+                  e.preventDefault();
+                  void handleGenerate();
+                }
               }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(e) => void onDrop(e)}
-            >
-              <label className="dropzone-label">
-                <div className="dropzone-icon-box" aria-hidden="true">
-                  <IconUpload size={22} />
-                </div>
-                <div className="dropzone-copy">
-                  <strong>{busy ? "Preparing your lecture slides…" : "Drop PDF or PPTX files to start a topic"}</strong>
-                  <span className="muted small">
-                    {busy
-                      ? "Merging slides and suggesting a topic title from content"
-                      : "Single files or merged batches — topics are named automatically from your slides."}
-                  </span>
-                </div>
-                <span className="upload-cta">
-                  {busy ? "Uploading…" : "Choose files"}
-                </span>
-                <input
-                  type="file"
-                  accept=".pdf,.pptx,.ppt,.odp"
-                  multiple
-                  onChange={(e) => void quickUpload(e)}
-                  disabled={busy}
-                  hidden
-                />
-              </label>
-            </div>
+              placeholder="Ask Socratic to build a deck on any topic (e.g. 'Black-Scholes delta-gamma hedging'), or paste notes / upload slides below…"
+              aria-label="Topic prompt for slide generation"
+            />
 
-            <div className="onboarding-pillars">
-              <div className="pillar">
-                <span className="pillar-num">01</span>
-                <strong>Voice-first lecturing</strong>
-                <span className="muted small">Dynamic professor cadence with natural barge-in and adjustable speech rate.</span>
+            {notesOpen && (
+              <div className="omnibox-notes-box">
+                <div className="omnibox-notes-head">
+                  <span className="small muted">Markdown / plain-text study notes</span>
+                  <div className="omnibox-notes-actions">
+                    <label className="omnibox-notes-file" title="Load .md or .txt notes file">
+                      <IconUpload size={12} />
+                      <span>Load .md / .txt</span>
+                      <input
+                        type="file"
+                        accept=".md,.markdown,.txt"
+                        multiple
+                        onChange={(e) => void onNotesInput(e)}
+                        disabled={busy}
+                        hidden
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="ghost icon-btn tiny"
+                      aria-label="Close notes input"
+                      onClick={() => setNotesOpen(false)}
+                    >
+                      <IconX size={13} />
+                    </button>
+                  </div>
+                </div>
+
+                <input
+                  className="omnibox-title-input"
+                  value={customTitle}
+                  disabled={busy}
+                  onChange={(e) => setCustomTitle(e.target.value)}
+                  placeholder="Topic title (optional — auto-inferred from notes or prompt)"
+                  aria-label="Custom topic title"
+                />
+
+                <textarea
+                  className="omnibox-notes-textarea mono"
+                  rows={5}
+                  value={notes}
+                  disabled={busy}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={"# Core Section\n- Key principle or formula\n- Worked intuition or common pitfall"}
+                  aria-label="Study notes content"
+                />
               </div>
-              <div className="pillar">
-                <span className="pillar-num">02</span>
-                <strong>Direct slide annotation</strong>
-                <span className="muted small">Draw arrows or ink right over equations while keeping the seminar transcript visible.</span>
+            )}
+
+            <div className="omnibox-toolbar">
+              <div className="omnibox-toolbar-left">
+                <label className="omnibox-attach-btn" title="Upload one or more PDF / PPTX files">
+                  <IconPaperclip size={14} />
+                  <span>{busyMode === "upload" ? "Uploading…" : "Upload PDF / PPTX"}</span>
+                  <input
+                    type="file"
+                    accept=".pdf,.pptx,.ppt,.odp"
+                    multiple
+                    onChange={(e) => void quickUpload(e)}
+                    disabled={busy}
+                    hidden
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  className={notesOpen ? "ghost small toggle-pill on" : "ghost small toggle-pill"}
+                  aria-pressed={notesOpen}
+                  disabled={busy}
+                  onClick={() => setNotesOpen((v) => !v)}
+                >
+                  <IconFilePlus size={13} /> Paste notes
+                </button>
+
+                <label className="omnibox-select-wrap" title="Target depth">
+                  <span className="muted tiny">Depth</span>
+                  <select
+                    value={depth}
+                    disabled={busy}
+                    onChange={(e) => setDepth(e.target.value as Depth)}
+                    aria-label="Target depth"
+                  >
+                    {DEPTHS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="omnibox-select-wrap" title="Target slide count">
+                  <span className="muted tiny">Slides</span>
+                  <select
+                    value={slideCount}
+                    disabled={busy}
+                    onChange={(e) => setSlideCount(Number(e.target.value))}
+                    aria-label="Slide count"
+                  >
+                    {[4, 6, 8].map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
-              <div className="pillar">
-                <span className="pillar-num">03</span>
-                <strong>Mastery checkpoints</strong>
-                <span className="muted small">Automated chapter syllabi, recall quizzes, and misconception tracking.</span>
-              </div>
+
+              <button
+                type="button"
+                className="omnibox-submit"
+                disabled={busy || (!prompt.trim() && !notes.trim())}
+                onClick={() => void handleGenerate()}
+              >
+                <IconSparkles size={14} />
+                <span>{busyMode === "generate" ? "Generating deck…" : "Generate & start"}</span>
+                <IconArrowRight size={14} />
+              </button>
             </div>
           </section>
-        )}
 
-        {(!isEmptyLibrary || composerOpen) && (
-          <>
-            {projects && projects.length > 0 && (
-              <div className="studio-intro">
-                <div>
-                  <span className="eyebrow">Your Study Studio</span>
-                  <h2 className="studio-heading">Active Seminars</h2>
+          <div className="starter-chips" aria-label="Example topics">
+            {STARTER_PROMPTS.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                className="ghost small starter-chip"
+                disabled={busy}
+                onClick={() => {
+                  setPrompt(item.prompt);
+                  setDepth(item.depth);
+                  promptRef.current?.focus();
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="ghost small starter-chip notes-chip"
+              disabled={busy}
+              onClick={() => {
+                setCustomTitle(SAMPLE_NOTES_TITLE);
+                setNotes(SAMPLE_NOTES_MD);
+                setNotesOpen(true);
+              }}
+            >
+              Try sample Markdown notes
+            </button>
+          </div>
+
+          {featured && (
+            <section className="continue-strip glass-surface" aria-label="Continue studying">
+              <button
+                type="button"
+                className="continue-thumb"
+                onClick={() => onOpen(featured.project_id)}
+                aria-label={`Resume ${featured.title}`}
+              >
+                {featured.total_slides > 0 && (
+                  <img src={api.slideUrl(featured.project_id, featured.last_slide_index)} alt="" loading="lazy" />
+                )}
+                <span className="thumb-progress" aria-hidden="true">
+                  <span
+                    className="thumb-progress-fill"
+                    style={{
+                      width: `${Math.round(((featured.last_slide_index + 1) / Math.max(1, featured.total_slides)) * 100)}%`,
+                    }}
+                  />
+                </span>
+              </button>
+
+              <div className="hero-body">
+                <span className="eyebrow">Continue Lecture</span>
+                <div className="hero-title-row">
+                  <h2>{featured.title}</h2>
                 </div>
-                <div className="studio-metrics mono small muted">
-                  <span>{projects.length} {projects.length === 1 ? "topic" : "topics"}</span>
-                  <span className="dot-sep" aria-hidden="true">·</span>
-                  <span>{totalSlides} slides</span>
-                  {totalChapters > 0 && (
-                    <>
-                      <span className="dot-sep" aria-hidden="true">·</span>
-                      <span>{masteredChapters}/{totalChapters} chapters mastered</span>
-                    </>
+                <div className="hero-meta mono">
+                  <span>
+                    Slide {featured.last_slide_index + 1}/{featured.total_slides}
+                  </span>
+                  {Boolean(featured.chapters_total) && (
+                    <span>
+                      {featured.chapters_mastered}/{featured.chapters_total} ch ·{" "}
+                      {featured.readiness_score ?? featured.mastery_score ?? 0}% ready
+                    </span>
+                  )}
+                  {featured.target_depth && <span className="meta-pill">{featured.target_depth}</span>}
+                  {Boolean(featured.open_misconceptions) && (
+                    <span className="meta-pill warn">
+                      {featured.open_misconceptions} open gap{featured.open_misconceptions === 1 ? "" : "s"}
+                    </span>
                   )}
                 </div>
               </div>
-            )}
 
-            <section
-              className={`dropzone compact glass-surface ${busy ? "busy" : ""} ${dragging ? "dragging" : ""}`}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragging(true);
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(e) => void onDrop(e)}
-            >
-              <label className="dropzone-label">
-                <div className="dropzone-lead">
-                  <span className="dropzone-icon-sm" aria-hidden="true">
-                    <IconUpload size={16} />
-                  </span>
-                  <div className="dropzone-copy">
-                    <strong>{busy ? "Preparing your lecture slides…" : "Drop PDF or PPTX files to start a topic"}</strong>
-                    <span className="muted small">
-                      {busy
-                        ? "Merging slides and suggesting a topic title"
-                        : "Upload one deck or batch multiple files — named automatically from your slides."}
-                    </span>
-                  </div>
-                </div>
-                <span className="upload-cta">{busy ? "Uploading…" : "Choose files"}</span>
-                <input
-                  type="file"
-                  accept=".pdf,.pptx,.ppt,.odp"
-                  multiple
-                  onChange={(e) => void quickUpload(e)}
-                  disabled={busy}
-                  hidden
-                />
-              </label>
+              <button type="button" className="hero-resume-btn" onClick={() => onOpen(featured.project_id)}>
+                Resume Lecture <IconArrowRight size={15} />
+              </button>
             </section>
-          </>
-        )}
-
-        {composerOpen && (
-          <section className="composer-drawer glass-surface" aria-label="Multi-file topic composer">
-            <div className="composer-head">
-              <div>
-                <h2>Compose a multi-file topic</h2>
-                <p className="muted small">Combine multiple decks in order, optionally name the topic, or let Socratic name it automatically.</p>
-              </div>
-              <label className="ghost-btn small">
-                <IconPlus size={14} />
-                + Add files
-                <input type="file" accept=".pdf,.pptx,.ppt,.odp" multiple onChange={addStaged} disabled={busy} hidden />
-              </label>
-            </div>
-
-            <div className="composer-title-row">
-              <input
-                value={customTitle}
-                onChange={(e) => setCustomTitle(e.target.value)}
-                placeholder="Topic name (optional — leave blank to auto-name from file contents)"
-                aria-label="Custom topic name"
-                disabled={busy}
-              />
-            </div>
-
-            {staged.length > 0 ? (
-              <ol className="staged-list">
-                {staged.map((f, idx) => (
-                  <li key={`${f.name}:${idx}`} className="staged-item">
-                    <span className="staged-index mono muted small">{String(idx + 1).padStart(2, "0")}</span>
-                    <span className="file-ext-pill mono">{fileExtLabel(f.name)}</span>
-                    <span className="staged-name">{f.name}</span>
-                    <span className="mono muted small">{formatBytes(f.size)}</span>
-                    <div className="staged-controls">
-                      <button type="button" className="ghost small" onClick={() => moveStaged(idx, -1)} disabled={idx === 0 || busy} aria-label="Move up">↑</button>
-                      <button type="button" className="ghost small" onClick={() => moveStaged(idx, 1)} disabled={idx === staged.length - 1 || busy} aria-label="Move down">↓</button>
-                      <button type="button" className="ghost small" onClick={() => setStaged((s) => s.filter((_, i) => i !== idx))} disabled={busy} aria-label="Remove file">
-                        <IconX size={13} />
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="muted small staged-empty">No files queued yet — drop files above or click "+ Add files".</p>
-            )}
-
-            <div className="composer-footer">
-              <button type="button" className="ghost small" onClick={() => { setStaged([]); setCustomTitle(""); }} disabled={busy}>
-                Clear
-              </button>
-              <button
-                type="button"
-                disabled={busy || staged.length === 0}
-                onClick={() => void uploadBatch(staged, customTitle)}
-              >
-                {busy ? "Creating topic…" : `Create topic (${staged.length} ${staged.length === 1 ? "file" : "files"})`}
-              </button>
-            </div>
-          </section>
-        )}
-
-        {featured && (
-          <section className="hero-card glass-surface" aria-label="Continue studying">
-            <button type="button" className="hero-thumb" onClick={() => onOpen(featured.project_id)} aria-label={`Resume ${featured.title}`}>
-              {featured.total_slides > 0 && (
-                <img src={api.slideUrl(featured.project_id, featured.last_slide_index)} alt="" loading="lazy" />
-              )}
-              <span className="slide-pill mono">{featured.total_slides} slides</span>
-              <span className="thumb-progress" aria-hidden="true">
-                <span
-                  className="thumb-progress-fill"
-                  style={{ width: `${Math.round(((featured.last_slide_index + 1) / Math.max(1, featured.total_slides)) * 100)}%` }}
-                />
-              </span>
-            </button>
-            <div className="hero-body">
-              <span className="eyebrow">Continue Lecture</span>
-              {editingId === featured.project_id ? (
-                <form
-                  className="inline-rename"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void commitRename(featured.project_id);
-                  }}
-                >
-                  <input
-                    autoFocus
-                    value={draftTitle}
-                    onChange={(e) => setDraftTitle(e.target.value)}
-                    onKeyDown={(e) => e.key === "Escape" && setEditingId(null)}
-                    aria-label="Rename topic"
-                  />
-                  <button type="submit" className="small">
-                    <IconCheck size={14} /> Save
-                  </button>
-                </form>
-              ) : (
-                <div className="hero-title-row">
-                  <h2>{featured.title}</h2>
-                  <button type="button" className="ghost small icon-label" onClick={() => startRename(featured)} title="Rename topic">
-                    <IconPencil size={13} /> Rename
-                  </button>
-                </div>
-              )}
-              <p className="muted small hero-summary">
-                {featured.rolling_summary
-                  ? featured.rolling_summary
-                  : `Currently on slide ${featured.last_slide_index + 1} of ${featured.total_slides}.`}
-              </p>
-              <div className="hero-meta mono">
-                <span>Slide {featured.last_slide_index + 1}/{featured.total_slides}</span>
-                {Boolean(featured.chapters_total) && (
-                  <span>{featured.chapters_mastered}/{featured.chapters_total} chapters mastered</span>
-                )}
-                {featured.target_depth && <span className="meta-pill">{featured.target_depth}</span>}
-                {Boolean(featured.open_misconceptions) && (
-                  <span className="meta-pill warn">{featured.open_misconceptions} open gap{featured.open_misconceptions === 1 ? "" : "s"}</span>
-                )}
-              </div>
-              <div className="hero-cta">
-                <button type="button" className="hero-resume-btn" onClick={() => onOpen(featured.project_id)}>
-                  Resume Lecture <IconArrowRight size={15} />
-                </button>
-                {confirmDeleteId === featured.project_id ? (
-                  <button type="button" className="danger small" onClick={() => void removeTopic(featured.project_id)}>
-                    Confirm delete
-                  </button>
-                ) : (
-                  <button type="button" className="ghost small" onClick={() => setConfirmDeleteId(featured.project_id)} title="Delete topic">
-                    <IconTrash size={14} /> Delete
-                  </button>
-                )}
-              </div>
-            </div>
-          </section>
-        )}
-
-        <section className="library-section">
-          {projects && (gridItems.length > 0 || normalized) && (
-            <div className="section-head">
-              <h2>{normalized ? `Matching topics (${filtered.length})` : "All Topics"}</h2>
-            </div>
           )}
+        </div>
 
-          {projects === null && (
-            <div className="decks-grid">
-              <div className="skeleton-card" />
-              <div className="skeleton-card" />
-              <div className="skeleton-card" />
+        {dragging && (
+          <div className="home-drop-overlay" aria-hidden="true">
+            <div className="home-drop-badge glass-surface">
+              <IconUpload size={20} />
+              <span>Drop PDF / PPTX slides or .md / .txt notes</span>
             </div>
-          )}
-
-          {projects !== null && normalized && filtered.length === 0 && (
-            <p className="muted empty-state">
-              {`No topics match "${query}".`}
-            </p>
-          )}
-
-          <ul className="decks-grid">
-            {gridItems.map((p, idx) => {
-              const pct = Math.round(((p.last_slide_index + 1) / Math.max(1, p.total_slides)) * 100);
-              return (
-                <li
-                  key={p.project_id}
-                  className="topic-card glass-surface"
-                  style={{ "--i": idx } as CSSProperties}
-                >
-                  <button type="button" className="topic-thumb" onClick={() => onOpen(p.project_id)}>
-                    {p.total_slides > 0 ? (
-                      <img src={api.slideUrl(p.project_id, p.last_slide_index)} alt="" loading="lazy" />
-                    ) : (
-                      <span className="muted small">Empty deck</span>
-                    )}
-                    <span className="slide-pill mono">{p.total_slides} slides</span>
-                    <span className="thumb-progress" aria-hidden="true">
-                      <span className="thumb-progress-fill" style={{ width: `${pct}%` }} />
-                    </span>
-                  </button>
-                  <div className="topic-body">
-                    {editingId === p.project_id ? (
-                      <form
-                        className="inline-rename"
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          void commitRename(p.project_id);
-                        }}
-                      >
-                        <input
-                          autoFocus
-                          value={draftTitle}
-                          onChange={(e) => setDraftTitle(e.target.value)}
-                          onKeyDown={(e) => e.key === "Escape" && setEditingId(null)}
-                          aria-label="Rename topic"
-                        />
-                        <button type="submit" className="small">Save</button>
-                      </form>
-                    ) : (
-                      <button type="button" className="topic-title" onClick={() => onOpen(p.project_id)}>
-                        {p.title}
-                      </button>
-                    )}
-
-                    <div className="topic-foot">
-                      <span className="muted small mono">
-                        Slide {p.last_slide_index + 1}/{p.total_slides}
-                        {p.chapters_total ? ` · ${p.chapters_mastered}/${p.chapters_total} ch` : ""}
-                      </span>
-                      <div className="topic-actions">
-                        <button type="button" className="ghost small" onClick={() => startRename(p)}>
-                          Rename
-                        </button>
-                        {confirmDeleteId === p.project_id ? (
-                          <button type="button" className="danger small" onClick={() => void removeTopic(p.project_id)}>
-                            Confirm
-                          </button>
-                        ) : (
-                          <button type="button" className="ghost small" onClick={() => setConfirmDeleteId(p.project_id)}>
-                            Delete
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+          </div>
+        )}
       </main>
     </div>
   );
