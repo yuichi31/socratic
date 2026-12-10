@@ -106,10 +106,9 @@ function readSavedRate(): number {
 
 function readAutoNarrate(): boolean {
   try {
-    const raw = localStorage.getItem(AUTO_NARRATE_KEY);
-    return raw === null ? true : raw === "1";
+    return localStorage.getItem(AUTO_NARRATE_KEY) === "1";
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -549,12 +548,12 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
   }, [projectId, onMessage, pushError]);
 
   useEffect(() => {
-    if (!view.connected || !opts?.llmConfigured || lectureStarted.current) return;
+    if (!view.connected || !opts?.llmConfigured || !autoNarrate || lectureStarted.current) return;
     lectureStarted.current = true;
     void player.current.unlock();
     setView((v) => ({ ...v, thinking: true }));
     send({ type: "start_lecture" });
-  }, [view.connected, opts?.llmConfigured, send]);
+  }, [view.connected, opts?.llmConfigured, autoNarrate, send]);
 
   const reconnect = useCallback(() => {
     connectFn.current?.();

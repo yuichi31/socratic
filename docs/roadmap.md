@@ -15,7 +15,7 @@ _Last updated 2026-12-10. Owner: Yunqi. Update this file when a stage is finishe
 | Full session in the real UI with the real API | **Not yet: the one-shot test (`docs/test_plan.md`)** |
 | Spec validation gate (two 30-minute sessions, 48-hour recall) | Not yet |
 
-Offline checks: **254 backend tests** (+1 real-browser render test, skipped where no Chrome/Edge), **7/7 mock evals**, **9/9 mutants**, **33 frontend tests**, **11/11 UI smoke checks**.
+Offline checks: **257 backend tests** (including the real-browser render test), **7/7 mock evals**, **9/9 mutants**, **33 frontend tests**, **11/11 UI smoke checks**.
 
 ### Models (see `.env.example`; policy: newest stable model per role)
 

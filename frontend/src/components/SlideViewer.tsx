@@ -360,12 +360,16 @@ export function SlideViewer({
               aria-expanded={exportOpen}
               aria-haspopup="menu"
               onClick={() => setExportOpen((o) => !o)}
-              title="Export vector slides, SVG diagram, PDF, or Markdown notes"
+              title="Download slides (PDF, offline vector HTML, SVG, PNG) or Markdown notes"
             >
-              <IconDownload size={14} /> Export
+              <IconDownload size={14} /> Download
             </button>
             {exportOpen && (
-              <div className="export-menu" role="menu" aria-label="Export options">
+              <div className="export-menu" role="menu" aria-label="Download options">
+                <div className="export-menu-header">
+                  <span>Download or save locally</span>
+                  <span className="export-menu-sub">Also auto-saved in data/storage/</span>
+                </div>
                 {hasPdf && (
                   <a
                     role="menuitem"

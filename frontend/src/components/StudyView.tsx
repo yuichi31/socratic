@@ -609,9 +609,9 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
             className={session.autoNarrate ? "ghost small toggle-pill on" : "ghost small toggle-pill"}
             aria-pressed={session.autoNarrate}
             onClick={() => session.setAutoNarrate(!session.autoNarrate)}
-            title="Automatically narrate when you flip slides"
+            title="Automatically narrate each slide when you flip to it (off = browse silently, click Narrate when ready)"
           >
-            <IconSparkles size={12} /> Auto
+            <IconSparkles size={12} /> Auto-narrate
           </button>
           <button
             type="button"
@@ -777,6 +777,7 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
                   speaking={session.speaking}
                   voiceLabel={activeVoiceLabel}
                   playbackRate={session.playbackRate}
+                  autoNarrate={session.autoNarrate}
                   onStopSpeaking={session.stopSpeaking}
                   onQuickPrompt={session.sendText}
                   onGoToSlide={session.goToSlide}

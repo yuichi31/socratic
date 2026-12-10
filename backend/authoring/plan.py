@@ -56,8 +56,10 @@ MIN_SLIDES = min(spec.min_slides for spec in LENGTHS.values())
 MAX_SLIDES = max(spec.max_slides for spec in LENGTHS.values())
 
 SlideRole = Literal[
-    "title", "why", "prerequisites", "objectives", "concept", "mechanism", "worked_example",
-    "comparison", "derivation", "misconception", "application", "synthesis", "practice",
+    "title", "intro", "overview", "why", "prerequisites", "objectives",
+    "section_intro", "concept", "mechanism", "worked_example",
+    "comparison", "derivation", "misconception", "application",
+    "summary", "synthesis", "practice",
 ]
 SLIDE_ROLES: tuple[str, ...] = SlideRole.__args__  # type: ignore[attr-defined]
 

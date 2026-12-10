@@ -122,6 +122,41 @@ def test_gemini_errors_translate_to_transient_or_permanent():
     assert isinstance(translate_error(TimeoutError("read timed out")), TransientProviderError)
 
 
+async def test_gemini_spend_cap_429_fails_fast_while_transient_429_retries(settings, recorder):
+    spend_cap = genai_errors.ClientError(
+        429,
+        {
+            "error": {
+                "code": 429,
+                "status": "RESOURCE_EXHAUSTED",
+                "message": "Your project is temporarily rate-limited to prevent exceeding its monthly spending cap.",
+            }
+        },
+    )
+    burst_429 = genai_errors.ClientError(
+        429,
+        {
+            "error": {
+                "code": 429,
+                "status": "RESOURCE_EXHAUSTED",
+                "message": "Too many requests per minute, please slow down.",
+            }
+        },
+    )
+    assert isinstance(translate_error(burst_429), TransientProviderError)
+    translated = translate_error(spend_cap)
+    assert type(translated) is ProviderError and "spending cap" in str(translated).lower()
+
+    mock = MockProvider().push(_raise(translated), reply("should not retry"))
+    router = ModelRouter(settings, {"mock": mock}, recorder=recorder, sleep=_no_sleep)
+    with pytest.raises(ProviderError) as info, tag(session_id="s_cap"):
+        await router.generate("teacher_fast", MSG, purpose="test.spend_cap")
+    assert len(mock.requests) == 1
+    assert "spending cap" in str(info.value).lower()
+    totals = recorder.session_totals("s_cap")
+    assert totals.failed_calls == 1
+
+
 def test_prices_follow_their_effective_dates():
     assert price_for("gemini-3.8-flash", date(2026, 12, 31)).input == 0.75
     assert price_for("gemini-3.8-flash", date(2027, 1, 1)).input == 1.50

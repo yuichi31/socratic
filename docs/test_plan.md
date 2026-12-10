@@ -52,20 +52,20 @@ Open http://127.0.0.1:8000 in Chrome or Edge (headphones recommended for hands-f
 |---|---|---|
 | 3.1 | Check the home layout | Persistent ~28–30% left sidebar with topic search (`/`), theme toggle, and Continue Lecture strip |
 | 3.2 | Enter a topic (e.g. a starter chip), Length **Medium** → **Build lecture** (needs `GEMINI_API_KEY` and Chrome/Edge); later try **Short** and **Long** | Progress shows Plan → Write, draw and check (n/N) → Assemble, with elapsed time; Short opens in about 2–4 minutes, Medium 4–6, Long 8–10; Long has noticeably more history, connections and named case studies |
-| 3.3 | Flip through the generated deck | Every slide has a full-sentence claim as its headline and a different composition; diagrams/plots with labelled axes; formulas typeset; little empty space; nothing clipped or overlapping; slide 2–4 are why / prerequisites / objectives, the last two synthesis and practice |
+| 3.3 | Flip through the generated deck | Clear `intro` / `overview` / `section_intro` / `summary` orientation and chapter recaps; gradual progression (toy concrete example before general rules), practical 80/20 depth, light `"Pause & think"` Socratic prompts, varied visuals with labelled axes, formulas typeset, calm breathing room, and nothing clipped or overlapping |
 | 3.4 | `Course` tab on the generated deck | **Why this matters**, **You should already know** (each opens to a refresher + "check yourself" question), **By the end you can**; each chapter opens to its why, goals, what it builds on and common misconceptions |
-| 3.5 | Start a session on it with `Auto` on | The professor calibrates with a prerequisite check question, and points (annotations) at the right parts of the slide |
+| 3.5 | Start a session on it with `Auto-narrate` off (default), then toggle `Auto-narrate` on | Initially silent while you browse; once `Auto-narrate` is toggled on (or **Narrate** is clicked), the professor calibrates with a prerequisite check question and points (annotations) at the right parts of the slide |
 | 3.6 | Paste notes + a topic → **Build lecture** | The lecture follows your notes' content and order, adding the why, prerequisites and worked examples |
 | 3.7 | Upload a multi-file PDF batch → `Course` → **Build outline** | Auto-suggested name; the outline has the same brief (why, prerequisites, objectives) and per-chapter framing |
 | 3.8 | In a session, teach through to the end of chapter 1 and press next (or let Auto-flip advance) | A recap card opens before the next slide: 5–10 questions on what was just taught, in new situations, MCQ + open-ended; if still being written it says so and opens when ready; **Skip for now** continues |
 | 3.9 | Submit the recap with one MCQ deliberately wrong | Card shows per-question feedback (why your option was wrong, why the answer is right); the misconception appears in the ledger; `Course` lists `Recap n–m · score` under the chapter |
-| 3.10 | Open **Export** in the slide dock; expand a prerequisite in `Course` → **Review with tutor**; check `Notes` → **Download .md** | Downloads `.pdf`, offline **Vector HTML Deck (`.html`)** (inline SVG + MathML + print-to-PDF), standalone `.svg` diagram, `.png`, or compiled `.md` (also synced locally under `data/storage/`); clicking **Review with tutor** switches to Conversation |
+| 3.10 | Open **Download** in the slide dock or hover a deck in `Sidebar` → click its download icon; check `Notes` → **Download .md** | Dock **Download** menu (`Download or save locally / Also auto-saved in data/storage/`) downloads `.pdf`, offline **Vector HTML Deck (`.html`)** (inline SVG + MathML + print-to-PDF), standalone `.svg` diagram, `.png`, or compiled `.md`; Sidebar rows download `.pdf` directly; clicking **Review with tutor** in `Course` switches to Conversation |
 
 ## 4. Voice, Hold-to-Talk, speed & auto-narration
 
 | # | Do | Expect |
 |---|---|---|
-| 4.1 | Open a deck with `Auto` enabled; flip slides | Professor reads deck context, narrates slide 1 in first person ("on my slide"), and begins narrating each new slide on flip |
+| 4.1 | Open a deck (verify `Auto-narrate` is off by default), then toggle `Auto-narrate` on and flip slides | Opening and flipping slides stay silent while `Auto-narrate` is off; once toggled on, the professor reads deck context, narrates slide 1 in first person ("on my slide"), and begins narrating each new slide on flip |
 | 4.2 | Hold `Space` (`Hold to talk`), speak, then release | Red HUD shows timer while held; releasing sends your utterance and restores clean speaker audio |
 | 4.3 | Switch voice dropdown (`Orus` / `Charon` / `Sadaltager`) & drag Speed (`1.0×` → `1.4×`) | Speech cadence adapts smoothly without pitch distortion |
 | 4.4 | Watch the stats badge (`$… · first word … s`) | First word about 2–3.5 s after releasing speech; click it for per-role cost/latency breakdown |

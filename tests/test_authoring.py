@@ -19,11 +19,12 @@ from PIL import Image
 
 from backend.api.app import create_app
 from backend.authoring.design import page_html, sanitize_fragment
+from backend.authoring.author import DESIGN_BRIEF, ROLE_IDEAS
 from backend.authoring.pipeline import (
     BuiltSlide, brief_from_plan, build_deck, chapters_from_plan, footer_title, teaching_notes,
 )
-from backend.authoring.plan import LENGTHS, LecturePlan, fit_length
-from backend.authoring.plan_prompts import chapter_prompt, outline_prompt
+from backend.authoring.plan import LENGTHS, LectureOutline, LecturePlan, OutlineSlide, fit_length
+from backend.authoring.plan_prompts import PACING_AND_DEPTH, PLAN_SYSTEM, chapter_prompt, outline_prompt
 from backend.authoring.render import Anchor, ChromeRenderer, RenderResult, find_browser, parse_audit
 from backend.llm.providers import MockProvider
 from backend.llm.providers.mock import reply
@@ -482,4 +483,35 @@ def test_export_endpoints_vector_slides_and_local_notes_sync(settings):
 
         assert client.delete(f"/api/projects/{pid}").status_code == 204
         assert not svc.storage.exists(nkey)
+
+
+def test_human_paced_roles_and_8020_prompts():
+    new_roles = ("intro", "overview", "section_intro", "summary")
+    for role in new_roles:
+        oslide = OutlineSlide.model_validate({"chapter": 1, "role": role, "headline": f"{role} slide", "recap_after": False})
+        assert oslide.role == role
+        assert role in ROLE_IDEAS
+
+    paced_slides = [
+        dict(PLAN["slides"][0], role=role, headline=f"Claim {i + 1}: {role}")
+        for i, role in enumerate(new_roles)
+    ]
+    plan = LecturePlan.model_validate(dict(PLAN, slides=paced_slides))
+    assert [s.role for s in plan.slides] == list(new_roles)
+
+    short_prompt = outline_prompt("caching", "", "implementation", "short")
+    medium_prompt = outline_prompt("caching", "", "implementation", "medium")
+    assert "history" not in short_prompt.lower()
+    assert "section_intro" in medium_prompt and "summary" in medium_prompt and "overview" in medium_prompt
+    for text in (PACING_AND_DEPTH.lower(), short_prompt.lower(), PLAN_SYSTEM.lower()):
+        assert "80/20" in text or "practical" in text
+
+    outline = LectureOutline.model_validate(dict(PLAN, slides=[
+        {k: s[k] for k in ("chapter", "role", "headline", "recap_after")}
+        for s in PLAN["slides"]
+    ]))
+    chap = chapter_prompt(outline, 1, "caching", "", "implementation", "medium").lower()
+    assert "toy" in chap or "concrete" in chap or "gradual" in chap
+    assert "pause & think" in DESIGN_BRIEF.lower()
+    assert "socratic" in PACING_AND_DEPTH.lower() or "guiding" in PACING_AND_DEPTH.lower() or "question" in chap
 

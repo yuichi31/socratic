@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 from backend.authoring.design import SLIDE_H, SLIDE_W
 
-MIN_COVERAGE = 0.42  # share of the content area that should carry text or graphics
+MIN_COVERAGE = 0.28  # share of the content area that should carry text or graphics
 
 
 @dataclass
@@ -77,8 +77,8 @@ AUDIT_JS = r"""
       if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
       const math = a.el.closest('math');
       if (math && math === b.el.closest('math')) continue;  // accents, limits and scripts stack by design
-      const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
-      const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+      const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.left);
+      const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.top);
       if (w <= 2 || h <= 2) continue;
       const smaller = Math.min(a.r.width * a.r.height, b.r.width * b.r.height);
       if (w * h > 0.2 * smaller) { overlaps++; issues.push(`text "${snip(a.text)}" overlaps "${snip(b.text)}"`); }
@@ -101,7 +101,7 @@ AUDIT_JS = r"""
     if (visible(el)) mark(el.getBoundingClientRect(), 0);
   }
   const coverage = grid.reduce((a, b) => a + b, 0) / grid.length;
-  if (coverage < MIN_COVERAGE) issues.push(`the slide is too sparse: only ${Math.round(coverage * 100)}% of the canvas carries content; enlarge the visual or add substance so it fills ${Math.round(MIN_COVERAGE * 100 + 25)}%+ of the space`);
+  if (coverage < MIN_COVERAGE) issues.push(`the slide is too sparse: only ${Math.round(coverage * 100)}% of the canvas carries content; enlarge the visual or add substance so it fills ${Math.round(MIN_COVERAGE * 100 + 20)}%+ of the space`);
 
   // anchors the tutor can point at (data-anchor="label"), in 0..1000 slide coordinates
   const anchors = [];

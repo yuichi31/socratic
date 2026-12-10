@@ -188,13 +188,6 @@ button.danger {
   color: #ffffff;
 }
 
-button.icon-btn {
-  padding: 0.36rem;
-  width: 1.95rem;
-  height: 1.95rem;
-  border-radius: 9px;
-}
-
 .ghost-btn {
   display: inline-flex;
   align-items: center;
@@ -204,6 +197,16 @@ button.icon-btn {
   cursor: pointer;
   font: inherit;
   font-weight: 550;
+}
+
+button.icon-btn,
+a.icon-btn {
+  padding: 0.36rem;
+  width: 1.95rem;
+  height: 1.95rem;
+  border-radius: 9px;
+  justify-content: center;
+  text-decoration: none;
 }
 
 input,
@@ -3436,6 +3439,28 @@ button.on { background: var(--accent-solid); border-color: var(--accent-solid); 
   z-index: 40;
 }
 
+.export-menu-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.06rem;
+  padding: 0.35rem 0.6rem 0.42rem;
+  margin-bottom: 0.15rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.export-menu-sub {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
 .export-menu-item {
   display: flex;
   flex-direction: column;
@@ -3488,6 +3513,10 @@ button.on { background: var(--accent-solid); border-color: var(--accent-solid); 
   background: #181c22;
   border-color: var(--line-strong);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+
+.dark-app .export-menu-header {
+  border-bottom-color: var(--line-strong);
 }
 
 .dark-app .export-menu-item {

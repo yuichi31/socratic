@@ -3,6 +3,7 @@ import { api, type ProjectSummary } from "../api";
 import {
   BrandMark,
   IconCheck,
+  IconDownload,
   IconMoon,
   IconPencil,
   IconPlus,
@@ -214,6 +215,18 @@ export function Sidebar({
                     </button>
 
                     <span className="sidebar-item-actions">
+                      {p.total_slides > 0 && (
+                        <a
+                          className="ghost-btn icon-btn tiny"
+                          href={api.exportDeckPdfUrl(p.project_id)}
+                          download
+                          aria-label={`Download ${p.title} PDF`}
+                          title="Download slides PDF"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <IconDownload size={12} />
+                        </a>
+                      )}
                       <button
                         type="button"
                         className="ghost icon-btn tiny"

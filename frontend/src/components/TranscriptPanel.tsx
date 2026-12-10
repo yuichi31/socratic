@@ -7,6 +7,7 @@ interface Props {
   entries: TranscriptEntry[];
   thinking: boolean;
   speaking?: boolean;
+  autoNarrate?: boolean;
   voiceLabel?: string;
   playbackRate?: number;
   onStopSpeaking?: () => void;
@@ -32,6 +33,7 @@ export function TranscriptPanel({
   entries,
   thinking,
   speaking = false,
+  autoNarrate = false,
   voiceLabel = "Orus",
   playbackRate = 1.2,
   onStopSpeaking,
@@ -108,7 +110,9 @@ export function TranscriptPanel({
             </div>
             <h3>Ready when you are</h3>
             <p className="muted">
-              Your professor is preparing the opening overview — hold Space to talk or type a question anytime.
+              {autoNarrate
+                ? "Your professor is preparing the opening overview — hold Space to talk or type a question anytime."
+                : "Auto-narrate is off — browse slides silently, click Narrate below the slide whenever you want an explanation, or hold Space / type a question."}
             </p>
             {onQuickPrompt && (
               <div className="quick-prompts">

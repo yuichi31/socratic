@@ -44,6 +44,14 @@ from backend.llm.schemas import (
 )
 
 RETRYABLE_CODES = frozenset({408, 429, 500, 502, 503, 504})
+_NON_RETRYABLE_429_MARKERS = (
+    "spending cap",
+    "spend cap",
+    "billing",
+    "monthly",
+    "exceeded your current quota",
+    "limit: 0",
+)
 
 
 def translate_error(exc: BaseException) -> ProviderError:
@@ -54,6 +62,10 @@ def translate_error(exc: BaseException) -> ProviderError:
         message = f"Gemini {exc.code} {exc.status or ''}: {getattr(exc, 'message', None) or exc}".strip()
         if exc.code == 402:
             message += " (top up prepaid credits in AI Studio -> Billing)"
+            return ProviderError(message)
+        if exc.code == 429 and any(marker in message.lower() for marker in _NON_RETRYABLE_429_MARKERS):
+            message += " (raise your spend cap in Google AI Studio / Cloud Billing, or switch to a cheaper model in .env)"
+            return ProviderError(message)
         cls = TransientProviderError if exc.code in RETRYABLE_CODES else ProviderError
         return cls(message)
     if _is_transport_error(exc):

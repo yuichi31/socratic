@@ -30,57 +30,74 @@ class LengthSpec:
 LENGTHS: dict[str, LengthSpec] = {
     "short": LengthSpec(
         5, 10, (2, 3),
-        arc="Open with role `title` (deck title, the hook and why it matters on one slide), then role "
-        "`prerequisites` (assumed knowledge and the objectives together). Close with role `practice` that also "
-        "pulls the ideas together. Include one `worked_example`; a `misconception` slide only if it earns its place.",
-        scope="A focused lecture on the essential idea and how to use it. Ground it in one real-world case that runs "
-        "through the hook and the worked example.",
+        arc="Open with `title` (topic, welcoming hook and why it matters), then `intro` (plain-English overview + "
+        "everyday analogy), then `overview` (prerequisites, objectives and a short roadmap). Teach the core idea gently "
+        "starting with a tiny toy example before one practical `worked_example`. Close with a `summary` slide and "
+        "`practice`.",
+        scope="A focused, approachable lecture on the practical core 80-90% of practitioners actually need. Skip obscure "
+        "theory and rare edge cases. Ground it in one clear, concrete real-world example that carries from the intro "
+        "through the worked example.",
     ),
     "medium": LengthSpec(
         10, 20, (3, 4),
-        arc="Open with these slides in order: role `title` (deck title plus the hook question), role `why`, role "
-        "`prerequisites` (recap of the assumed knowledge), role `objectives` (objectives plus a roadmap of the "
-        "chapters). Close with a `synthesis` slide (how the pieces connect) and a `practice` slide (2-3 problems of "
-        "rising difficulty). Include at least one `worked_example` and one `misconception` slide.",
-        scope="A full lecture. Give the surrounding context a professor would: where the idea came from and what "
-        "problem forced it, and where it sits among neighbouring ideas. Use at least two real-world examples or "
-        "case studies (named systems, companies, experiments or incidents), plus an `application` slide.",
+        arc="Open warmly with `title`, `intro` (plain-English big picture and relatable analogy), `why`, "
+        "`prerequisites` (light refresher), and `overview` (objectives + chapter roadmap). Open subsequent chapters "
+        "with a calm `section_intro` slide that poses a Socratic guiding question, and close major chapters with a "
+        "`summary` takeaway slide. Ramp gently from an easy toy example -> core working model -> one practical "
+        "`worked_example` -> one `misconception` slide -> `synthesis` and `practice`.",
+        scope="A well-paced lecture covering the 80/20 functional core that working practitioners actually use. "
+        "Introduce concepts one step at a time with breathing room instead of cramming everything into dense slides. Use "
+        "two relatable real-world examples (named systems, products, or intuitive scenarios) plus an `application` "
+        "slide, skipping niche academic formalism.",
     ),
     "long": LengthSpec(
         20, 30, (4, 6),
-        arc="Open with these slides in order: role `title` (deck title plus the hook question), role `why`, role "
-        "`prerequisites` (recap of the assumed knowledge), role `objectives` (objectives plus a roadmap of the "
-        "chapters). Close with a `synthesis` slide (how the pieces connect) and a `practice` slide (2-3 problems of "
-        "rising difficulty). Include a `worked_example` in most chapters and at least two `misconception` slides.",
-        scope="A long-form lecture, the way a great professor teaches a double session. Build the full context: the "
-        "history and the people or failures behind the idea, the alternatives it beat and why, connections to "
-        "neighbouring fields, its limits and what replaced or extends it, and open problems. Every chapter gets at "
-        "least one real-world case study (named systems, companies, experiments, incidents or datasets) and an "
-        "`application` or `comparison` slide.",
+        arc="Open warmly with `title`, `intro` (plain-English big picture and analogy), `why`, `prerequisites`, and "
+        "`overview` (objectives + chapter roadmap). Open later chapters with a calm `section_intro` transition (with a "
+        "Socratic guiding question) and end major chapters with a `summary` takeaway slide. Build gradually from simple "
+        "intuition -> core mechanics -> `worked_example` and `misconception` slides -> `synthesis` and `practice`.",
+        scope="A thorough, well-paced lecture that still respects the student's energy. Include practical background "
+        "(brief history of why today's standard approach beat older alternatives, where it connects to adjacent tools, "
+        "and common practical limits), plus a grounded real-world case study and `application` or `comparison` slide "
+        "per chapter — while staying focused on functional knowledge 80-90% of practitioners care about rather than "
+        "esoteric trivia.",
     ),
 }
 
 PLAN_SYSTEM = (
-    "You are an award-winning university professor designing one lecture for a single student. "
-    "You plan backwards from what the student must be able to do, and forwards from what they already know. "
-    "You are precise, concrete and technically correct; you prefer real numbers, real systems and worked cases "
-    "over generic statements. You lecture like a person: you tell where ideas came from, connect them to the "
-    "world the student lives in, and anticipate where they will get confused. Return only the JSON requested."
+    "You are an approachable, experienced university professor designing a humane, well-paced lecture for one "
+    "student. You build progressively from simple intuition and toy examples up to functional real-world competence, "
+    "always teaching the 80/20 practical core that 80-90% of people actually use rather than flexing obscure trivia. "
+    "You give students clear overviews, calm section transitions, Socratic pause-and-think moments, and summaries so "
+    "nothing feels rushed or overwhelming. Return only the JSON requested."
 )
 
 DEPTH_STYLE = {
-    "intuition": "intuition: mental models, analogies and concrete cases; light notation, no proofs",
-    "implementation": "implementation: how it is built and used; algorithms, data structures, code-level detail, "
-    "real numbers and trade-offs",
-    "math": "math: definitions, derivations and formulas with every symbol explained; complexity and proofs "
-    "where they matter",
+    "intuition": "intuition: plain-English mental models, everyday analogies, toy examples, light notation, no proofs",
+    "implementation": "implementation: practical working mechanics — how practitioners actually build and use it "
+    "(core workflows, standard configs, real trade-offs with small round numbers); skip obscure compiler flags or "
+    "niche micro-optimizations",
+    "math": "math: essential functional formulas with every symbol explained simply and checked on easy numbers "
+    "first; keep only derivations that build working intuition and skip pedantic lemmas or rare corner proofs",
 }
 
+PACING_AND_DEPTH = (
+    "PACING AND PRACTICALITY (important):\n"
+    "- 80/20 RULE: Teach the functional core that 80-90% of practitioners in the field actually use and care about. "
+    "Explicitly avoid niche edge cases, obscure academic rabbit holes, or overly specialized details unless essential.\n"
+    "- GRADUAL DIFFICULTY PROGRESSION: Ramp gently from easy -> medium -> working practitioner. Never jump straight "
+    "into heavy mechanics. Start with a warm introduction and plain-English mental model, then a tiny toy example "
+    "(small numbers), then the general mechanism, then practical trade-offs. Add only ONE new idea per slide.\n"
+    "- SOCRATIC SCAFFOLDING & BREATHING ROOM: Include clear overviews upfront, calm `section_intro` transitions "
+    "entering new chapters, and `summary` slides wrapping up chapters. On buildup slides, pose a light Socratic "
+    "guiding question so the student predicts or reflects before seeing the answer. Calm orientation and recap slides "
+    "make a lecture usable, never bloated."
+)
+
 REAL_WORLD = (
-    "REAL WORLD: ground every abstract idea in something real: named systems, products, companies, experiments, "
-    "historical episodes or incidents, with real figures where you know them. Never invent statistics or attribute "
-    "made-up facts to real organisations; when you need illustrative numbers, use round hypothetical ones and say "
-    "they are illustrative."
+    "REAL WORLD: ground ideas in recognizable systems, products, or intuitive practical scenarios with concrete "
+    "numbers. Never invent statistics or attribute made-up facts to real organisations; when you need illustrative "
+    "numbers, keep them small and round and say they are illustrative."
 )
 
 
@@ -103,33 +120,34 @@ def outline_prompt(prompt: str, notes: str, depth: Depth, length: LectureLength)
     spec = LENGTHS[length]
     parts = [
         f"Design a {length} lecture of {spec.min_slides}-{spec.max_slides} slides at {DEPTH_STYLE.get(depth, depth)} "
-        "depth. Choose the exact number the material needs within that range. This step is the OUTLINE: the "
-        "framing, the chapters, and one line per slide. Each chapter's slides are written in detail afterwards.",
+        "depth. Choose a comfortable number of slides so every step has room to breathe. This step is the OUTLINE: "
+        "the framing, the chapters, and one line per slide. Each chapter's slides are written in detail afterwards.",
         f"SCOPE: {spec.scope}",
+        PACING_AND_DEPTH,
         REAL_WORLD,
         "Give it a title and a short_title of at most 40 characters (used in slide footers).",
         "",
-        "Think like the professor who will teach it:",
+        "Think like a caring, practical professor:",
         "1. WHY: what concrete problem does this topic solve, and what goes wrong without it? Write `why` as 2-3 "
-        "sentences a student would find compelling, and a `hook`: a specific scenario, puzzle or failure that "
-        "opens the lecture.",
+        "relatable sentences, and a `hook`: a concrete, intuitive scenario or question that opens the lecture.",
         "2. ASSUMED KNOWLEDGE: list the 2-5 prerequisites the lecture builds on. For each: why this lecture needs "
-        "it, a refresher a student can read in 15 seconds, and one quick check question.",
-        "3. OBJECTIVES: 3-5 measurable outcomes starting with a verb (explain, derive, compute, choose, design, "
+        "it, a gentle 15-second refresher, and one approachable check question.",
+        "3. OBJECTIVES: 3-5 realistic, measurable outcomes starting with a verb (explain, estimate, build, choose, "
         "diagnose...). No 'understand' or 'learn about'.",
-        f"4. CHAPTERS: {spec.chapters[0]}-{spec.chapters[1]} chapters in teaching order, each with its own why, 2-3 "
-        "objectives, the prerequisites it uses, the misconceptions students typically bring to it, and 3-8 key "
-        "concepts (exact technical terms).",
-        "5. SLIDES: the narrative goes familiar -> new: motivate, recall what is needed, build the idea, show how "
-        "it works, apply it to a worked case with real numbers, confront a misconception, then synthesize. "
+        f"4. CHAPTERS: {spec.chapters[0]}-{spec.chapters[1]} chapters ordered strictly from easiest fundamentals to "
+        "practical application, each with its own why, 2-3 objectives, the prerequisites it uses, the misconceptions "
+        "students typically bring to it, and 3-8 key concepts (exact technical terms).",
+        "5. SLIDES: ease the student in! Warm orientation (intro & overview) -> gentle toy example -> step-by-step "
+        "building -> practical worked case -> misconception check -> chapter summaries and final synthesis. "
         + spec.arc,
         "",
         "For every slide give only:",
         "- chapter: the 1-based chapter it belongs to; chapters are contiguous and in order.",
-        "- role: its job in the lecture.",
-        "- headline: an ASSERTION, a full sentence stating the claim this slide proves (for example 'A cache only "
-        "pays off when the hit rate beats the cost of a miss'), never a topic label like 'Cache hit rate'. At most "
-        "95 characters so it fits on two lines.",
+        "- role: its job in the lecture (use `intro`, `overview`, `section_intro`, and `summary` generously for "
+        "orientation and breathing room).",
+        "- headline: a clear takeaway headline at most 95 characters. For teaching/worked/comparison slides write an "
+        "ASSERTION claim ('A cache pays off once the hit rate beats the miss penalty'); for `title`, `intro`, "
+        "`overview`, `section_intro`, and `summary` slides use an inviting orientation or summary headline.",
         "- recap_after: true on the last slide of every chapter, and inside a chapter longer than 8 slides after "
         "the slide that closes a natural unit (every 4-8 slides). The student gets a short recap quiz there.",
     ]
@@ -154,6 +172,7 @@ def chapter_prompt(outline: "LectureOutline", chapter_number: int, prompt: str, 
         f"Hook: {outline.hook}",
         f"Assumed knowledge: {prereqs}",
         f"SCOPE: {LENGTHS[length].scope}",
+        PACING_AND_DEPTH,
         REAL_WORLD,
         "",
         f"CHAPTER {chapter_number}: {chapter.title}",
@@ -163,24 +182,23 @@ def chapter_prompt(outline: "LectureOutline", chapter_number: int, prompt: str, 
         f"Key concepts: {', '.join(chapter.key_concepts)}",
         "",
         f"The whole lecture (write the {len(mine)} slides marked >>, in order; the rest is context so you can "
-        "connect back and set up what comes next):",
+        "connect smoothly from what came before and prepare for what comes next):",
         lines,
         "",
         f"Return exactly {len(mine)} slides, in order. For every slide:",
-        "- headline: keep the outline's assertion (you may sharpen it; at most 95 characters).",
-        "- key_message: the one sentence the student must take away.",
-        "- content: 3-7 items of substance the slide must carry: definitions, mechanisms, steps, numbers, "
-        "formulas (LaTeX between $...$), comparisons, edge cases. Specific, not generic. Slides are dense with "
-        "meaning; no filler.",
-        "- visual: the specific visual that carries the evidence and what it encodes (for example 'timeline of a "
-        "read: client -> cache miss -> DB -> fill, with latency of each hop in ms'; 'table comparing 3 eviction "
-        "policies on 4 criteria'; 'plot of hit rate vs cache size showing diminishing returns'). Choose the form "
-        "that fits the idea: diagram, flow, timeline, table, plot, annotated equation, code, before/after, "
-        "matrix, map. Vary forms from slide to slide. A title slide's visual is an evocative illustration of the hook.",
-        "- talk_track: 2-4 points the professor SAYS that are not on the slide: the intuition, a story or real-world "
-        "episode, where students go wrong, how this connects to what came before.",
-        "- check_question / check_answer: one question that tests understanding of this slide (predict, explain "
-        "why, spot the flaw), with the expected answer, computed and checked. Empty only for a title slide.",
-        "- misconception: the wrong belief this slide guards against, if any.",
+        "- headline: keep the outline's headline (you may sharpen it; at most 95 characters).",
+        "- key_message: the one memorable takeaway sentence from this slide.",
+        "- content: 3-5 focused points teaching ONE clear idea per slide: intuitive definitions, simple toy numbers, "
+        "practical steps, key formulas (LaTeX between $...$), or clear takeaways. Give `intro`, `overview`, "
+        "`section_intro`, and `summary` slides calm breathing room — roadmap points, big-picture takeaways, or a "
+        "Socratic 'Pause & think' question instead of cramming.",
+        "- visual: the clearest visual for this slide's pace (for `intro`/`overview`/`section_intro`/`summary`: a clean "
+        "roadmap, 3-box summary grid, before/after contrast, or simple intuition sketch; for core slides: flow, "
+        "timeline, small table, plot with round numbers, annotated equation, or worked trace). Vary forms across slides.",
+        "- talk_track: 2-4 conversational points the professor SAYS that are not on the slide: a gentle bridge from "
+        "the previous slide, an everyday analogy, practical industry context, or a Socratic follow-up prompt.",
+        "- check_question / check_answer: one friendly Socratic check question on what this slide builds (predict, "
+        "spot why, sanity-check a simple number), with the expected answer checked. Empty only for `title`.",
+        "- misconception: the tempting wrong belief this slide helps prevent, if any.",
     ]
     return "\n".join(parts + _sources(prompt, notes))

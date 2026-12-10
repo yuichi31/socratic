@@ -32,9 +32,9 @@ class AuthoredSlide(BaseModel):
 AUTHOR_SCHEMA = {"type": "object", "properties": {"html": {"type": "string"}}, "required": ["html"]}
 
 AUTHOR_SYSTEM = (
-    "You are a professor who is also an excellent information designer (think Edward Tufte and the best "
-    "university lecture slides). You design one slide at a time as HTML with inline SVG, for a real lecture. "
-    "Your slides are dense with meaning, visual first, precise, and never generic. Return only the JSON requested."
+    "You are an approachable, clear university professor who designs readable, well-paced lecture slides as HTML "
+    "with inline SVG. Every slide teaches ONE clear idea cleanly with calm visual hierarchy, practical examples, "
+    "and generous breathing room — never crammed or intimidating. Return only the JSON requested."
 )
 
 DESIGN_BRIEF = f"""CANVAS AND TECHNICAL RULES
@@ -61,37 +61,52 @@ DESIGN_BRIEF = f"""CANVAS AND TECHNICAL RULES
   a table row, a key number), so the tutor can circle them later.
 
 DESIGN PRINCIPLES
-- Assertion-evidence: the headline is the slide's claim as a full sentence (use the planned headline, tightened if
-  needed); the body is the EVIDENCE: a visual plus the substance that proves the claim.
-- No template. Choose the layout this content needs: a large diagram with callouts, a two-column comparison, a
-  step-by-step worked example with real numbers, a timeline, an annotated equation, a matrix, a before/after, a
-  concept map, a myth-vs-reality split... Vary the composition from slide to slide.
-- Fill the canvas with meaning: content (text and graphics) should occupy 65-90% of the area. No big empty regions,
-  no lonely bullets. Make visuals large (often half the slide or more).
-- Text is concise but substantive: short phrases, concrete nouns, real numbers, units. No filler like
-  "Introduction" or "Key points". At most ~70 words of running text outside the visual.
-- Clear hierarchy: one focal point, then supporting detail; align to a grid; generous but consistent gaps (24-40px).
+- Clear focus & assertion-evidence: for teaching slides, state the takeaway headline and pair it with a clear
+  visual + concise explanation. For `title`, `intro`, `overview`, `section_intro`, and `summary` slides, prioritize
+  calm clarity, intuition, and orientation over cramming details.
+- No template. Choose the layout this content needs: a welcoming big-picture opener, a chapter transition card with
+  a guiding question, a large diagram with callouts, a two-column comparison, a simple toy example before general
+  rules, a timeline, a summary card deck... Vary the composition from slide to slide.
+- Balanced, readable canvas: aim for ~45-70% visual/content balance on core teaching slides and ~35-55% on intro,
+  overview, section_intro, and summary slides. Leave clean whitespace so the slide is easy to scan and feels calm,
+  not crammed.
+- Text is crisp and functional: short phrases, plain language, concrete round numbers, units. Use clear orientation
+  cues ('Overview', 'Where we are', 'Key takeaways', 'Pause & think: ...') whenever they help the student follow
+  the progression. Keep running prose concise (~55-70 words max outside diagrams).
+- Socratic scaffolding: on buildup slides, a small 'Pause & think' callout with one guiding question supports the
+  Socratic method before the next slide reveals the answer.
+- Clear hierarchy: one focal point, then supporting detail; align to a grid; generous, consistent gaps (24-40px).
 """
 
 ROLE_IDEAS = {
-    "title": "Deck title, the hook as a provocative question, and a striking visual of the hook scenario "
-    "(the failure, the puzzle, the system at stake). Also name the audience and the big idea in one line.",
-    "why": "Make the stakes concrete: the problem, what breaks without this idea, with numbers; a visual of the "
-    "pain (a latency bar, a failure timeline, a cost comparison).",
-    "prerequisites": "What the student must already know, each with its refresher and a tiny visual or formula "
-    "cue; show where each prerequisite is used later in the lecture.",
-    "objectives": "The objectives as outcomes the student will be able to do, and a visual roadmap of the chapters "
-    "showing how they build on each other.",
-    "worked_example": "Step-by-step with real numbers; show each intermediate result; highlight the final answer and "
-    "what it means.",
-    "misconception": "Myth vs reality: the tempting wrong belief, why it is tempting, the counter-example that "
-    "breaks it, and the correct model.",
-    "comparison": "A comparison that makes trade-offs visible (table or side-by-side diagrams) with a verdict per "
-    "situation.",
-    "derivation": "The derivation step by step, each step justified in a few words; box the result and say what "
-    "it implies.",
-    "synthesis": "How the pieces connect: a concept map or decision flow tying the chapters together.",
-    "practice": "2-3 problems of rising difficulty with the givens laid out clearly (no answers on the slide).",
+    "title": "Deck title, welcoming hook question, and a clean visual of the scenario. Name the audience and the "
+    "big idea in plain English without crowding.",
+    "intro": "A gentle, welcoming introduction: an everyday analogy + simple intuition framing what this topic is "
+    "really about before any heavy notation or rules.",
+    "overview": "A clean roadmap of the lecture chapters showing how we ramp from simple basics to practical skills, "
+    "plus the key outcomes the student will leave with.",
+    "why": "Make the stakes concrete: the problem, what breaks without this idea, with easy round numbers and one "
+    "clear visual of the pain.",
+    "prerequisites": "What the student must already know, each with a brief 15-second refresher and one light visual "
+    "or formula cue.",
+    "objectives": "The objectives as practical outcomes the student will be able to do, and a visual roadmap of the "
+    "chapters showing how they build progressively.",
+    "section_intro": "Calm chapter transition: briefly recap where we just came from, state what this chapter solves "
+    "in plain English, and leave a 'Pause & think' Socratic question to frame the coming slides.",
+    "summary": "Calm end-of-chapter breathing room: 3-4 crisp takeaways connecting the main pieces, with one practical "
+    "rule-of-thumb box.",
+    "worked_example": "Step-by-step with simple, round numbers; show each intermediate result clearly; highlight the "
+    "final answer and what it means in practice.",
+    "misconception": "Myth vs reality: the tempting wrong belief, why it is tempting, a clear counter-example that "
+    "breaks it, and the right mental model.",
+    "comparison": "A clean comparison making practical trade-offs visible (table or side-by-side) with a quick "
+    "when-to-use-which verdict.",
+    "derivation": "Only the essential steps justified in plain English; box the working result and explain what each "
+    "term means practically.",
+    "synthesis": "How the pieces connect in practice: a clean concept map or decision flow tying the chapters "
+    "together.",
+    "practice": "2-3 progressive problems (easy warm-up -> practical case) with the givens laid out clearly (no "
+    "answers on the slide).",
 }
 
 
@@ -126,7 +141,7 @@ def _slide_brief(plan: LecturePlan, slide: PlannedSlide) -> str:
         lines += ["Assumed knowledge:"] + [
             f"- {p.concept}: {p.refresher} (needed because: {p.why_needed})" for p in plan.prerequisites
         ]
-    elif slide.role == "objectives":
+    elif slide.role in ("objectives", "overview"):
         lines += ["Objectives:"] + [f"- {o}" for o in plan.objectives]
         lines += ["Chapters:"] + [f"- {c.title}: {c.why}" for c in plan.chapters]
     if slide.role in ROLE_IDEAS:
@@ -161,15 +176,23 @@ REVIEW_ROLE = "qa_vision"
 
 def review_prompt(plan: LecturePlan, index: int) -> str:
     slide = plan.slides[index]
+    calm = slide.role in ("title", "intro", "overview", "section_intro", "summary")
+    spacing_note = (
+        " This is an orientation/summary slide, so generous whitespace and calm hierarchy are intentional — only "
+        "flag blank/broken areas, not clean breathing room."
+        if calm
+        else " Flag large awkward empty blocks only if the slide looks unfinished or unbalanced."
+    )
     return (
-        f"This is slide {index + 1} of a lecture on \"{plan.title}\", rendered exactly as students will see it. "
-        f"Its claim: \"{slide.headline}\". It must show: {slide.visual}\n\n"
-        "Review it like a meticulous designer and professor before a lecture. List every concrete defect: text "
+        f"This is slide {index + 1} (role: {slide.role}) of a lecture on \"{plan.title}\", rendered exactly as "
+        f"students will see it. Its headline: \"{slide.headline}\". It should show: {slide.visual}\n\n"
+        "Review it like a careful educator and designer before a lecture. List concrete defects: text "
         "overlapping other text, lines, arrows or shapes; labels spilling out of their boxes or cut off at an "
-        "edge; arrows that point at nothing or the wrong thing; text too small to read; large empty regions; "
-        "misaligned or cramped elements; anything factually or numerically wrong on the slide; a visual that "
-        "does not actually show what it claims. Say exactly where each defect is (which label, which box). "
-        "pass=true only when nothing needs fixing. fix: the concrete changes to make, in one paragraph."
+        "edge; arrows that point at nothing or the wrong thing; text too small to read; cramped walls of text;"
+        + spacing_note
+        + " Anything factually or numerically wrong on the slide; or a visual that does not match its label. "
+        "Say exactly where each defect is (which label, which box). "
+        "pass=true when nothing needs fixing. fix: concrete edits to make, in one paragraph."
     )
 
 
