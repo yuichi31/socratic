@@ -11,7 +11,7 @@ This takes about 45 minutes and covers every feature, in the order a real study 
    ASSESSOR_FAST_THINKING_LEVEL=minimal
    TEACHER_FAST_THINKING_LEVEL=low
    ```
-3. Pick a real lecture PDF of 15–40 slides with at least one claim that may be out of date (a "latest" number, a version, a record), plus optionally a `.md`/`.txt` note snippet to test one-shot generation.
+3. Pick a real lecture PDF of 15–40 slides with at least one claim that may be out of date (a "latest" number, a version, a record), plus optionally a `.md`/`.txt` note snippet to test building a lecture from notes.
 
 ## 1. Automated checks (10 min, < US$0.10)
 
@@ -46,14 +46,17 @@ python -m backend.api
 
 Open http://127.0.0.1:8000 in Chrome or Edge (headphones recommended for hands-free VAD; Bluetooth headsets work cleanly with Hold-to-Talk `Space`).
 
-## 3. Home sidebar, upload & one-shot generation
+## 3. Home sidebar, upload & lecture building
 
 | # | Do | Expect |
 |---|---|---|
 | 3.1 | Check the home layout | Persistent ~28–30% left sidebar with topic search (`/`), theme toggle, and Continue Lecture strip |
-| 3.2 | Click **Paste notes** → **Try sample Markdown notes** → **Generate & start** | Creates PNG slides + pre-built chapters/subtopics in under ~2 s (works even without `GEMINI_API_KEY`) |
-| 3.3 | Return to Library, enter a topic prompt → **Generate & start** (with `GEMINI_API_KEY`) | Generates slides + outline from the prompt |
-| 3.4 | Upload a multi-file PDF batch | Auto-suggests a topic name and opens a connected study view; `Course` tab → **Build outline** splits chapters & subtopics |
+| 3.2 | Enter a topic (e.g. a starter chip), Slides **12** → **Build lecture** (needs `GEMINI_API_KEY` and Chrome/Edge) | Progress shows Plan → Write, draw and check (n/12) → Assemble, with elapsed time; the deck opens in about 3–6 minutes |
+| 3.3 | Flip through the generated deck | Every slide has a full-sentence claim as its headline and a different composition; diagrams/plots with labelled axes; formulas typeset; little empty space; nothing clipped or overlapping; slide 2–4 are why / prerequisites / objectives, the last two synthesis and practice |
+| 3.4 | `Course` tab on the generated deck | **Why this matters**, **You should already know** (each opens to a refresher + "check yourself" question), **By the end you can**; each chapter opens to its why, goals, what it builds on and common misconceptions |
+| 3.5 | Start a session on it with `Auto` on | The professor calibrates with a prerequisite check question, and points (annotations) at the right parts of the slide |
+| 3.6 | Paste notes + a topic → **Build lecture** | The lecture follows your notes' content and order, adding the why, prerequisites and worked examples |
+| 3.7 | Upload a multi-file PDF batch → `Course` → **Build outline** | Auto-suggested name; the outline has the same brief (why, prerequisites, objectives) and per-chapter framing |
 
 ## 4. Voice, Hold-to-Talk, speed & auto-narration
 

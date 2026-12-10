@@ -46,6 +46,7 @@ Run these before considering any task done and include their exact output in you
    - The WebSocket contract lives in `backend/voice/protocol.py`; mirror every change in `frontend/src/protocol.ts` (`tests/test_protocol_sync.py` enforces it).
    - Answers and rubrics never reach the browser before grading: serialise assignments with `Assignment.public()`. Grading verdicts come from score thresholds in `grading.py`, not from the model.
    - Structured model output goes through `backend/llm/structured.generate_json` (flat JSON schema plus Pydantic validation, one retry).
+   - Generated slides have **no layout templates**: `backend/authoring/design.py` holds tokens only (palette, type, canvas, footer) and every slide's composition is authored for its own claim and evidence, then rendered, audited, reviewed and repaired. Don't reintroduce a fixed slide layout. Every lecture plan and outline states the why, the assumed knowledge (with refreshers and check questions) and measurable objectives.
    - Drive `TeacherAgent` via compact mode directives (`CALIBRATE`, `EXPLAIN`, `SOCRATIC_PROBE`, `WHITEBOARD_CRITIQUE`, `ASSIGNMENT_DEBRIEF`)—no mega-prompts.
 
 ## Code Standards (an engineer new to the repo must follow it in 2 months)
@@ -57,8 +58,8 @@ Run these before considering any task done and include their exact output in you
 - **Write decisions down.** Anything the spec doesn't cover goes in `docs/phase<N>_notes.md`, not only in a commit message.
 
 ## Repo Layout & Scope Discipline
-- Layout: `backend/{config.py,services.py,api,voice,speech,curriculum,db,storage,ingestion,llm,state,agents,jobs,workers,telemetry}`, `frontend/` (React + Vite), `evals/{fixtures,harness,checks,images,judge,mutants,run_evals}`, `scripts/`, `tests/`, `docs/`. `README.md` has the module map and "Adding things" recipes; keep both current.
-- Build strictly within the requested phase. Phases 0–4 exist (backend, voice WebSocket, Hold-to-Talk & cadence/speed TTS, editorial chat-app studio, one-shot prompt/notes deck generation, Zoom live annotations, inline diagrams, mastery heatmap & readiness dashboard, checkpoints & final exam, Visual Worker, Scribe, fact-check, telemetry). Scoped Phase 5–7 items and deferred hardening live in `docs/roadmap.md`.
+- Layout: `backend/{config.py,services.py,api,voice,speech,curriculum,db,storage,ingestion,authoring,llm,state,agents,jobs,workers,telemetry}`, `frontend/` (React + Vite), `evals/{fixtures,harness,checks,images,judge,mutants,run_evals}`, `scripts/`, `tests/`, `docs/`. `README.md` has the module map and "Adding things" recipes; keep both current.
+- Build strictly within the requested phase. Phases 0–4b exist (backend, voice WebSocket, Hold-to-Talk & cadence/speed TTS, editorial chat-app studio, professor-planned lecture authoring (`docs/phase4b_notes.md`), Zoom live annotations, inline diagrams, mastery heatmap & readiness dashboard, checkpoints & final exam, Visual Worker, Scribe, fact-check, telemetry). Scoped Phase 5–7 items and deferred hardening live in `docs/roadmap.md`.
 - Live checks (`scripts/live_check.py`, `evals --mode live`) cost money: run them when the user asks or when verifying a change to model calls they asked for.
 - New DB columns must be nullable or have a `server_default` (`init_db` adds them to existing databases; it never renames or drops). Anything else needs a real migration (Alembic).
 - Standardize on `uv` and `pyproject.toml`. Never read or commit `.env`; maintain `.env.example`.

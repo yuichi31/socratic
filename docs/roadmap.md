@@ -1,6 +1,6 @@
 # Engineering Roadmap
 
-_Last updated 2026-12-09. Owner: Yunqi. Update this file when a stage is finished or scope changes._
+_Last updated 2026-12-10. Owner: Yunqi. Update this file when a stage is finished or scope changes._
 
 ## Where we are
 
@@ -10,11 +10,12 @@ _Last updated 2026-12-09. Owner: Yunqi. Update this file when a stage is finishe
 | Stage 1 engineering: live preflight, telemetry, retries/timeouts, fast assessor, CI, grading-consistency eval | Done 2026-12-09 (`docs/phase3_notes.md`) |
 | Phase 3: job workers, Visual Worker, Scribe (notes + session summary), fact-check | Done 2026-12-09 (`docs/phase3_notes.md`) |
 | Phase 4: Hold-to-Talk (`Space`), cadence/speed slider, chat-app home + ~28% sidebar, one-shot prompt/notes deck generator, Zoom live annotations, inline visual chat/notes diagrams, subtopic mastery heatmap & readiness dashboard, professor-led Auto-flip (`L`), per-slide bullet notes (`SlideNotesBar`), and Manual/Auto AI note-taking toggle | Done 2026-12-09 (`docs/phase4_notes.md`) |
+| Phase 4b: professor-planned lecture authoring (why / prerequisites / objectives, per-slide HTML+SVG+MathML, browser render + audit + vision review + repair, background generation), professor-framed outline for uploaded decks, teaching notes in tutor context | Done 2026-12-10 (`docs/phase4b_notes.md`) |
 | Real API | Every model path verified with real calls (`scripts/live_check.py` 11/11; diagrams rendered in Chrome and checked) |
 | Full session in the real UI with the real API | **Not yet: the one-shot test (`docs/test_plan.md`)** |
 | Spec validation gate (two 30-minute sessions, 48-hour recall) | Not yet |
 
-Offline checks: **227 backend tests**, **7/7 mock evals**, **9/9 mutants**, **32 frontend tests**, **11/11 UI smoke checks**.
+Offline checks: **237 backend tests** (+1 real-browser render test, skipped where no Chrome/Edge), **7/7 mock evals**, **9/9 mutants**, **32 frontend tests**, **11/11 UI smoke checks**.
 
 ### Models (see `.env.example`; policy: newest stable model per role)
 
@@ -79,10 +80,10 @@ _Goal: Make slide pointing pixel-accurate and accept any study artifact (images,
 
 ### 6B. Photo / Web / Lecture Ingestion & In-App Slide Editing
 - **What:** Support study inputs beyond PDFs, PPTX, prompts, and Markdown notes.
-- **Ingestion (`backend/ingestion/generator.py`, `api/projects.py`):**
+- **Ingestion (`backend/authoring/`, `api/projects.py`):**
   - Photo/screenshot of handwritten whiteboard or textbook pages → Vision extraction (`qa_vision`) → clean generated slide deck + extracted reference image crop.
   - Web article / arXiv / transcript URL → clean section extraction → generated deck + pre-built syllabus.
-- **Slide Editing (`SlideViewer.tsx` + `POST /api/projects/{id}/slides/insert`):** Edit bullet text on generated slides, reorder/delete slides, or ask the tutor to synthesize an extra worked-example slide mid-session.
+- **Slide Editing (`SlideViewer.tsx` + `POST /api/projects/{id}/slides/insert`):** Edit generated slides (their authored HTML is stored per slide, so an edit re-renders through `authoring/render.py`), reorder/delete slides, or ask the tutor to synthesize an extra worked-example slide mid-session.
 
 ### 6C. Optional Web Image Search Fallback
 - **What:** Parallel textbook/paper reference figure search inside `workers/visual.py`.
