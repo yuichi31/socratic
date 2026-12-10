@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { PendingDiagram } from "../session/useTutorSession";
+import { IconArrowUpRight, IconEye, IconWhiteboard, IconX } from "./Icons";
 import { WhiteboardCanvas, type WhiteboardHandle } from "./WhiteboardCanvas";
 
 interface Props {
@@ -48,7 +49,9 @@ export function WhiteboardDrawer({ open, onClose, onSend, pending, onPlaced }: P
   return (
     <aside className={`whiteboard ${open ? "open" : ""} ${translucent ? "translucent" : ""}`} aria-hidden={!open}>
       <header>
-        <strong>Whiteboard</strong>
+        <strong className="wb-title">
+          <IconWhiteboard size={15} /> Whiteboard
+        </strong>
         <span className="muted small">{status}</span>
         <div className="spacer" />
         <button
@@ -58,11 +61,13 @@ export function WhiteboardDrawer({ open, onClose, onSend, pending, onPlaced }: P
           onClick={() => setTranslucent((t) => !t)}
           title="Make whiteboard translucent to peek at slide behind it"
         >
-          Peek
+          <IconEye size={14} /> Peek
         </button>
-        <button onClick={share}>Show the tutor</button>
+        <button onClick={share}>
+          <IconArrowUpRight size={14} /> Show the tutor
+        </button>
         <button className="ghost" onClick={onClose}>
-          Close
+          <IconX size={14} /> Close
         </button>
       </header>
       <div className="canvas">

@@ -22,7 +22,7 @@ const DEPTH_HELP: Record<Depth, string> = {
 };
 const MASTERY_LABEL = { not_started: "Not started", in_progress: "In progress", mastered: "Mastered" } as const;
 
-/** Outline, depth calibration, per-chapter checkpoints and the final exam. */
+/** Outline, mastery progression, depth calibration, checkpoints, and final exam. */
 export function CoursePanel(props: Props) {
   const { project, assignments, slideIndex, busy } = props;
 
@@ -49,17 +49,36 @@ export function CoursePanel(props: Props) {
   }
 
   const exams = assignments.filter((a) => a.kind === "final_exam");
+  const masteredCount = project.syllabus.filter((c) => c.mastery_status === "mastered").length;
+  const masteryPct = Math.round((masteredCount / Math.max(1, project.syllabus.length)) * 100);
+
   return (
     <section className="course">
-      {meta}
+      <div className="course-summary-card">
+        <div className="course-summary-top">
+          <span className="eyebrow">Mastery Progress</span>
+          <span className="mono small">
+            {masteredCount} / {project.syllabus.length} mastered
+          </span>
+        </div>
+        <div className="progress-track">
+          <div className="progress-fill" style={{ width: `${masteryPct}%` }} />
+        </div>
+        {meta}
+      </div>
+
       {!project.target_depth && <Calibration busy={busy} onCalibrate={props.onCalibrate} />}
 
       <ol className="chapters">
         {project.syllabus.map((chapter) => (
-          <ChapterRow key={chapter.chapter_id} chapter={chapter} {...props}
+          <ChapterRow
+            key={chapter.chapter_id}
+            chapter={chapter}
+            {...props}
             here={slideIndex >= chapter.slide_range[0] && slideIndex <= chapter.slide_range[1]}
             atEnd={slideIndex === chapter.slide_range[1]}
-            attempts={assignments.filter((a) => a.chapter_id === chapter.chapter_id)} />
+            attempts={assignments.filter((a) => a.chapter_id === chapter.chapter_id)}
+          />
         ))}
       </ol>
 
@@ -68,7 +87,9 @@ export function CoursePanel(props: Props) {
         <p className="muted small">
           Built from your logged misconceptions, cross-chapter questions and a spoken teach-back with a blank whiteboard.
         </p>
-        {exams.map((a) => <AttemptButton key={a.assignment_id} a={a} onOpen={props.onOpenAssignment} />)}
+        {exams.map((a) => (
+          <AttemptButton key={a.assignment_id} a={a} onOpen={props.onOpenAssignment} />
+        ))}
         {project.exam_unlocked ? (
           <button onClick={() => props.onExam(false)} disabled={Boolean(busy)}>
             {busy === "exam" ? "Writing your exam…" : "Start final exam"}
@@ -104,27 +125,46 @@ function Calibration({ busy, onCalibrate }: Pick<Props, "busy" | "onCalibrate">)
   );
 }
 
-function ChapterRow({ chapter, here, atEnd, attempts, busy, onSetDepth, onGoToSlide, onCheckpoint, onOpenAssignment }:
-  Props & { chapter: Chapter; here: boolean; atEnd: boolean; attempts: PublicAssignment[] }) {
+function ChapterRow({
+  chapter,
+  here,
+  atEnd,
+  attempts,
+  busy,
+  onSetDepth,
+  onGoToSlide,
+  onCheckpoint,
+  onOpenAssignment,
+}: Props & { chapter: Chapter; here: boolean; atEnd: boolean; attempts: PublicAssignment[] }) {
   const [first, last] = chapter.slide_range;
   return (
     <li className={`chapter ${here ? "here" : ""}`}>
       <div className="chapter-head">
-        <button className="link" onClick={() => onGoToSlide(first)}>{chapter.title}</button>
-        <span className="muted small">slides {first + 1}–{last + 1}</span>
+        <button className="link" onClick={() => onGoToSlide(first)}>
+          {chapter.title}
+        </button>
+        <span className="muted small mono">
+          {first + 1}–{last + 1}
+        </span>
         <span className={`badge mastery-${chapter.mastery_status}`}>{MASTERY_LABEL[chapter.mastery_status]}</span>
       </div>
       {chapter.summary && <p className="muted small">{chapter.summary}</p>}
       <div className="chips depth" role="group" aria-label={`Depth for ${chapter.title}`}>
         {DEPTHS.map((d) => (
-          <button key={d} className={d === chapter.depth ? "on" : "ghost"} title={DEPTH_HELP[d]}
-            onClick={() => d !== chapter.depth && onSetDepth(chapter.chapter_id, d)}>
+          <button
+            key={d}
+            className={d === chapter.depth ? "on" : "ghost"}
+            title={DEPTH_HELP[d]}
+            onClick={() => d !== chapter.depth && onSetDepth(chapter.chapter_id, d)}
+          >
             {d}
           </button>
         ))}
       </div>
       <div className="chapter-actions">
-        {attempts.map((a) => <AttemptButton key={a.assignment_id} a={a} onOpen={onOpenAssignment} />)}
+        {attempts.map((a) => (
+          <AttemptButton key={a.assignment_id} a={a} onOpen={onOpenAssignment} />
+        ))}
         <button className={atEnd ? "" : "ghost"} disabled={Boolean(busy)} onClick={() => onCheckpoint(chapter.chapter_id)}>
           {busy === `checkpoint:${chapter.chapter_id}` ? "Writing questions…" : atEnd ? "Chapter checkpoint ready" : "Checkpoint"}
         </button>

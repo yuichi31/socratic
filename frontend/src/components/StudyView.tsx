@@ -1,10 +1,26 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { api, type Health, type ItemSubmission, type PublicAssignment } from "../api";
 import { useProject } from "../session/useProject";
 import { useTutorSession, VOICE_OPTIONS } from "../session/useTutorSession";
 import { AssignmentPanel } from "./assignment/AssignmentPanel";
 import { Composer } from "./Composer";
 import { CoursePanel } from "./CoursePanel";
+import {
+  IconArrowLeft,
+  IconBook,
+  IconFileText,
+  IconKeyboard,
+  IconMessage,
+  IconMic,
+  IconMinimize,
+  IconMoon,
+  IconPencil,
+  IconSparkles,
+  IconSun,
+  IconVolume,
+  IconX,
+  SoundWave,
+} from "./Icons";
 import { JobChips, StatsBadge } from "./SessionMeters";
 import { SlideViewer } from "./SlideViewer";
 import { TranscriptPanel } from "./TranscriptPanel";
@@ -21,6 +37,19 @@ const MODE_LABEL: Record<string, string> = {
   ASSIGNMENT_DEBRIEF: "Debriefing",
 };
 
+const SPLIT_KEY = "socratic:splitPct";
+const DEFAULT_SPLIT = 60;
+
+function readSplitPct(): number {
+  try {
+    const val = Number(localStorage.getItem(SPLIT_KEY));
+    if (Number.isFinite(val) && val >= 42 && val <= 76) return val;
+  } catch {
+    /* ignore */
+  }
+  return DEFAULT_SPLIT;
+}
+
 type Tab = "conversation" | "course" | "notes" | "assignment";
 
 interface Props {
@@ -35,8 +64,31 @@ function formatRate(rate: number): string {
   return `${rate.toFixed(2).replace(/\.00$/, ".0").replace(/(\.\d)0$/, "$1")}×`;
 }
 
+function formatDuration(sec: number): string {
+  const mins = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return `${mins}:${String(rem).padStart(2, "0")}`;
+}
+
+const SHORTCUTS: ReadonlyArray<{ keys: string[]; label: string }> = [
+  { keys: ["Hold Space"], label: "Push to talk (mic stays off until held)" },
+  { keys: ["←", "→"], label: "Previous / next slide" },
+  { keys: ["G"], label: "Toggle slide filmstrip" },
+  { keys: ["A"], label: "Annotate directly on slide" },
+  { keys: ["W"], label: "Open / close Excalidraw whiteboard" },
+  { keys: ["M"], label: "Toggle hands-free mic (VAD)" },
+  { keys: ["/"], label: "Focus question bar" },
+  { keys: ["F"], label: "Focus mode (expand slides)" },
+  { keys: ["D"], label: "Switch Obsidian dark / light mode" },
+  { keys: ["?"], label: "Show or hide this shortcuts guide" },
+  { keys: ["Esc"], label: "Cancel voice / close active overlay" },
+];
+
 /**
- * Slide deck + transparent annotation/whiteboard overlays on the left; glass workspace tabs on the right.
+ * Editorial Academic Studio study workspace:
+ *   - Streamlined topbar with voice+speed+auto audio cluster, connection state, and shortcuts
+ *   - Resizable split workspace (slide stage on left, glass seminar workspace on right)
+ *   - Slide-scoped Excalidraw & transparent direct-ink overlay
  */
 export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }: Props) {
   const session = useTutorSession(projectId, { llmConfigured: Boolean(health?.llm_configured) });
@@ -45,14 +97,24 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
   const [tab, setTab] = useState<Tab>("conversation");
   const [boardOpen, setBoardOpen] = useState(false);
   const [annotating, setAnnotating] = useState(false);
+  const [filmstripOpen, setFilmstripOpen] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [splitPct, setSplitPct] = useState<number>(readSplitPct);
+  const [resizing, setResizing] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [hideSlide, setHideSlide] = useState(false);
+  const [assignmentRecording, setAssignmentRecording] = useState(false);
+  const [pttSeconds, setPttSeconds] = useState(0);
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [draftTitle, setDraftTitle] = useState("");
-  const open: PublicAssignment | undefined = course.assignments.find((a) => a.assignment_id === openId);
+  const panesRef = useRef<HTMLElement>(null);
+  const composerInputRef = useRef<HTMLInputElement>(null);
 
+  const open: PublicAssignment | undefined = course.assignments.find((a) => a.assignment_id === openId);
   const displayTitle = titleOverride ?? (view.title || "…");
+  const activeVoiceLabel = VOICE_OPTIONS.find((v) => v.id === session.voice)?.label ?? session.voice;
 
   // The tutor's tools and background jobs change calibration, depth, misconceptions,
   // notes and fact-checks: refresh after each turn and each finished job.
@@ -88,6 +150,7 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
       return next;
     });
   }, [session]);
+
   useEffect(() => {
     if (view.pendingDiagrams.length > 0) {
       setAnnotating(false);
@@ -95,8 +158,158 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
     }
   }, [view.pendingDiagrams.length]);
   useEffect(() => {
-    if (tab !== "assignment") setHideSlide(false);
+    if (tab !== "assignment") {
+      setHideSlide(false);
+      setAssignmentRecording(false);
+    }
   }, [tab]);
+
+  useEffect(() => {
+    if (session.ptt !== "recording") {
+      setPttSeconds(0);
+      return;
+    }
+    const started = Date.now();
+    const id = window.setInterval(() => {
+      setPttSeconds(Math.floor((Date.now() - started) / 1000));
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [session.ptt]);
+
+  const { isPttHeld, startPushToTalk, stopPushToTalk, cancelPushToTalk, toggleMic } = session;
+
+  // Global keyboard shortcuts & Space push-to-talk (disabled while typing or while Excalidraw owns the canvas).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const typing =
+        t instanceof HTMLInputElement ||
+        t instanceof HTMLTextAreaElement ||
+        t instanceof HTMLSelectElement ||
+        Boolean(t?.isContentEditable);
+
+      if (e.key === "Escape") {
+        if (isPttHeld()) {
+          e.preventDefault();
+          cancelPushToTalk();
+        } else if (shortcutsOpen) {
+          setShortcutsOpen(false);
+        } else if (annotating) {
+          toggleAnnotate();
+        } else if (boardOpen) {
+          closeBoard();
+        } else if (filmstripOpen) {
+          setFilmstripOpen(false);
+        }
+        return;
+      }
+
+      if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.code === "Space" || e.key === " ") {
+        if (!boardOpen && !shortcutsOpen && !assignmentRecording && view.connected) {
+          e.preventDefault();
+          if (!e.repeat) void startPushToTalk();
+        }
+        return;
+      }
+
+      if (e.key === "?") {
+        e.preventDefault();
+        setShortcutsOpen((s) => !s);
+        return;
+      }
+      if (boardOpen) return;
+
+      if (e.key === "/") {
+        e.preventDefault();
+        setFocusMode(false);
+        composerInputRef.current?.focus();
+      } else if (e.key === "m" || e.key === "M") {
+        e.preventDefault();
+        if (view.connected) void toggleMic();
+      } else if (e.key === "a" || e.key === "A") {
+        e.preventDefault();
+        if (view.totalSlides > 0) toggleAnnotate();
+      } else if (e.key === "w" || e.key === "W") {
+        e.preventDefault();
+        if (view.connected) openBoard();
+      } else if (e.key === "g" || e.key === "G") {
+        e.preventDefault();
+        if (view.totalSlides > 1) setFilmstripOpen((f) => !f);
+      } else if (e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        setFocusMode((f) => !f);
+      } else if (e.key === "d" || e.key === "D") {
+        e.preventDefault();
+        onToggleDark();
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if ((e.code === "Space" || e.key === " ") && isPttHeld()) {
+        e.preventDefault();
+        void stopPushToTalk();
+      }
+    };
+    const onBlur = () => {
+      if (isPttHeld()) cancelPushToTalk();
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [
+    shortcutsOpen,
+    annotating,
+    boardOpen,
+    filmstripOpen,
+    assignmentRecording,
+    view.connected,
+    view.totalSlides,
+    toggleAnnotate,
+    closeBoard,
+    openBoard,
+    isPttHeld,
+    startPushToTalk,
+    stopPushToTalk,
+    cancelPushToTalk,
+    toggleMic,
+    onToggleDark,
+  ]);
+
+  const onResizerDown = (e: PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setResizing(true);
+  };
+  const onResizerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!resizing || !panesRef.current) return;
+    const rect = panesRef.current.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const rawPct = ((e.clientX - rect.left) / rect.width) * 100;
+    const clamped = Math.max(42, Math.min(76, Math.round(rawPct * 10) / 10));
+    setSplitPct(clamped);
+  };
+  const onResizerUp = () => {
+    if (!resizing) return;
+    setResizing(false);
+    try {
+      localStorage.setItem(SPLIT_KEY, String(splitPct));
+    } catch {
+      /* ignore */
+    }
+  };
+  const resetSplit = () => {
+    setSplitPct(DEFAULT_SPLIT);
+    try {
+      localStorage.setItem(SPLIT_KEY, String(DEFAULT_SPLIT));
+    } catch {
+      /* ignore */
+    }
+  };
 
   const showAssignment = (id: string | undefined) => {
     if (!id) return;
@@ -118,19 +331,25 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
 
   const submit = async (answers: Record<string, ItemSubmission>) => {
     if (!open) return;
-    const graded = await api.submit(projectId, open.assignment_id, answers); // errors surface in the panel
+    const graded = await api.submit(projectId, open.assignment_id, answers);
     await course.refresh();
-    // Spec: grading injects the exact mistakes into the tutor's next turn.
     setTab("conversation");
     await session.debrief(graded.assignment_id);
   };
 
   const errors = [...view.errors, ...(course.error ? [course.error] : [])];
+  const panesStyle = focusMode
+    ? undefined
+    : ({ "--split-left": `${splitPct}%` } as CSSProperties);
 
   return (
     <div className={darkMode ? "study dark-app" : "study"}>
       <header className="topbar glass-surface">
-        <button className="ghost" onClick={onBack}>← Library</button>
+        <button className="ghost back-btn" onClick={onBack}>
+          <IconArrowLeft size={14} /> Library
+        </button>
+        <span className="topbar-sep" aria-hidden="true">/</span>
+
         {renaming ? (
           <form
             className="inline-rename topbar-rename"
@@ -149,58 +368,98 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
             />
           </form>
         ) : (
-          <h1
-            className="editable-title"
-            title="Click to rename topic"
-            onClick={() => {
-              setDraftTitle(displayTitle);
-              setRenaming(true);
-            }}
-          >
-            {displayTitle}
-          </h1>
+          <div className="title-cluster">
+            <h1
+              className="editable-title"
+              title="Click to rename topic"
+              onClick={() => {
+                setDraftTitle(displayTitle);
+                setRenaming(true);
+              }}
+            >
+              {displayTitle}
+            </h1>
+            <button
+              type="button"
+              className="ghost icon-btn title-edit-trigger"
+              aria-label="Rename topic"
+              title="Rename topic"
+              onClick={() => {
+                setDraftTitle(displayTitle);
+                setRenaming(true);
+              }}
+            >
+              <IconPencil size={12} />
+            </button>
+          </div>
         )}
-        <span className={`badge mode-${view.mode}`}>{MODE_LABEL[view.mode] ?? view.mode}</span>
+
+        <span className={`badge mode-${view.mode} ${view.thinking ? "thinking" : ""}`}>
+          {session.speaking && <SoundWave className="mini" />}
+          {MODE_LABEL[view.mode] ?? view.mode}
+        </span>
+
         {view.mode === "SOCRATIC_PROBE" && view.probeAttempts > 0 && (
-          <span className="badge muted">attempt {view.probeAttempts + 1}</span>
+          <span className="pill-attempt mono small">attempt {view.probeAttempts + 1}</span>
         )}
+
+        <div className="audio-cluster glass-pill">
+          <IconVolume size={13} className="muted" />
+          <select
+            className="voice-select small"
+            value={session.voice}
+            onChange={(e) => session.setVoice(e.target.value)}
+            aria-label="Professor voice"
+            title="Choose professor voice"
+          >
+            {VOICE_OPTIONS.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.label}
+              </option>
+            ))}
+          </select>
+          <span className="cluster-sep" aria-hidden="true" />
+          <label className="speed-control" title="Tutor speech speed">
+            <span className="muted small">Speed</span>
+            <input
+              type="range"
+              min={0.75}
+              max={2}
+              step={0.05}
+              value={session.playbackRate}
+              onChange={(e) => session.setPlaybackRate(Number(e.target.value))}
+              aria-label="Tutor speech speed"
+            />
+            <span className="speed-val small mono">{formatRate(session.playbackRate)}</span>
+          </label>
+          <span className="cluster-sep" aria-hidden="true" />
+          <button
+            type="button"
+            className={session.autoNarrate ? "ghost small toggle-pill on" : "ghost small toggle-pill"}
+            aria-pressed={session.autoNarrate}
+            onClick={() => session.setAutoNarrate(!session.autoNarrate)}
+            title="Automatically narrate when you flip slides"
+          >
+            <IconSparkles size={12} /> Auto
+          </button>
+        </div>
+
+        <StatsBadge stats={view.stats} />
+
         <button
           type="button"
-          className={session.autoNarrate ? "ghost small toggle-pill on" : "ghost small toggle-pill"}
-          aria-pressed={session.autoNarrate}
-          onClick={() => session.setAutoNarrate(!session.autoNarrate)}
-          title="Automatically narrate when you flip slides"
+          className="ghost icon-btn"
+          aria-label="Keyboard shortcuts"
+          title="Keyboard shortcuts (?)"
+          onClick={() => setShortcutsOpen(true)}
         >
-          Auto
+          <IconKeyboard size={15} />
         </button>
-        <select
-          className="voice-select small"
-          value={session.voice}
-          onChange={(e) => session.setVoice(e.target.value)}
-          aria-label="Professor voice"
-          title="Choose professor voice"
-        >
-          {VOICE_OPTIONS.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.label}
-            </option>
-          ))}
-        </select>
-        <label className="speed-control" title="Tutor speech speed">
-          <span className="muted small">Speed</span>
-          <input
-            type="range"
-            min={0.75}
-            max={2}
-            step={0.05}
-            value={session.playbackRate}
-            onChange={(e) => session.setPlaybackRate(Number(e.target.value))}
-            aria-label="Tutor speech speed"
-          />
-          <span className="speed-val small">{formatRate(session.playbackRate)}</span>
-        </label>
-        <StatsBadge stats={view.stats} />
-        <span className={`conn ${view.connected ? "on" : "off"}`}>{view.connected ? "connected" : "offline"}</span>
+
+        <span className={`conn ${view.connected ? "on" : "off"}`}>
+          <span className="conn-dot" aria-hidden="true" />
+          {view.connected ? "connected" : "offline"}
+        </span>
         {!view.connected && (
           <button className="ghost small" onClick={session.reconnect}>Reconnect</button>
         )}
@@ -209,29 +468,50 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
 
       {health && !health.llm_configured && (
         <div className="banner">
-          No Gemini key configured: slides and the whiteboard work, but the tutor, outline and grading can't run yet.
-          Add GEMINI_API_KEY to <code>.env</code> and restart the server.
+          <span>
+            No Gemini key configured: slides and the whiteboard work, but the tutor, outline and grading can&apos;t run yet.
+            Add <code>GEMINI_API_KEY</code> to <code>.env</code> and restart the server.
+          </span>
         </div>
       )}
       {errors.length > 0 && (
         <div className="banner error" role="alert">
-          {errors[errors.length - 1]}
+          <span>{errors[errors.length - 1]}</span>
           {view.retryText && !course.error && <button onClick={() => void session.retry()}>Try again</button>}
           <button className="ghost" onClick={() => { session.dismissErrors(); course.clearError(); }}>Dismiss</button>
         </div>
       )}
 
-      <main className="panes">
+      <main
+        ref={panesRef}
+        className={`panes ${focusMode ? "focus-mode" : ""} ${resizing ? "is-resizing" : ""}`}
+        style={panesStyle}
+      >
         <div className="slide-pane">
+          {focusMode && (
+            <button
+              type="button"
+              className="focus-exit-pill glass-pill small"
+              onClick={() => setFocusMode(false)}
+            >
+              <IconMinimize size={13} /> Show conversation
+            </button>
+          )}
           <SlideViewer
             projectId={projectId}
             index={view.slideIndex}
             total={view.totalSlides}
+            chapters={course.project?.syllabus}
             annotating={annotating}
+            boardOpen={boardOpen}
+            filmstripOpen={filmstripOpen}
+            focusMode={focusMode}
             onNavigate={session.goToSlide}
             onNarrate={health?.llm_configured ? session.narrateCurrentSlide : undefined}
             onToggleAnnotate={toggleAnnotate}
             onSendAnnotation={session.sendWhiteboard}
+            onToggleFilmstrip={() => setFilmstripOpen((f) => !f)}
+            onToggleFocus={() => setFocusMode((f) => !f)}
           />
           {hideSlide && <div className="slide-cover">Slide hidden: answer from memory.</div>}
           <WhiteboardDrawer
@@ -242,87 +522,198 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack }:
             onPlaced={session.diagramsPlaced}
           />
         </div>
-        <div className={darkMode ? "side dark-chat" : "side"}>
-          <div className="tabs-bar">
-            <nav className="tabs segmented" role="tablist">
-              <button role="tab" aria-selected={tab === "conversation"} onClick={() => setTab("conversation")}>Conversation</button>
-              <button role="tab" aria-selected={tab === "course"} onClick={() => setTab("course")}>Course</button>
-              <button role="tab" aria-selected={tab === "notes"} onClick={() => setTab("notes")}>Notes</button>
-              {open && (
-                <button role="tab" aria-selected={tab === "assignment"} onClick={() => setTab("assignment")}>
-                  {open.kind === "final_exam" ? "Exam" : "Checkpoint"}
-                </button>
-              )}
-            </nav>
-            <button
-              type="button"
-              className="ghost small theme-toggle"
-              aria-pressed={darkMode}
-              onClick={onToggleDark}
-              title={darkMode ? "Switch chat panel to light mode" : "Switch chat panel to dark mode"}
+
+        {!focusMode && (
+          <>
+            <div
+              className="pane-resizer"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize slide and conversation panels"
+              onPointerDown={onResizerDown}
+              onPointerMove={onResizerMove}
+              onPointerUp={onResizerUp}
+              onPointerCancel={onResizerUp}
+              onDoubleClick={resetSplit}
+              title="Drag to resize · Double-click to reset"
             >
-              {darkMode ? "Light" : "Dark"}
-            </button>
-          </div>
-          {tab === "conversation" && <TranscriptPanel entries={view.transcript} thinking={view.thinking} />}
-          {tab === "course" && course.project && (
-            <CoursePanel
-              project={course.project}
-              assignments={course.assignments}
-              slideIndex={view.slideIndex}
-              busy={course.busy}
-              onBuildOutline={() => course.run("outline", () => api.buildSyllabus(projectId))}
-              onCalibrate={async (d, b) => {
-                if (await course.run("calibrate", () => api.calibrate(projectId, d, b))) session.setMode("EXPLAIN");
-              }}
-              onSetDepth={(c, d) => course.run("depth", () => api.setDepth(projectId, c, d))}
-              onGoToSlide={session.goToSlide}
-              onCheckpoint={async (c) => showAssignment((await course.run(`checkpoint:${c}`, () => api.createCheckpoint(projectId, c)))?.assignment_id)}
-              onExam={async (force) => showAssignment((await course.run("exam", () => api.createExam(projectId, force)))?.assignment_id)}
-              onOpenAssignment={showAssignment}
-            />
-          )}
-          {tab === "notes" && course.project && (
-            <Suspense fallback={<p className="muted">Loading notes…</p>}>
-              <NotesPanel
-                notes={course.project.notes_markdown ?? ""}
-                citations={course.project.citations ?? []}
-                diagrams={course.project.diagrams ?? []}
-                onGoToSlide={session.goToSlide}
-                onShowDiagram={(d) => void session.showDiagram(d.format, d.source, d.title, d.caption)}
-              />
-            </Suspense>
-          )}
-          {tab === "assignment" && open && (
-            <AssignmentPanel
-              key={open.assignment_id + open.status}
-              assignment={open}
-              onSubmit={submit}
-              onDebrief={() => { setTab("conversation"); void session.debrief(open.assignment_id); }}
-              onClose={() => { setOpenId(null); setTab("course"); }}
-              onHideSlide={setHideSlide}
-              onRecordingChange={(recording) => recording && session.stopMic()}
-            />
-          )}
-        </div>
+              <span className="resizer-grip" aria-hidden="true" />
+            </div>
+
+            <div className={darkMode ? "side dark-chat" : "side"}>
+              <div className="tabs-bar">
+                <nav className="tabs segmented" role="tablist">
+                  <button role="tab" aria-selected={tab === "conversation"} onClick={() => setTab("conversation")}>
+                    <IconMessage size={13} /> Conversation
+                  </button>
+                  <button role="tab" aria-selected={tab === "course"} onClick={() => setTab("course")}>
+                    <IconBook size={13} /> Course
+                  </button>
+                  <button role="tab" aria-selected={tab === "notes"} onClick={() => setTab("notes")}>
+                    <IconFileText size={13} /> Notes
+                  </button>
+                  {open && (
+                    <button role="tab" aria-selected={tab === "assignment"} onClick={() => setTab("assignment")}>
+                      {open.kind === "final_exam" ? "Exam" : "Checkpoint"}
+                    </button>
+                  )}
+                </nav>
+                <button
+                  type="button"
+                  className="ghost small theme-toggle"
+                  aria-pressed={darkMode}
+                  onClick={onToggleDark}
+                  title={darkMode ? "Switch chat panel to light mode (D)" : "Switch chat panel to dark mode (D)"}
+                >
+                  {darkMode ? <IconSun size={13} /> : <IconMoon size={13} />}
+                  {darkMode ? "Light" : "Dark"}
+                </button>
+              </div>
+              {tab === "conversation" && (
+                <TranscriptPanel
+                  entries={view.transcript}
+                  thinking={view.thinking}
+                  speaking={session.speaking}
+                  voiceLabel={activeVoiceLabel}
+                  playbackRate={session.playbackRate}
+                  onStopSpeaking={session.stopSpeaking}
+                  onQuickPrompt={session.sendText}
+                  canPrompt={view.connected}
+                />
+              )}
+              {tab === "course" && course.project && (
+                <CoursePanel
+                  project={course.project}
+                  assignments={course.assignments}
+                  slideIndex={view.slideIndex}
+                  busy={course.busy}
+                  onBuildOutline={() => course.run("outline", () => api.buildSyllabus(projectId))}
+                  onCalibrate={async (d, b) => {
+                    if (await course.run("calibrate", () => api.calibrate(projectId, d, b))) session.setMode("EXPLAIN");
+                  }}
+                  onSetDepth={(c, d) => course.run("depth", () => api.setDepth(projectId, c, d))}
+                  onGoToSlide={session.goToSlide}
+                  onCheckpoint={async (c) => showAssignment((await course.run(`checkpoint:${c}`, () => api.createCheckpoint(projectId, c)))?.assignment_id)}
+                  onExam={async (force) => showAssignment((await course.run("exam", () => api.createExam(projectId, force)))?.assignment_id)}
+                  onOpenAssignment={showAssignment}
+                />
+              )}
+              {tab === "notes" && course.project && (
+                <Suspense fallback={<p className="muted notes-loading">Loading notes…</p>}>
+                  <NotesPanel
+                    notes={course.project.notes_markdown ?? ""}
+                    citations={course.project.citations ?? []}
+                    diagrams={course.project.diagrams ?? []}
+                    onGoToSlide={session.goToSlide}
+                    onShowDiagram={(d) => void session.showDiagram(d.format, d.source, d.title, d.caption)}
+                  />
+                </Suspense>
+              )}
+              {tab === "assignment" && open && (
+                <AssignmentPanel
+                  key={open.assignment_id + open.status}
+                  assignment={open}
+                  onSubmit={submit}
+                  onDebrief={() => { setTab("conversation"); void session.debrief(open.assignment_id); }}
+                  onClose={() => { setOpenId(null); setTab("course"); }}
+                  onHideSlide={setHideSlide}
+                  onRecordingChange={(recording) => {
+                    setAssignmentRecording(recording);
+                    if (recording) void session.stopMic();
+                  }}
+                />
+              )}
+            </div>
+          </>
+        )}
       </main>
 
       {session.audioBlocked && (
         <div className="audio-unlock-bar">
           <button type="button" className="audio-unlock" onClick={() => void session.unlockAudio()}>
-            Click to enable professor voice
+            <IconVolume size={14} /> Click to enable professor voice
           </button>
+        </div>
+      )}
+
+      {(session.ptt !== "idle" || session.pttHint) && (
+        <div
+          className={
+            session.ptt !== "idle"
+              ? `ptt-hud glass-pill ${session.ptt}`
+              : "ptt-hud glass-pill hint"
+          }
+          role="status"
+          aria-live="polite"
+        >
+          {session.ptt !== "idle" ? (
+            <>
+              <span className="ptt-dot" aria-hidden="true" />
+              <SoundWave className="mini ptt-wave" />
+              <span className="ptt-hud-label">
+                {session.ptt === "starting" ? "Opening mic…" : "Listening — release Space to send"}
+              </span>
+              {session.ptt === "recording" && (
+                <span className="ptt-timer mono small">{formatDuration(pttSeconds)}</span>
+              )}
+              <span className="ptt-esc muted small">Esc to cancel</span>
+            </>
+          ) : (
+            <>
+              <IconMic size={13} />
+              <span>{session.pttHint}</span>
+            </>
+          )}
         </div>
       )}
 
       <Composer
         mic={view.mic}
+        ptt={session.ptt}
         disabled={!view.connected}
         dark={darkMode}
+        inputRef={composerInputRef}
         onToggleMic={session.toggleMic}
+        onStartPtt={session.startPushToTalk}
+        onStopPtt={session.stopPushToTalk}
+        onCancelPtt={session.cancelPushToTalk}
         onSend={session.sendText}
         onOpenWhiteboard={openBoard}
       />
+
+      {shortcutsOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Keyboard shortcuts"
+          onClick={() => setShortcutsOpen(false)}
+        >
+          <div className="shortcuts-modal glass-surface" onClick={(e) => e.stopPropagation()}>
+            <header className="modal-head">
+              <div>
+                <span className="eyebrow">Studio Controls</span>
+                <h2>Keyboard shortcuts</h2>
+              </div>
+              <button type="button" className="ghost icon-btn" aria-label="Close shortcuts" onClick={() => setShortcutsOpen(false)}>
+                <IconX size={16} />
+              </button>
+            </header>
+            <dl className="shortcuts-list">
+              {SHORTCUTS.map((s) => (
+                <div key={s.label} className="shortcut-row">
+                  <dt>{s.label}</dt>
+                  <dd>
+                    {s.keys.map((k) => (
+                      <kbd key={k}>{k}</kbd>
+                    ))}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

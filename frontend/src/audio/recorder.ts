@@ -1,5 +1,5 @@
-// Plain microphone recording (MediaRecorder) for the teach-back answer.
-// Unlike the VAD mic, this records one continuous explanation until stopped.
+// Plain microphone recording (MediaRecorder) for hold-to-talk and teach-back answers.
+// Unlike the VAD mic, this acquires the mic only while held and releases all tracks on stop.
 
 export class Recorder {
   private recorder: MediaRecorder | null = null;
@@ -7,22 +7,50 @@ export class Recorder {
   private stream: MediaStream | null = null;
 
   async start(): Promise<void> {
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    if (this.stream || this.recorder) this.abort();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    this.stream = stream;
     this.chunks = [];
-    this.recorder = new MediaRecorder(this.stream);
-    this.recorder.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);
-    this.recorder.start();
+    try {
+      const recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) this.chunks.push(e.data);
+      };
+      this.recorder = recorder;
+      recorder.start();
+    } catch (err) {
+      this.abort();
+      throw err;
+    }
   }
 
   /** Stop and return the recording (typically audio/webm with Opus). */
   stop(): Promise<Blob> {
     return new Promise((resolve, reject) => {
       const recorder = this.recorder;
-      if (!recorder) return reject(new Error("not recording"));
+      const stream = this.stream;
+      const releaseTracks = () => {
+        stream?.getTracks().forEach((t) => t.stop());
+        if (this.stream === stream) this.stream = null;
+        if (this.recorder === recorder) this.recorder = null;
+      };
+      if (!recorder || recorder.state === "inactive") {
+        releaseTracks();
+        reject(new Error("not recording"));
+        return;
+      }
       recorder.onstop = () => {
-        this.stream?.getTracks().forEach((t) => t.stop());
-        resolve(new Blob(this.chunks, { type: recorder.mimeType || "audio/webm" }));
-        this.recorder = null;
+        const blob = new Blob(this.chunks, { type: recorder.mimeType || "audio/webm" });
+        this.chunks = [];
+        releaseTracks();
+        resolve(blob);
+      };
+      recorder.onerror = () => {
+        this.chunks = [];
+        releaseTracks();
+        reject(new Error("recording failed"));
       };
       recorder.stop();
     });
@@ -30,10 +58,18 @@ export class Recorder {
 
   abort(): void {
     const recorder = this.recorder;
+    this.recorder = null;
     if (recorder) {
       recorder.onstop = null;
-      if (recorder.state === "recording") recorder.stop();
-      this.recorder = null;
+      recorder.onerror = null;
+      recorder.ondataavailable = null;
+      if (recorder.state === "recording") {
+        try {
+          recorder.stop();
+        } catch {
+          /* ignore */
+        }
+      }
     }
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;

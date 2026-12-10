@@ -148,21 +148,52 @@ export class PcmPlayer {
   }
 
   /**
-   * Rebind an idle AudioContext so Windows audio device switches (e.g. when
-   * getUserMedia activates a headset mic) pick up the current default sink.
+   * Release an idle AudioContext without immediately recreating it so Windows
+   * audio device transitions (e.g. Bluetooth HFP back to stereo A2DP after mic close)
+   * bind lazily to the restored default sink when the next tutor audio chunk arrives.
    */
-  async refreshContext(): Promise<void> {
+  async releaseIdleContext(): Promise<void> {
     if (this.busy || !this.ctx) return;
     const old = this.ctx;
     old.onstatechange = null;
     this.ctx = null;
     this.gain = null;
     this.clock.reset();
+    this.notifyBlocked();
     try {
       await old.close();
     } catch {
       /* ignore close errors */
     }
+  }
+
+  /**
+   * Handle browser audio device changes cleanly: release idle contexts so the next
+   * turn binds fresh, or re-target an active context via setSinkId if supported.
+   */
+  async handleDeviceChange(): Promise<void> {
+    if (!this.ctx) return;
+    if (!this.busy) {
+      await this.releaseIdleContext();
+      return;
+    }
+    const ctx = this.ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> };
+    if (typeof ctx.setSinkId === "function") {
+      try {
+        await ctx.setSinkId("");
+      } catch {
+        /* ignore unsupported/transient sink switches */
+      }
+    }
+  }
+
+  /**
+   * Rebind an idle AudioContext so Windows audio device switches (e.g. when
+   * getUserMedia activates a headset mic) pick up the current default sink.
+   */
+  async refreshContext(): Promise<void> {
+    if (this.busy || !this.ctx) return;
+    await this.releaseIdleContext();
     await this.unlock();
   }
 

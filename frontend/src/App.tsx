@@ -4,6 +4,15 @@ import { ProjectPicker } from "./components/ProjectPicker";
 import { StudyView } from "./components/StudyView";
 
 const DARK_MODE_KEY = "socratic:darkChat";
+export const LAST_PROJECT_KEY = "socratic:lastProjectId";
+
+function rememberProject(id: string) {
+  try {
+    localStorage.setItem(LAST_PROJECT_KEY, id);
+  } catch {
+    /* ignore */
+  }
+}
 
 function readDarkMode(): boolean {
   try {
@@ -27,10 +36,26 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("dark-app", darkMode);
+    if (projectId) rememberProject(projectId);
+  }, [projectId]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("dark-app", darkMode);
+    if (!root.classList.contains("theme-switching")) return;
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => root.classList.remove("theme-switching"));
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+      root.classList.remove("theme-switching");
+    };
   }, [darkMode]);
 
   const toggleDarkMode = () => {
+    document.documentElement.classList.add("theme-switching");
     setDarkMode((prev) => {
       const next = !prev;
       try {

@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { Mic } from "../audio/mic";
 import { PcmPlayer } from "../audio/player";
+import { Recorder } from "../audio/recorder";
 import { blobToBase64, bytesToBase64 } from "../audio/wav";
 import type { ClientMessage, ServerMessage, SessionStats, TutorMode } from "../protocol";
 import { renderDiagram, type RenderedDiagram } from "../whiteboard/diagrams";
@@ -25,6 +26,7 @@ import { appendTutorText, markInterrupted, type TranscriptEntry } from "./transc
 export type { TranscriptEntry } from "./transcript";
 
 export type MicState = "off" | "starting" | "listening" | "hearing" | "error";
+export type PttState = "idle" | "starting" | "recording";
 
 /** A diagram that passed the vision check, waiting to be placed on the whiteboard. */
 export interface PendingDiagram {
@@ -128,9 +130,18 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
   const [autoNarrate, setAutoNarrateState] = useState<boolean>(readAutoNarrate);
   const [voice, setVoiceState] = useState<string>(readSavedVoice);
   const [audioBlocked, setAudioBlocked] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [ptt, setPtt] = useState<PttState>("idle");
+  const [pttHint, setPttHint] = useState<string | null>(null);
   const ws = useRef<WebSocket | null>(null);
   const player = useRef(new PcmPlayer());
   const mic = useRef(new Mic());
+  const pttRecorder = useRef(new Recorder());
+  const pttDesired = useRef(false);
+  const pttSeq = useRef(0);
+  const pttStartedAt = useRef(0);
+  const pttHintTimer = useRef<number | null>(null);
+  const viewMicRef = useRef<MicState>(INITIAL.mic);
   const activeTurn = useRef<string | null>(null); // latest turn (for routing audio)
   const interruptedTurn = useRef<string | null>(null);
   const generating = useRef(false); // server still producing the active turn
@@ -154,11 +165,18 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
   }, [voice]);
 
   useEffect(() => {
+    viewMicRef.current = view.mic;
+  }, [view.mic]);
+
+  useEffect(() => {
     const currentPlayer = player.current;
     const currentMic = mic.current;
-    currentPlayer.setOnBusyChange((busy) => currentMic.setTutorSpeaking(busy));
+    currentPlayer.setOnBusyChange((busy) => {
+      currentMic.setTutorSpeaking(busy);
+      setSpeaking(busy);
+    });
     currentPlayer.setOnStateChange((blocked) => setAudioBlocked(blocked));
-    const onDeviceChange = () => void currentPlayer.refreshContext();
+    const onDeviceChange = () => void currentPlayer.handleDeviceChange();
     navigator.mediaDevices?.addEventListener?.("devicechange", onDeviceChange);
     return () => {
       currentPlayer.setOnBusyChange(null);
@@ -381,6 +399,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
 
     const currentPlayer = player.current;
     const currentMic = mic.current;
+    const currentPttRecorder = pttRecorder.current;
     lectureStarted.current = false;
     return () => {
       disposed = true;
@@ -393,6 +412,13 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
         window.clearTimeout(reconnectTimer.current);
         reconnectTimer.current = null;
       }
+      if (pttHintTimer.current !== null) {
+        window.clearTimeout(pttHintTimer.current);
+        pttHintTimer.current = null;
+      }
+      pttDesired.current = false;
+      pttSeq.current += 1;
+      currentPttRecorder.abort();
       ws.current?.close();
       currentPlayer.stop();
       void currentMic.destroy();
@@ -468,14 +494,111 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     setView((v) => ({ ...v, pendingDiagrams: v.pendingDiagrams.filter((d) => !keys.includes(d.key)) }));
   }, []);
 
+  const showPttHint = useCallback((message: string) => {
+    if (pttHintTimer.current !== null) window.clearTimeout(pttHintTimer.current);
+    setPttHint(message);
+    pttHintTimer.current = window.setTimeout(() => {
+      pttHintTimer.current = null;
+      setPttHint(null);
+    }, 1800);
+  }, []);
+
+  const isPttHeld = useCallback(() => pttDesired.current || pttRecorder.current.recording, []);
+
+  const cancelPushToTalk = useCallback(() => {
+    pttDesired.current = false;
+    pttSeq.current += 1;
+    pttRecorder.current.abort();
+    void player.current.releaseIdleContext();
+    setPtt("idle");
+  }, []);
+
+  const startPushToTalk = useCallback(async () => {
+    if (pttDesired.current) return;
+    pttDesired.current = true;
+    const seq = ++pttSeq.current;
+    setPttHint(null);
+
+    // Silence tutor audio before opening the mic so output doesn't bleed into capture.
+    clearSlideTimer();
+    interruptTutor();
+    player.current.unduck();
+
+    if (viewMicRef.current === "listening" || viewMicRef.current === "hearing") {
+      await mic.current.pause();
+      setView((v) => ({ ...v, mic: "off" }));
+      if (!pttDesired.current || pttSeq.current !== seq) return;
+    }
+
+    setPtt("starting");
+    try {
+      await pttRecorder.current.start();
+    } catch (err) {
+      pttDesired.current = false;
+      pttRecorder.current.abort();
+      setPtt("idle");
+      pushError(`Microphone unavailable: ${err instanceof Error ? err.message : String(err)}`);
+      return;
+    }
+
+    if (!pttDesired.current || pttSeq.current !== seq) {
+      pttRecorder.current.abort();
+      await player.current.releaseIdleContext();
+      setPtt("idle");
+      return;
+    }
+
+    pttStartedAt.current = Date.now();
+    setPtt("recording");
+  }, [clearSlideTimer, interruptTutor, pushError]);
+
+  const stopPushToTalk = useCallback(async () => {
+    if (!pttDesired.current && !pttRecorder.current.recording) {
+      setPtt("idle");
+      return;
+    }
+    pttDesired.current = false;
+    pttSeq.current += 1;
+
+    if (!pttRecorder.current.recording) {
+      setPtt("idle");
+      showPttHint("Hold Space while speaking");
+      return;
+    }
+
+    const durationMs = Date.now() - pttStartedAt.current;
+    setPtt("idle");
+
+    try {
+      const blob = await pttRecorder.current.stop();
+      // Release idle AudioContext after mic tracks stop so Windows Bluetooth
+      // profiles restore stereo A2DP before the tutor's reply starts playing.
+      await player.current.releaseIdleContext();
+      if (durationMs < 250 || blob.size < 100) {
+        showPttHint("Hold Space while speaking");
+        return;
+      }
+      const mime = blob.type.split(";")[0] || "audio/webm";
+      const data = await blobToBase64(blob);
+      clearSlideTimer();
+      setView((v) => ({ ...v, thinking: true, retryText: null }));
+      send({ type: "utterance", mime_type: mime, data });
+    } catch (err) {
+      pttRecorder.current.abort();
+      await player.current.releaseIdleContext();
+      pushError(`Couldn't capture audio: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, [clearSlideTimer, pushError, send, showPttHint]);
+
   const toggleMic = useCallback(async () => {
     if (view.mic === "listening" || view.mic === "hearing") {
       await mic.current.pause();
       player.current.unduck();
-      await player.current.refreshContext();
+      await player.current.releaseIdleContext();
       setView((v) => ({ ...v, mic: "off" }));
       return;
     }
+    cancelPushToTalk();
     setView((v) => ({ ...v, mic: "starting" }));
     try {
       await player.current.unlock();
@@ -503,7 +626,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
       setView((v) => ({ ...v, mic: "error" }));
       pushError(`Microphone unavailable: ${err instanceof Error ? err.message : String(err)}`);
     }
-  }, [view.mic, clearSlideTimer, interruptTutor, send, pushError]);
+  }, [view.mic, cancelPushToTalk, clearSlideTimer, interruptTutor, send, pushError]);
 
   const goToSlide = useCallback((index: number) => {
     if (index < 0 || (view.totalSlides && index >= view.totalSlides)) return;
@@ -529,6 +652,10 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     send({ type: "slide", index: view.slideIndex, narrate: true });
   }, [clearSlideTimer, interruptTutor, send, view.slideIndex]);
 
+  const stopSpeaking = useCallback(() => {
+    interruptTutor();
+  }, [interruptTutor]);
+
   const unlockAudio = useCallback(async () => {
     await player.current.unlock();
     setAudioBlocked(player.current.blocked);
@@ -552,14 +679,16 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
 
   /** Turn the VAD mic off (e.g. while recording a teach-back, so it isn't sent to the tutor). */
   const stopMic = useCallback(async () => {
+    cancelPushToTalk();
     await mic.current.pause();
     player.current.unduck();
-    await player.current.refreshContext();
+    await player.current.releaseIdleContext();
     setView((v) => ({ ...v, mic: "off" }));
-  }, []);
+  }, [cancelPushToTalk]);
 
   return {
     view, playbackRate, setPlaybackRate, autoNarrate, setAutoNarrate, voice, setVoice,
+    speaking, stopSpeaking, ptt, pttHint, isPttHeld, startPushToTalk, stopPushToTalk, cancelPushToTalk,
     audioBlocked, unlockAudio, narrateCurrentSlide, sendText, toggleMic, goToSlide, setMode, sendWhiteboard,
     dismissErrors, debrief, stopMic, retry, reconnect, showDiagram, diagramsPlaced,
   };

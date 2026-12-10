@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { IconArrowUpRight, IconCheck, IconEraser, IconHighlighter, IconPen, IconUndo } from "./Icons";
 
 type Tool = "pen" | "arrow" | "highlight";
 
@@ -159,6 +160,7 @@ export function SlideAnnotator({ active, slideIndex, imgRef, onSend, onClose }: 
     if (!img) return;
     const onLoad = () => syncBoxAndRedraw();
     img.addEventListener("load", onLoad);
+    window.addEventListener("resize", syncBoxAndRedraw);
     let ro: ResizeObserver | undefined;
     if (typeof ResizeObserver !== "undefined") {
       ro = new ResizeObserver(() => syncBoxAndRedraw());
@@ -167,6 +169,7 @@ export function SlideAnnotator({ active, slideIndex, imgRef, onSend, onClose }: 
     }
     return () => {
       img.removeEventListener("load", onLoad);
+      window.removeEventListener("resize", syncBoxAndRedraw);
       ro?.disconnect();
     };
   }, [hasVisible, slideIndex, imgRef, syncBoxAndRedraw]);
@@ -285,10 +288,12 @@ export function SlideAnnotator({ active, slideIndex, imgRef, onSend, onClose }: 
                 className={tool === t ? "small toggle-pill on" : "ghost small toggle-pill"}
                 onClick={() => setTool(t)}
               >
-                {t === "pen" ? "Pen" : t === "arrow" ? "Arrow" : "Highlight"}
+                {t === "pen" ? <IconPen size={13} /> : t === "arrow" ? <IconArrowUpRight size={13} /> : <IconHighlighter size={13} />}
+                <span>{t === "pen" ? "Pen" : t === "arrow" ? "Arrow" : "Highlight"}</span>
               </button>
             ))}
           </div>
+          <span className="dock-sep" aria-hidden="true" />
           <div className="annotator-colors">
             {COLORS.map((c) => (
               <button
@@ -301,17 +306,18 @@ export function SlideAnnotator({ active, slideIndex, imgRef, onSend, onClose }: 
               />
             ))}
           </div>
+          <span className="dock-sep" aria-hidden="true" />
           <button type="button" className="ghost small" onClick={undo} disabled={strokes.length === 0}>
-            Undo
+            <IconUndo size={13} /> Undo
           </button>
           <button type="button" className="ghost small" onClick={clear} disabled={strokes.length === 0}>
-            Clear
+            <IconEraser size={13} /> Clear
           </button>
           <button type="button" className="small" onClick={() => void share()} disabled={sending}>
             {sending ? "Sending…" : "Show professor"}
           </button>
           <button type="button" className="ghost small" onClick={onClose}>
-            Done
+            <IconCheck size={13} /> Done
           </button>
           {status && <span className="annotator-status">{status}</span>}
         </div>
