@@ -88,6 +88,10 @@ class JobRegistry:
     def register(self, kind: str, handler: Handler) -> None:
         self._handlers[kind] = handler
 
+    def unregister(self, kind: str) -> None:
+        """Stop running jobs of this kind (they stay ``dispatched``, as without a handler)."""
+        self._handlers.pop(kind, None)
+
     def attach(self, context: JobContext, listener: Optional[Listener] = None) -> None:
         """Run jobs for this session from now on (a voice session has started)."""
         self._attached[context.session.session_id] = _Attachment(context, listener)

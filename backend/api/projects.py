@@ -21,7 +21,7 @@ from sqlmodel import Session
 from backend.config import ROLES
 from backend.curriculum.progress import set_notes_mode, set_slide_notes
 from backend.authoring.pipeline import Progress, brief_from_plan, build_deck, chapters_from_plan, html_key, save_deck
-from backend.authoring.plan import MAX_SLIDES, MIN_SLIDES
+from backend.authoring.plan import LectureLength
 from backend.authoring.render import RendererUnavailable
 from backend.ingestion import IngestionError, LibreOfficeNotFound, convert_pptx_to_pdf, ingest_pdf, merge_pdfs
 from backend.ingestion.pdf import deck_key, slide_key
@@ -91,7 +91,7 @@ class GenerateProjectRequest(BaseModel):
     notes: str = Field(default="", max_length=60_000)
     title: Optional[str] = Field(default=None, max_length=120)
     depth: Depth = "intuition"
-    slide_count: int = Field(default=12, ge=MIN_SLIDES, le=MAX_SLIDES)
+    length: LectureLength = "medium"  # short 5-10 slides, medium 10-20, long 20-30
 
 
 class GenerationStarted(BaseModel):
@@ -312,7 +312,7 @@ async def generate_project(body: GenerateProjectRequest, request: Request):
             with tag(project_id=project_id):
                 async with renderer as r:
                     deck = await build_deck(
-                        svc.router, r, prompt=prompt, notes=notes, depth=body.depth, slide_count=body.slide_count,
+                        svc.router, r, prompt=prompt, notes=notes, depth=body.depth, length=body.length,
                         progress=lambda p: svc.generations.progress(gen.generation_id, p),
                     )
             svc.generations.progress(gen.generation_id, Progress("saving", len(deck.slides), len(deck.slides), "Saving"))

@@ -44,7 +44,7 @@ from typing import Awaitable, Callable, Optional
 from pydantic import BaseModel
 
 from backend.agents.teacher import SentenceEvent, SlideAnnotationEvent, SlideChangeEvent, TeacherAgent, TurnDone
-from backend.curriculum.progress import set_notes_mode
+from backend.curriculum.progress import existing_recap, recap_span, set_notes_mode
 from backend.jobs.registry import Job, JobContext
 from backend.llm.router import ModelCallError
 from backend.services import Services
@@ -61,6 +61,7 @@ log = logging.getLogger(__name__)
 Send = Callable[[BaseModel], Awaitable[None]]
 RENDER_TIMEOUT_S = 30
 CLOSE_TIMEOUT_S = 40  # final notes + summary when the session ends
+RECAP_LEAD_SLIDES = 1  # start writing a recap this many slides before its breakpoint
 
 
 @dataclass
@@ -113,6 +114,7 @@ class VoiceSession:
         self._voice: Optional[str] = None
         self._auto_flip: bool = False
         self._notes_mode: NotesMode = project.notes_mode
+        self._recaps_requested: set[tuple[str, int, int]] = set()
 
     @classmethod
     def start(cls, services: Services, project_id: str, send: Send, user_id: str = "local") -> "VoiceSession":
@@ -149,6 +151,7 @@ class VoiceSession:
         """Review the whole deck, syllabus, and prior progress, then open by narrating the current slide."""
         self._refresh_project()
         idx = self.session.current_slide_index
+        self._prepare_recap(idx)
         self.session.mode = TutorMode.EXPLAIN
         self.session.probe_attempts = 0
         self.session.debrief_assignment_id = None
@@ -211,6 +214,7 @@ class VoiceSession:
         )
         if previous and previous != self.session.active_chapter_id:
             self._take_notes(previous, slide_index=previous_slide)  # finish the old chapter's notes
+        self._prepare_recap(index)
         if narrate:
             self.session.mode = TutorMode.EXPLAIN
             self.session.probe_attempts = 0
@@ -422,6 +426,8 @@ class VoiceSession:
                         await self.send(p.SlideAnnotationMessage(turn_id=turn_id, annotation=event.annotation))
                     elif isinstance(event, SlideChangeEvent):
                         self._covered_slides.add(event.slide_index)
+                        self._refresh_project()
+                        self._prepare_recap(event.slide_index)
                         await self._send_state()
                     else:
                         done.append(event)
@@ -499,6 +505,20 @@ class VoiceSession:
             {"chapter_id": chapter_id, "slide_index": target_slide, "transcript": transcript},
             announce=False,
         )
+
+    def _prepare_recap(self, index: int) -> None:
+        """Start writing the recap for the span the student is finishing (once per span, in the background)."""
+        found = recap_span(self.project, index)
+        if found is None:
+            return
+        chapter, first, last = found
+        if index < max(first, last - RECAP_LEAD_SLIDES):
+            return
+        key = (chapter.chapter_id, first, last)
+        if key in self._recaps_requested or existing_recap(self.project, *key) is not None:
+            return
+        self._recaps_requested.add(key)
+        self.services.jobs.dispatch(self.session, "prepare_recap", {"slide_index": index}, announce=False)
 
     async def _final_scribe(self) -> Optional[str]:
         """Notes for the last stretch (unless manual mode), then the new rolling summary."""

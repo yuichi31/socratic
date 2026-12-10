@@ -1,4 +1,4 @@
-"""REST routes for Phase 2: outline, calibration, depth, checkpoints, final exam.
+"""REST routes for Phase 2: outline, calibration, depth, checkpoints, recaps, final exam.
 
 Thin: validates input, calls CurriculumService, maps its errors to HTTP codes.
 Answers and rubrics never leave the server before grading (``Assignment.public``).
@@ -99,6 +99,12 @@ def list_assignments(project_id: str, request: Request):
 @router.post("/chapters/{chapter_id}/checkpoint", status_code=201)
 async def create_checkpoint(project_id: str, chapter_id: str, request: Request):
     return (await _call(curriculum(request).create_checkpoint(project_id, chapter_id))).public()
+
+
+@router.post("/recap", status_code=201)
+async def create_recap(project_id: str, request: Request, slide: int = 0):
+    """The recap quiz for the span of slides containing ``slide`` (the existing one if already written)."""
+    return (await _call(curriculum(request).create_recap(project_id, slide))).public()
 
 
 @router.post("/exam", status_code=201)

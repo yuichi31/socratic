@@ -1,4 +1,4 @@
-"""Generate chapter checkpoints and the final exam.
+"""Generate chapter checkpoints, recap quizzes and the final exam.
 
 The model fills a flat item schema; ``build_items`` turns that into validated
 AssignmentItems, drops malformed ones, orders them by difficulty, and checks
@@ -7,6 +7,7 @@ the mix the spec asks for. Structural rules live here, not in the prompt.
 
 from __future__ import annotations
 
+import copy
 import uuid
 from datetime import datetime, timezone
 from typing import Optional, Sequence
@@ -23,6 +24,7 @@ from backend.state.models import ProjectState, SyllabusNode
 
 MIN_ITEMS = 3
 MAX_ITEMS = 6
+MIN_RECAP_ITEMS, MAX_RECAP_ITEMS = 5, 10
 MAX_EXAM_MISCONCEPTIONS = 3
 MAX_CHAPTER_CHARS = 8000
 
@@ -40,6 +42,11 @@ class GeneratedItem(BaseModel):
     template: str = ""
     blanks: list[GeneratedBlank] = Field(default_factory=list)
     code: bool = False
+    concept: str = ""
+    options: list[str] = Field(default_factory=list)
+    correct: int = -1
+    explanations: list[str] = Field(default_factory=list)
+    option_misconceptions: list[str] = Field(default_factory=list)
 
 
 class GeneratedAssignment(BaseModel):
@@ -56,7 +63,7 @@ SCHEMA = {
             "items": {
                 "type": "object",
                 "properties": {
-                    "kind": {"type": "string", "enum": ["short_answer", "fill_blank", "whiteboard", "teach_back"]},
+                    "kind": {"type": "string", "enum": ["short_answer", "fill_blank", "whiteboard", "teach_back", "mcq"]},
                     "prompt": {"type": "string"},
                     "difficulty": {"type": "integer", "minimum": 1, "maximum": 3},
                     "rubric": {"type": "string"},
@@ -70,20 +77,35 @@ SCHEMA = {
                         },
                     },
                     "code": {"type": "boolean"},
+                    "concept": {"type": "string"},
+                    "options": {"type": "array", "items": {"type": "string"}},
+                    "correct": {"type": "integer"},
+                    "explanations": {"type": "array", "items": {"type": "string"}},
+                    "option_misconceptions": {"type": "array", "items": {"type": "string"}},
                 },
-                "required": ["kind", "prompt", "difficulty"],
+                "required": ["kind", "prompt", "difficulty", "rubric"],
             },
         },
     },
     "required": ["title", "items"],
 }
 
+# Recaps mix kinds whose fields differ; every field is required (empty where it doesn't apply), because a
+# live run left the rubric out of open-ended items when only kind/prompt/difficulty were required.
+RECAP_SCHEMA = copy.deepcopy(SCHEMA)
+RECAP_SCHEMA["properties"]["items"]["items"]["properties"]["kind"]["enum"] = ["mcq", "short_answer"]
+RECAP_SCHEMA["properties"]["items"]["items"]["required"] = [
+    "kind", "prompt", "difficulty", "concept", "rubric", "options", "correct", "explanations", "option_misconceptions",
+]
+
 
 class AssignmentGenerationError(RuntimeError):
     pass
 
 
-def build_items(generated: Sequence[GeneratedItem], allowed_kinds: set[str]) -> tuple[list[AssignmentItem], list[str]]:
+def build_items(
+    generated: Sequence[GeneratedItem], allowed_kinds: set[str], max_items: int = MAX_ITEMS
+) -> tuple[list[AssignmentItem], list[str]]:
     """Validate generated items; return (items ordered by difficulty, reasons for any dropped)."""
     items, dropped = [], []
     for n, g in enumerate(generated, start=1):
@@ -101,12 +123,17 @@ def build_items(generated: Sequence[GeneratedItem], allowed_kinds: set[str]) -> 
                     template=g.template,
                     blanks=[Blank(id=f"q{n}b{i + 1}", answer=b.answer.strip(), accept=b.accept) for i, b in enumerate(g.blanks)],
                     code=g.code,
+                    concept=g.concept.strip(),
+                    options=g.options,
+                    correct=g.correct if g.kind == "mcq" else None,
+                    explanations=[e.strip() for e in g.explanations],
+                    option_misconceptions=[m.strip() for m in g.option_misconceptions],
                 )
             )
         except ValidationError as exc:
             dropped.append(f"item {n}: {exc.errors()[0]['msg']}")
     items.sort(key=lambda i: (i.kind == "teach_back", i.difficulty))  # stable: escalating; teach-back last
-    return items[:MAX_ITEMS], dropped
+    return items[:max_items], dropped
 
 
 def _now() -> str:
@@ -139,6 +166,51 @@ async def generate_checkpoint(
     )
 
 
+def recap_size(first: int, last: int) -> int:
+    """5 questions for a short span, up to 10 for a long one."""
+    return min(MAX_RECAP_ITEMS, max(MIN_RECAP_ITEMS, last - first + 3))
+
+
+def recap_text(slides: Sequence[Slide], first: int, last: int) -> str:
+    """Slide text plus the professor's teaching notes (generated decks), for the recap writer."""
+    blocks = []
+    for s in slides:
+        if first <= s.index <= last:
+            block = f"[Slide {s.index + 1}] {s.text.strip()}"
+            if s.teaching_notes.strip():
+                block += f"\n(Professor's notes: {s.teaching_notes.strip()})"
+            blocks.append(block)
+    return "\n\n".join(blocks)[:MAX_CHAPTER_CHARS]
+
+
+async def generate_recap(
+    router: ModelRouter, project: ProjectState, chapter: SyllabusNode, slides: Sequence[Slide], first: int, last: int
+) -> Assignment:
+    """A recap quiz on slides ``first..last``: the same ideas in new situations, MCQ and open-ended."""
+    n = recap_size(first, last)
+    misconceptions = [f"{m.concept}: {m.description}" for m in project.open_misconceptions if m.chapter_id == chapter.chapter_id]
+    previous = [i.prompt for a in project.assignments if a.chapter_id == chapter.chapter_id for i in a.items]
+    prompt = prompts.recap_prompt(
+        chapter.title, chapter.depth, first, last, n, chapter.key_concepts, recap_text(slides, first, last),
+        misconceptions, previous,
+    )
+    items = await _generate_items(router, prompt, {"mcq", "short_answer"}, max_items=MAX_RECAP_ITEMS,
+                                  min_items=MIN_RECAP_ITEMS, schema=RECAP_SCHEMA)
+    kinds = [i.kind for i in items]
+    if "mcq" not in kinds or "short_answer" not in kinds:
+        raise AssignmentGenerationError(f"a recap needs both mcq and open-ended questions; got {sorted(set(kinds))}")
+    span = f"slide {first + 1}" if first == last else f"slides {first + 1}-{last + 1}"
+    return Assignment(
+        assignment_id=f"rcp_{uuid.uuid4().hex[:8]}",
+        kind="recap",
+        chapter_id=chapter.chapter_id,
+        slide_range=(first, last),
+        title=f"Recap: {chapter.title} ({span})",
+        items=items,
+        created_at=_now(),
+    )
+
+
 async def generate_exam(router: ModelRouter, project: ProjectState) -> Assignment:
     chapters = "\n".join(f"- {c.title}: {c.summary} (key terms: {', '.join(c.key_concepts)})" for c in project.syllabus)
     misconceptions = [f"{m.concept}: {m.description}" for m in project.open_misconceptions][:MAX_EXAM_MISCONCEPTIONS]
@@ -155,16 +227,19 @@ async def generate_exam(router: ModelRouter, project: ProjectState) -> Assignmen
     )
 
 
-async def _generate_items(router: ModelRouter, prompt: str, allowed: set[str]) -> list[AssignmentItem]:
+async def _generate_items(
+    router: ModelRouter, prompt: str, allowed: set[str], max_items: int = MAX_ITEMS, min_items: int = MIN_ITEMS,
+    schema: dict = SCHEMA,
+) -> list[AssignmentItem]:
     try:
         generated = await generate_json(
-            router, "deep_grader", [TextPart(text=prompt)], SCHEMA, GeneratedAssignment,
+            router, "deep_grader", [TextPart(text=prompt)], schema, GeneratedAssignment,
             system=prompts.CURRICULUM_SYSTEM, purpose="curriculum.assignment",
         )
     except StructuredOutputError as exc:
         raise AssignmentGenerationError(str(exc)) from exc
-    items, dropped = build_items(generated.items, allowed)
-    if len(items) < MIN_ITEMS:
+    items, dropped = build_items(generated.items, allowed, max_items)
+    if len(items) < min_items:
         raise AssignmentGenerationError(f"only {len(items)} usable items ({'; '.join(dropped) or 'none dropped'})")
     return items
 

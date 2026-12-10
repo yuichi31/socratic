@@ -23,7 +23,7 @@ from sqlmodel import Session, select
 
 from backend.authoring.author import author_slide, repair_slide, review_slide
 from backend.authoring.design import page_html, sanitize_fragment
-from backend.authoring.plan import LecturePlan, plan_lecture
+from backend.authoring.plan import LectureLength, LecturePlan, plan_lecture
 from backend.authoring.render import Anchor, SlideRenderer
 from backend.curriculum.progress import sync_chapter_concepts
 from backend.db.models import ProjectRecord, SlideRecord
@@ -87,12 +87,12 @@ async def build_deck(
     prompt: str,
     notes: str = "",
     depth: Depth = "intuition",
-    slide_count: int = 12,
+    length: LectureLength = "medium",
     progress: Optional[ProgressFn] = None,
 ) -> BuiltDeck:
     report = progress or (lambda _p: None)
     report(Progress("planning", 0, 1, "Designing the lecture: why it matters, what you need to know, objectives"))
-    plan = await plan_lecture(router, prompt=prompt, notes=notes, depth=depth, slide_count=slide_count)
+    plan = await plan_lecture(router, prompt=prompt, notes=notes, depth=depth, length=length)
     total = len(plan.slides)
     report(Progress("writing", 0, total, f"Writing {total} slides"))
     slots = asyncio.Semaphore(AUTHOR_PARALLEL)
@@ -180,6 +180,7 @@ def chapters_from_plan(plan: LecturePlan, depth: Depth) -> list[SyllabusNode]:
             why=chapter.why if chapter else "", objectives=chapter.objectives if chapter else [],
             prerequisites=chapter.prerequisites if chapter else [],
             misconceptions=chapter.misconceptions if chapter else [],
+            recap_after=[i for i in range(start, index) if plan.slides[i].recap_after],  # normalized by SyllabusNode
         )
         sync_chapter_concepts(node)
         nodes.append(node)

@@ -40,6 +40,7 @@ class ProposedChapter(BaseModel):
     objectives: list[str] = Field(default_factory=list)
     prerequisites: list[str] = Field(default_factory=list)
     misconceptions: list[str] = Field(default_factory=list)
+    recap_after: list[int] = Field(default_factory=list)  # 1-based slides inside long chapters to pause after
 
 
 class ProposedSyllabus(BaseModel):
@@ -86,6 +87,7 @@ SCHEMA = {
                     "objectives": _STRS,
                     "prerequisites": _STRS,
                     "misconceptions": _STRS,
+                    "recap_after": {"type": "array", "items": {"type": "integer"}},
                 },
                 "required": ["title", "first_slide", "last_slide", "summary", "key_concepts", "why", "objectives",
                              "prerequisites", "misconceptions"],
@@ -136,6 +138,7 @@ def normalize_chapters(
             objectives=[o.strip() for o in chapter.objectives if o.strip()][:5],
             prerequisites=[q.strip() for q in chapter.prerequisites if q.strip()][:6],
             misconceptions=[m.strip() for m in chapter.misconceptions if m.strip()][:5],
+            recap_after=[n - 1 for n in chapter.recap_after],  # normalized by SyllabusNode
         )
         sync_chapter_concepts(node)
         nodes.append(node)

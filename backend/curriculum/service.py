@@ -21,7 +21,10 @@ from backend.curriculum.models import Answer, Assignment
 from backend.curriculum.progress import (
     MASTERY_THRESHOLD,
     apply_calibration,
+    chapter_mastery_evidence,
+    existing_recap,
     record_concept_evidence,
+    recap_span,
     record_misconception,
     resolve_misconception as mark_misconception_resolved,
     set_chapter_depth,
@@ -51,6 +54,7 @@ class ItemSubmission(BaseModel):
     png: Optional[str] = None  # base64 PNG (whiteboard, teach_back)
     audio: Optional[str] = None  # base64 audio (teach_back)
     audio_mime: str = "audio/webm"
+    choice: Optional[int] = None  # mcq: index of the chosen option
 
 
 class Submission(BaseModel):
@@ -116,6 +120,31 @@ class CurriculumService:
         self._update(project_id, lambda p: p.assignments.append(assignment))
         return assignment
 
+    async def create_recap(self, project_id: str, slide_index: int) -> Assignment:
+        """The recap quiz for the span of slides containing ``slide_index``. Idempotent: if one was
+        already written for that span, it is returned instead of writing another."""
+        project = self._project(project_id)
+        found = recap_span(project, slide_index)
+        if found is None:
+            raise CurriculumError("build the outline first: recaps follow its chapters")
+        chapter, first, last = found
+        existing = existing_recap(project, chapter.chapter_id, first, last)
+        if existing is not None:
+            return existing
+        slides = self.s.slides.list(self.user_id, project_id)
+        with tag(project_id=project_id):
+            assignment = await gen.generate_recap(self.s.router, project, chapter, slides, first, last)
+
+        def store(p: ProjectState) -> Assignment:
+            already = existing_recap(p, chapter.chapter_id, first, last)  # a concurrent request won
+            if already is not None:
+                return already
+            p.assignments.append(assignment)
+            return assignment
+
+        _, stored = self._update(project_id, store)
+        return stored
+
     async def create_exam(self, project_id: str, force: bool = False) -> Assignment:
         project = self._project(project_id)
         if not project.syllabus:
@@ -157,7 +186,9 @@ class CurriculumService:
                 elif ch:
                     item = stored.item(g.grade.item_id)
                     if item:
-                        matched = next((kc for kc in ch.key_concepts if kc.lower() in item.prompt.lower()), None)
+                        matched = item.concept or next(
+                            (kc for kc in ch.key_concepts if kc.lower() in item.prompt.lower()), None
+                        )
                         if matched:
                             record_concept_evidence(p, stored.chapter_id, matched, g.grade.score)
                 grades.append(g.grade)
@@ -166,7 +197,9 @@ class CurriculumService:
             stored.status = "graded"
             stored.graded_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
             if stored.chapter_id:
-                update_mastery(p, stored.chapter_id, stored.score)
+                score = chapter_mastery_evidence(p, stored)
+                if score is not None:
+                    update_mastery(p, stored.chapter_id, score)
             return stored
 
         _, stored = self._update(project_id, store)
@@ -180,7 +213,7 @@ class CurriculumService:
         vocabulary = [k for c in project.syllabus for k in c.key_concepts]
         for item in assignment.items:
             given = submission.answers.get(item.id, ItemSubmission())
-            answer = Answer(text=given.text, blanks=given.blanks)
+            answer = Answer(text=given.text, blanks=given.blanks, choice=given.choice)
             if given.png:
                 png = _decode_payload(given.png, MAX_SUBMISSION_IMAGE_BYTES, "image")
                 key = f"{self.user_id}/projects/{project.project_id}/assignments/{assignment.assignment_id}/{item.id}.png"

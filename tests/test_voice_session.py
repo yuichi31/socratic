@@ -42,6 +42,8 @@ def _pdf(pages):
 def harness(settings):
     mock, stt, tts = MockProvider(), FakeSTT(), FakeTTS()
     svc = Services.from_settings(settings, router=ModelRouter(settings, {"mock": mock}), stt=stt, tts=tts)
+    # Recap jobs would take scripted replies meant for the teacher; test_recap_* run them on purpose.
+    svc.jobs.unregister("prepare_recap")
     svc.state.create_project("deck", title="Inference", total_slides=2)
     with Session(svc.engine) as db:
         ingest_pdf("local", "deck", _pdf(["Prefill is parallel", "Decode is memory bound"]), svc.storage, db)

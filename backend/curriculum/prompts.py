@@ -43,7 +43,9 @@ def syllabus_prompt(title: str, total: int, outline: str) -> str:
         "one-sentence summary; why (why this chapter matters within the deck); 2-3 objectives; prerequisites "
         "(what it builds on, from earlier chapters or the brief); misconceptions (the wrong beliefs students "
         "typically bring to this material, stated as the belief); 3-8 key_concepts: exact technical terms as "
-        "written on the slides (also used to improve speech recognition).\n"
+        "written on the slides (also used to improve speech recognition); recap_after: in a chapter longer than "
+        "8 slides, the 1-based slides after which a natural unit ends and a short recap quiz fits (otherwise []; "
+        "the chapter's end always gets one).\n"
         "Administrative slides (logistics, grading, readings) belong to the chapter they sit in but are not "
         "concepts.\n\n"
         f"Slides:\n{outline}"
@@ -69,6 +71,36 @@ def checkpoint_prompt(
     if previous_prompts:
         lines.append("Do not repeat these earlier questions:\n- " + "\n- ".join(previous_prompts))
     lines.append(f"\nChapter slides:\n{slide_text}")
+    return "\n".join(lines)
+
+
+def recap_prompt(
+    chapter_title: str, depth: str, first: int, last: int, n: int, key_concepts: list[str], slide_text: str,
+    misconceptions: list[str], previous_prompts: list[str],
+) -> str:
+    lines = [
+        f"Write a recap quiz of exactly {n} questions on slides {first + 1}-{last + 1} of \"{chapter_title}\", "
+        f"at {DEPTH_GUIDE.get(depth, depth)} depth. The student has just been taught these slides.",
+        "Purpose: check they can USE the ideas, not recall slide wording. Set every question in a NEW situation: "
+        "a different system, dataset, company, experiment or physical setup, or new numbers, that does not "
+        "appear on the slides. Prefer real-world scenarios. Never copy a slide's example.",
+        "Mix: about half `mcq`, the rest open-ended `short_answer`; difficulty rising from 1 to 3.",
+        "- mcq: 4 options, exactly one correct (`correct` = its 0-based index; vary its position and don't make it "
+        "the longest). Every wrong option is what a student holding one specific misconception would pick. Give, "
+        "for every option in order, `explanations` (1-2 sentences: why it is right or wrong) and "
+        "`option_misconceptions` (the wrong belief that leads to it; \"\" for the correct option).",
+        "- short_answer: predict, explain why, compute, compare or diagnose. `rubric` = the points a full-credit "
+        "answer makes, including the numeric answer if there is one. Leave `options`, `explanations` and "
+        "`option_misconceptions` empty and set `correct` to -1. For mcq, `rubric` is \"\".",
+        "- concept: the key concept each question tests"
+        + (f", using these names where they fit: {', '.join(key_concepts)}." if key_concepts else "."),
+        "Compute every number you use and check it. Only use facts consistent with the slides or standard knowledge.",
+    ]
+    if misconceptions:
+        lines.append("The student showed these misconceptions; target them directly:\n- " + "\n- ".join(misconceptions))
+    if previous_prompts:
+        lines.append("Do not repeat these earlier questions:\n- " + "\n- ".join(previous_prompts[-30:]))
+    lines.append(f"\nSlides taught:\n{slide_text}")
     return "\n".join(lines)
 
 

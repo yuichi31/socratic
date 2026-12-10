@@ -1,6 +1,7 @@
 """Grade one submitted assignment, item by item.
 
   fill_blank    exact rules, instant and free: normalised text, numbers compared as numbers
+  mcq           exact rule; a wrong option logs the misconception it was written to catch
   short_answer  deep_grader against the item's rubric
   whiteboard    qa_vision on the sketch PNG against the rubric
   teach_back    deep_grader on the spoken transcript + whiteboard PNG
@@ -104,6 +105,29 @@ def grade_fill_blank(item: AssignmentItem, answer: Answer) -> GradedItem:
     return GradedItem(ItemGrade(item_id=item.id, score=score, verdict=verdict_for(score), feedback=feedback))
 
 
+# multiple choice
+
+
+def _letter(index: int) -> str:
+    return chr(ord("A") + index)
+
+
+def grade_mcq(item: AssignmentItem, answer: Answer) -> GradedItem:
+    assert item.correct is not None  # guaranteed by AssignmentItem's validator
+    right = f"{_letter(item.correct)}: {item.explanations[item.correct]}".rstrip(": ")
+    choice = answer.choice
+    if choice is None or not 0 <= choice < len(item.options):
+        return GradedItem(ItemGrade(item_id=item.id, score=0.0, verdict="incorrect",
+                                    feedback=f"No option was chosen. The answer is {right}"))
+    if choice == item.correct:
+        return GradedItem(ItemGrade(item_id=item.id, score=1.0, verdict="correct", feedback=f"Correct. {right}".strip()))
+    why_wrong = item.explanations[choice]
+    feedback = f"You chose {_letter(choice)}{': ' + why_wrong if why_wrong else '.'} The answer is {right}"
+    belief = item.option_misconceptions[choice].strip()
+    misconception = (item.concept or item.prompt[:60], belief) if belief else None
+    return GradedItem(ItemGrade(item_id=item.id, score=0.0, verdict="incorrect", feedback=feedback), misconception)
+
+
 # model-graded kinds
 
 
@@ -124,6 +148,8 @@ async def grade_item(
 ) -> GradedItem:
     if item.kind == "fill_blank":
         return grade_fill_blank(item, answer)
+    if item.kind == "mcq":
+        return grade_mcq(item, answer)
     if item.kind == "short_answer":
         if not answer.text.strip():
             return _empty(item, "answer")

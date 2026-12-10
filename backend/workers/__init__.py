@@ -3,6 +3,7 @@
   visual.py     draw_diagram: generate -> browser render -> vision check (1 retry)
   factcheck.py  fact_check_slide: Google-Search-grounded check -> Citation
   scribe.py     scribe_notes during a session; summarize_session at the end
+  recap.py      prepare_recap: the recap quiz for the span the student is finishing
   prompts.py    every prompt above
 
 ``register_workers`` wires the job kinds to their handlers.
@@ -15,9 +16,11 @@ from backend.jobs.registry import JobRegistry
 
 def register_workers(jobs: JobRegistry) -> None:
     from backend.workers.factcheck import fact_check_slide
+    from backend.workers.recap import prepare_recap
     from backend.workers.scribe import write_notes
     from backend.workers.visual import draw_diagram
 
     jobs.register("draw_diagram", draw_diagram)
     jobs.register("fact_check_slide", fact_check_slide)
     jobs.register("scribe_notes", write_notes)
+    jobs.register("prepare_recap", prepare_recap)

@@ -14,23 +14,46 @@ do, and forwards from what they already know:
     substance it must contain, the visual that carries its evidence, the
     professor's talk track and a check question.
 
-The plan is one structured call on ``deep_grader`` (the strongest model):
-it is a single request per deck and its quality bounds everything after it.
+The student picks a length, not a slide count: ``short`` (5-10 slides),
+``medium`` (10-20) or ``long`` (20-30). The professor picks the exact count,
+and longer lectures carry more surrounding context and real-world cases. The
+plan also marks where recap quizzes go (``recap_after``).
+
+Planning is two steps on ``deep_grader`` (the strongest model), so its time
+does not grow with the lecture's length:
+  1. the OUTLINE: framing, chapters, and one line per slide (role, headline);
+  2. each chapter's slides written in detail, all chapters in parallel, each
+     seeing the whole outline so it connects back and sets up what follows.
+Prompt text lives in ``plan_prompts.py``.
 """
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from backend.authoring.plan_prompts import (
+    LENGTHS,
+    PLAN_SYSTEM,
+    LectureLength,
+    chapter_prompt,
+    outline_prompt,
+)
 from backend.llm.router import ModelRouter
 from backend.llm.schemas import TextPart
 from backend.llm.structured import generate_json
 from backend.state.models import Depth
 
+__all__ = ["LENGTHS", "LectureLength", "LecturePlan", "PlannedSlide", "fit_length", "plan_lecture"]
+
+log = logging.getLogger(__name__)
+
 PLAN_ROLE = "deep_grader"
-MIN_SLIDES, MAX_SLIDES = 6, 24
+MIN_SLIDES = min(spec.min_slides for spec in LENGTHS.values())
+MAX_SLIDES = max(spec.max_slides for spec in LENGTHS.values())
 
 SlideRole = Literal[
     "title", "why", "prerequisites", "objectives", "concept", "mechanism", "worked_example",
@@ -55,17 +78,11 @@ class PlannedChapter(BaseModel):
     key_concepts: list[str] = Field(default_factory=list)
 
 
-class PlannedSlide(BaseModel):
+class OutlineSlide(BaseModel):
     chapter: int = 1  # 1-based index into chapters
     role: str = "concept"
     headline: str  # an assertion: a full-sentence claim the slide proves
-    key_message: str = ""
-    content: list[str] = Field(default_factory=list)  # the substance the slide must carry
-    visual: str = ""  # the visual that carries the evidence, and what it encodes
-    talk_track: list[str] = Field(default_factory=list)  # what the professor says, beyond the slide
-    check_question: str = ""
-    check_answer: str = ""
-    misconception: str = ""
+    recap_after: bool = False  # a recap quiz follows this slide (a natural break)
 
     @field_validator("role")
     @classmethod
@@ -74,7 +91,17 @@ class PlannedSlide(BaseModel):
         return value if value in SLIDE_ROLES else "concept"
 
 
-class LecturePlan(BaseModel):
+class PlannedSlide(OutlineSlide):
+    key_message: str = ""
+    content: list[str] = Field(default_factory=list)  # the substance the slide must carry
+    visual: str = ""  # the visual that carries the evidence, and what it encodes
+    talk_track: list[str] = Field(default_factory=list)  # what the professor says, beyond the slide
+    check_question: str = ""
+    check_answer: str = ""
+    misconception: str = ""
+
+
+class _Framing(BaseModel):
     title: str
     short_title: str = ""  # <= 40 characters, for slide footers
     audience: str = ""
@@ -84,6 +111,13 @@ class LecturePlan(BaseModel):
     prerequisites: list[PlannedPrerequisite] = Field(default_factory=list)
     objectives: list[str] = Field(default_factory=list)
     chapters: list[PlannedChapter] = Field(default_factory=list)
+
+
+class LectureOutline(_Framing):
+    slides: list[OutlineSlide] = Field(default_factory=list)
+
+
+class LecturePlan(_Framing):
     slides: list[PlannedSlide] = Field(default_factory=list)
 
     def chapter_of(self, slide: PlannedSlide) -> Optional[PlannedChapter]:
@@ -92,10 +126,25 @@ class LecturePlan(BaseModel):
         return self.chapters[min(max(slide.chapter, 1), len(self.chapters)) - 1]
 
 
+class SlideDetail(BaseModel):
+    headline: str = ""
+    key_message: str = ""
+    content: list[str] = Field(default_factory=list)
+    visual: str = ""
+    talk_track: list[str] = Field(default_factory=list)
+    check_question: str = ""
+    check_answer: str = ""
+    misconception: str = ""
+
+
+class ChapterSlides(BaseModel):
+    slides: list[SlideDetail] = Field(default_factory=list)
+
+
 _STR = {"type": "string"}
 _STRS = {"type": "array", "items": _STR}
 
-PLAN_SCHEMA = {
+OUTLINE_SCHEMA = {
     "type": "object",
     "properties": {
         "title": _STR,
@@ -132,6 +181,25 @@ PLAN_SCHEMA = {
                     "chapter": {"type": "integer"},
                     "role": {"type": "string", "enum": list(SLIDE_ROLES)},
                     "headline": _STR,
+                    "recap_after": {"type": "boolean"},
+                },
+                "required": ["chapter", "role", "headline", "recap_after"],
+            },
+        },
+    },
+    "required": ["title", "short_title", "audience", "big_idea", "why", "hook", "prerequisites", "objectives",
+                 "chapters", "slides"],
+}
+
+CHAPTER_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "slides": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "headline": _STR,
                     "key_message": _STR,
                     "content": _STRS,
                     "visual": _STR,
@@ -140,97 +208,79 @@ PLAN_SCHEMA = {
                     "check_answer": _STR,
                     "misconception": _STR,
                 },
-                "required": ["chapter", "role", "headline", "key_message", "content", "visual", "talk_track",
-                             "check_question", "check_answer", "misconception"],
+                "required": ["headline", "key_message", "content", "visual", "talk_track", "check_question",
+                             "check_answer", "misconception"],
             },
-        },
+        }
     },
-    "required": ["title", "short_title", "audience", "big_idea", "why", "hook", "prerequisites", "objectives", "chapters", "slides"],
-}
-
-PLAN_SYSTEM = (
-    "You are an award-winning university professor designing one lecture for a single student. "
-    "You plan backwards from what the student must be able to do, and forwards from what they already know. "
-    "You are precise, concrete and technically correct; you prefer real numbers, real systems and worked cases "
-    "over generic statements. Return only the JSON requested."
-)
-
-DEPTH_STYLE = {
-    "intuition": "intuition: mental models, analogies and concrete cases; light notation, no proofs",
-    "implementation": "implementation: how it is built and used; algorithms, data structures, code-level detail, "
-    "real numbers and trade-offs",
-    "math": "math: definitions, derivations and formulas with every symbol explained; complexity and proofs "
-    "where they matter",
+    "required": ["slides"],
 }
 
 
-def plan_prompt(prompt: str, notes: str, depth: Depth, slide_count: int) -> str:
-    parts = [
-        f"Design a lecture of exactly {slide_count} slides at {DEPTH_STYLE.get(depth, depth)} depth.",
-        "Give it a title and a short_title of at most 40 characters (used in slide footers).",
-        "",
-        "Think like the professor who will teach it:",
-        "1. WHY: what concrete problem does this topic solve, and what goes wrong without it? Write `why` as 2-3 "
-        "sentences a student would find compelling, and a `hook`: a specific scenario, puzzle or failure that "
-        "opens the lecture.",
-        "2. ASSUMED KNOWLEDGE: list the 2-5 prerequisites the lecture builds on. For each: why this lecture needs "
-        "it, a refresher a student can read in 15 seconds, and one quick check question.",
-        "3. OBJECTIVES: 3-5 measurable outcomes starting with a verb (explain, derive, compute, choose, design, "
-        "diagnose...). No 'understand' or 'learn about'.",
-        "4. CHAPTERS: 2-4 chapters in teaching order, each with its own why, 2-3 objectives, the prerequisites it "
-        "uses, the misconceptions students typically bring to it, and 3-8 key concepts (exact technical terms).",
-        "5. SLIDES: the narrative goes familiar -> new: motivate, recall what is needed, build the idea, show how "
-        "it works, apply it to a worked case with real numbers, confront a misconception, then synthesize. "
-        "Open with these slides in order: role `title` (deck title plus the hook question), role `why`, role "
-        "`prerequisites` (recap of the assumed knowledge), role `objectives` (objectives plus a roadmap of the "
-        "chapters). Close with a `synthesis` slide (how the pieces connect) and a `practice` slide (2-3 problems "
-        "of rising difficulty). Include at least one `worked_example` and one `misconception` slide.",
-        "",
-        "For every slide:",
-        "- headline: an ASSERTION, a full sentence stating the claim this slide proves (for example 'A cache only "
-        "pays off when the hit rate beats the cost of a miss'), never a topic label like 'Cache hit rate'. At most "
-        "95 characters so it fits on two lines.",
-        "- content: 3-7 items of substance the slide must carry: definitions, mechanisms, steps, numbers, "
-        "formulas (LaTeX between $...$), comparisons, edge cases. Specific, not generic. Slides are dense with "
-        "meaning; no filler.",
-        "- visual: the specific visual that carries the evidence and what it encodes (for example 'timeline of a "
-        "read: client -> cache miss -> DB -> fill, with latency of each hop in ms'; 'table comparing 3 eviction "
-        "policies on 4 criteria'; 'plot of hit rate vs cache size showing diminishing returns'). Choose the form "
-        "that fits the idea: diagram, flow, timeline, table, plot, annotated equation, code, before/after, "
-        "matrix, map. Vary forms across the deck. The title slide's visual is an evocative illustration of the hook.",
-        "- talk_track: 2-4 points the professor SAYS that are not on the slide (intuition, a story, why it matters).",
-        "- check_question / check_answer: one question that tests understanding of this slide (predict, explain "
-        "why, spot the flaw), with the expected answer. Empty only for the title slide.",
-        "- misconception: the wrong belief this slide guards against, if any.",
-        "- chapter: the 1-based chapter the slide belongs to; chapters are contiguous and in order.",
-    ]
-    if notes.strip():
-        parts += [
-            "",
-            "SOURCE NOTES (the student's own material). Cover everything important in them, in a sensible teaching "
-            "order, and keep their terminology. Add the why, prerequisites, objectives, worked example and "
-            "misconceptions a professor would add; correct anything that is wrong and say so in the talk track.",
-            notes.strip()[:16000],
-        ]
-    if prompt.strip():
-        parts += ["", f"STUDENT'S REQUEST: {prompt.strip()[:2000]}"]
-    return "\n".join(parts)
+def fit_length(outline: LectureOutline | LecturePlan, length: LectureLength) -> LectureOutline | LecturePlan:
+    """Keep within the length's hard cap: drop slides from the middle, never the opening or the close."""
+    cap = LENGTHS[length].max_slides
+    if len(outline.slides) > cap:
+        keep_end = 2
+        outline.slides = outline.slides[: cap - keep_end] + outline.slides[-keep_end:]
+    return outline
 
 
-def clamp_slide_count(n: int) -> int:
-    return min(max(n, MIN_SLIDES), MAX_SLIDES)
-
-
-async def plan_lecture(router: ModelRouter, *, prompt: str, notes: str, depth: Depth, slide_count: int) -> LecturePlan:
-    n = clamp_slide_count(slide_count)
-    plan = await generate_json(
-        router, PLAN_ROLE, [TextPart(text=plan_prompt(prompt, notes, depth, n))], PLAN_SCHEMA, LecturePlan,
-        system=PLAN_SYSTEM, purpose="deck.plan",
-    )
-    if not plan.slides:
-        raise ValueError("the lecture plan has no slides")
-    for slide in plan.slides:  # chapters must be contiguous and in range
-        slide.chapter = min(max(slide.chapter, 1), max(len(plan.chapters), 1))
-    for prev, cur in zip(plan.slides, plan.slides[1:]):
+def _tidy(outline: LectureOutline) -> None:
+    """Chapters must exist, be in range, and be contiguous and non-decreasing along the slides."""
+    if not outline.chapters:
+        outline.chapters = [PlannedChapter(title=outline.title)]
+    for slide in outline.slides:
+        slide.chapter = min(max(slide.chapter, 1), len(outline.chapters))
+    for prev, cur in zip(outline.slides, outline.slides[1:]):
         cur.chapter = max(cur.chapter, prev.chapter)
-    return plan
+
+
+async def _expand(router: ModelRouter, outline: LectureOutline, chapter: int, prompt: str, notes: str, depth: Depth,
+                  length: LectureLength) -> list[SlideDetail]:
+    result = await generate_json(
+        router, PLAN_ROLE, [TextPart(text=chapter_prompt(outline, chapter, prompt, notes, depth, length))],
+        CHAPTER_SCHEMA, ChapterSlides, system=PLAN_SYSTEM, purpose="deck.chapter",
+    )
+    return result.slides
+
+
+def _merge(outline: LectureOutline, details: dict[int, list[SlideDetail]]) -> LecturePlan:
+    slides: list[PlannedSlide] = []
+    seen: dict[int, int] = {}
+    for skeleton in outline.slides:
+        k = seen.get(skeleton.chapter, 0)
+        seen[skeleton.chapter] = k + 1
+        written = details.get(skeleton.chapter, [])
+        detail = written[k] if k < len(written) else SlideDetail()  # a short answer leaves the outline line
+        data = skeleton.model_dump() | detail.model_dump(exclude={"headline"})
+        if detail.headline.strip():
+            data["headline"] = detail.headline.strip()
+        slides.append(PlannedSlide(**data))
+    return LecturePlan(**outline.model_dump(exclude={"slides"}), slides=slides)
+
+
+async def plan_lecture(
+    router: ModelRouter, *, prompt: str, notes: str, depth: Depth, length: LectureLength
+) -> LecturePlan:
+    outline = await generate_json(
+        router, PLAN_ROLE, [TextPart(text=outline_prompt(prompt, notes, depth, length))], OUTLINE_SCHEMA,
+        LectureOutline, system=PLAN_SYSTEM, purpose="deck.outline",
+    )
+    if not outline.slides:
+        raise ValueError("the lecture plan has no slides")
+    _tidy(outline)
+    fit_length(outline, length)
+    chapters = sorted({s.chapter for s in outline.slides})
+    expected = {n: sum(s.chapter == n for s in outline.slides) for n in chapters}
+
+    async def write(n: int) -> list[SlideDetail]:
+        slides = await _expand(router, outline, n, prompt, notes, depth, length)
+        if len(slides) < expected[n]:  # seen live: a whole chapter coming back empty; one more try
+            log.warning("chapter %d: %d slides written for %d planned; retrying", n, len(slides), expected[n])
+            again = await _expand(router, outline, n, prompt, notes, depth, length)
+            slides = again if len(again) > len(slides) else slides
+        return slides
+
+    written = await asyncio.gather(*(write(n) for n in chapters))
+    return _merge(outline, dict(zip(chapters, written)))

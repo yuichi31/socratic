@@ -22,7 +22,8 @@ from backend.authoring.design import page_html, sanitize_fragment
 from backend.authoring.pipeline import (
     BuiltSlide, brief_from_plan, build_deck, chapters_from_plan, footer_title, teaching_notes,
 )
-from backend.authoring.plan import LecturePlan, clamp_slide_count
+from backend.authoring.plan import LENGTHS, LecturePlan, fit_length
+from backend.authoring.plan_prompts import chapter_prompt, outline_prompt
 from backend.authoring.render import Anchor, ChromeRenderer, RenderResult, find_browser, parse_audit
 from backend.llm.providers import MockProvider
 from backend.llm.providers.mock import reply
@@ -54,7 +55,7 @@ PLAN = {
     "slides": [
         {"chapter": 1 if i < 4 else 2, "role": role, "headline": f"Claim {i + 1}: caches matter", "key_message": f"key {i + 1}",
          "content": ["$h > L_{hit}/L_{miss}$"], "visual": "a plot", "talk_track": ["say this"],
-         "check_question": f"q{i + 1}?", "check_answer": f"a{i + 1}", "misconception": "m"}
+         "check_question": f"q{i + 1}?", "check_answer": f"a{i + 1}", "misconception": "m", "recap_after": i in (3, 7)}
         for i, role in enumerate(ROLES)
     ],
 }
@@ -74,8 +75,13 @@ def _current_slide(text: str) -> int:
 def model(req):
     """One scripted answer per call, chosen by which model (role) was asked."""
     text = " ".join(m.text for m in req.messages)
-    if req.model == "mock-grader":  # plan
-        return reply(json.dumps(PLAN))
+    if req.model == "mock-grader":  # plan: the outline, then each chapter's slides
+        chapter = re.search(r"You are writing chapter (\d+)", text)
+        if chapter is None:
+            skeleton = [{k: s[k] for k in ("chapter", "role", "headline", "recap_after")} for s in PLAN["slides"]]
+            return reply(json.dumps(dict(PLAN, slides=skeleton)))
+        n = int(chapter.group(1))
+        return reply(json.dumps({"slides": [s for s in PLAN["slides"] if s["chapter"] == n]}))
     if req.model == "mock-vision":  # review
         return reply(json.dumps({"pass": True, "problems": [], "fix": ""}))
     n = _current_slide(text)
@@ -108,7 +114,7 @@ def mock():
 async def test_build_deck_plans_writes_checks_and_repairs(settings, mock):
     renderer, stages = FakeRenderer(), []
     deck = await build_deck(ModelRouter(settings, {"mock": mock}), renderer, prompt="caching", depth="implementation",
-                            slide_count=8, progress=lambda p: stages.append((p.stage, p.done)))
+                            length="short", progress=lambda p: stages.append((p.stage, p.done)))
 
     plan_req = mock.requests[0]
     assert plan_req.model == "mock-grader" and plan_req.response_schema
@@ -116,6 +122,10 @@ async def test_build_deck_plans_writes_checks_and_repairs(settings, mock):
     for asked in ("WHY", "assumed knowledge", "objectives", "misconception"):
         assert asked.lower() in plan_text.lower()
     assert len(deck.slides) == 8 and [s.index for s in deck.slides] == list(range(8))
+    chapter_reqs = [r for r in mock.requests if "You are writing chapter" in r.messages[0].text]
+    assert len(chapter_reqs) == 2 and all(r.model == "mock-grader" for r in chapter_reqs)  # one per chapter
+    assert ">> 5." in chapter_reqs[1].messages[0].text or ">> 5." in chapter_reqs[0].messages[0].text
+    assert deck.plan.slides[5].check_question == "q6?" and deck.plan.slides[3].recap_after
     authored = [r for r in mock.requests if r.model == "mock-teacher"]
     assert len(authored) == 9  # 8 slides + 1 repair (the author role falls back to the teacher's model)
     assert {r.model for r in mock.requests} == {"mock-grader", "mock-teacher", "mock-vision"}
@@ -139,7 +149,7 @@ async def test_repair_that_makes_layout_worse_is_discarded(settings):
 
     mock = MockProvider()
     mock.push(*([model] * 64))
-    deck = await build_deck(ModelRouter(settings, {"mock": mock}), Worse(), prompt="caching", slide_count=8)
+    deck = await build_deck(ModelRouter(settings, {"mock": mock}), Worse(), prompt="caching", length="short")
     assert not deck.slides[2].repaired and "BAD" in deck.slides[2].html
 
 
@@ -157,6 +167,34 @@ def test_plan_derived_brief_chapters_and_teaching_notes():
     assert "Role: worked example." in notes and "q6?" in notes and "a6" in notes and "[1,2,3,4]" in notes
 
 
+def test_chapter_prompt_shows_the_whole_outline_and_marks_its_slides():
+    from backend.authoring.plan import LectureOutline
+
+    outline = LectureOutline.model_validate(dict(PLAN, slides=[
+        {k: sl[k] for k in ("chapter", "role", "headline", "recap_after")} for sl in PLAN["slides"]]))
+    text = chapter_prompt(outline, 2, "caching", "", "math", "medium")
+    assert "CHAPTER 2: How caches fail" in text and "exactly 4 slides" in text
+    assert ">> 5. [ch 2, concept]" in text and "   1. [ch 1, title]" in text and "TTL guarantees freshness" in text
+
+
+@pytest.mark.anyio
+async def test_short_chapter_answer_keeps_the_outline_line(settings):
+    def thin(req):
+        text = " ".join(m.text for m in req.messages)
+        if "You are writing chapter 2" in text:
+            return reply(json.dumps({"slides": [PLAN["slides"][4]]}))  # 1 of 4 slides written
+        return model(req)
+
+    mock = MockProvider()
+    mock.push(*([thin] * 4))  # outline, 2 chapters, and one retry of the short chapter
+    from backend.authoring.plan import plan_lecture
+
+    plan = await plan_lecture(ModelRouter(settings, {"mock": mock}), prompt="caching", notes="", depth="math", length="short")
+    assert len(plan.slides) == 8 and plan.slides[4].check_question == "q5?"
+    assert plan.slides[6].headline == "Claim 7: caches matter" and plan.slides[6].content == []
+    assert sum("You are writing chapter 2" in r.messages[0].text for r in mock.requests) == 2
+
+
 def test_footer_title_cuts_on_a_word():
     plan = LecturePlan.model_validate(dict(PLAN, short_title=""))
     title = footer_title(plan)
@@ -164,8 +202,14 @@ def test_footer_title_cuts_on_a_word():
     assert footer_title(LecturePlan.model_validate(PLAN)) == "Caching in system design"
 
 
-def test_slide_count_is_clamped():
-    assert clamp_slide_count(2) == 6 and clamp_slide_count(100) == 24 and clamp_slide_count(12) == 12
+def test_length_presets_shape_the_plan_and_cap_it():
+    short, long = outline_prompt("caching", "", "math", "short"), outline_prompt("caching", "", "math", "long")
+    assert "5-10 slides" in short and "20-30 slides" in long
+    assert "history" in long and "case study" in long and "history" not in short
+    assert "Never invent statistics" in short and "recap_after" in short
+    too_long = LecturePlan.model_validate(dict(PLAN, slides=[dict(PLAN["slides"][4], headline=f"h{i}") for i in range(14)]))
+    fitted = fit_length(too_long, "short")
+    assert len(fitted.slides) == LENGTHS["short"].max_slides and fitted.slides[-1].headline == "h13"
 
 
 def test_sanitize_fragment_strips_active_and_remote_content():
@@ -212,7 +256,7 @@ def _fake_factory():
 def test_generate_endpoint_runs_in_background_and_builds_a_course(settings, mock):
     svc, client = _client(settings, mock, _fake_factory())
     with client:
-        r = client.post("/api/projects/generate", json={"prompt": "caching", "depth": "implementation", "slide_count": 8})
+        r = client.post("/api/projects/generate", json={"prompt": "caching", "depth": "implementation", "length": "short"})
         assert r.status_code == 202, r.text
         gid = r.json()["generation_id"]
         client.portal.call(svc.generations.wait_all)  # run the background task to completion
@@ -248,7 +292,7 @@ def test_generate_validates_input_and_configuration(settings, mock):
     _, client = _client(settings, mock, _fake_factory())
     with client:
         assert client.post("/api/projects/generate", json={"prompt": " "}).status_code == 422
-        assert client.post("/api/projects/generate", json={"prompt": "x", "slide_count": 3}).status_code == 422
+        assert client.post("/api/projects/generate", json={"prompt": "x", "length": "huge"}).status_code == 422
     no_key = settings.model_copy(update={"llm_provider": "gemini", "gemini_api_key": None})
     _, client = _client(no_key, mock, _fake_factory())
     with client:

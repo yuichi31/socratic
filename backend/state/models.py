@@ -10,7 +10,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from backend.curriculum.models import Assignment
 from backend.llm.schemas import CanonicalMessage
@@ -83,6 +83,50 @@ class SyllabusNode(BaseModel):
     objectives: list[str] = Field(default_factory=list)  # measurable outcomes ("derive...", "choose...")
     prerequisites: list[str] = Field(default_factory=list)  # assumed knowledge it builds on
     misconceptions: list[str] = Field(default_factory=list)  # wrong beliefs students typically bring
+    # Slides (0-based) after which the student gets a recap quiz: always the chapter's last slide, plus
+    # breaks the professor chose inside long chapters. Normalized on construction (see recap_points).
+    recap_after: list[int] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _normalize_recaps(self) -> "SyllabusNode":
+        self.recap_after = recap_points(self.slide_range[0], self.slide_range[1], self.recap_after)
+        return self
+
+    def recap_segments(self) -> list[tuple[int, int]]:
+        """The (first, last) slide span each recap covers, in order."""
+        spans, start = [], self.slide_range[0]
+        for point in self.recap_after:
+            spans.append((start, point))
+            start = point + 1
+        return spans
+
+
+MIN_SLIDES_PER_RECAP = 3  # a recap after fewer slides than this interrupts more than it helps
+MAX_SLIDES_PER_RECAP = 8  # longer stretches without retrieval practice are where students drift
+
+
+def recap_points(first: int, last: int, proposed: list[int] | tuple[int, ...] = ()) -> list[int]:
+    """Where recaps go in the chapter ``first..last``: the professor's proposed breaks, kept only when every
+    span is at least MIN_SLIDES_PER_RECAP slides, always the chapter's last slide, and spans longer than
+    MAX_SLIDES_PER_RECAP split evenly."""
+    if last < first:
+        return []
+    points: list[int] = []
+    start = first
+    for p in sorted({p for p in proposed if first <= p < last}):
+        if p - start + 1 >= MIN_SLIDES_PER_RECAP and last - p >= MIN_SLIDES_PER_RECAP:
+            points.append(p)
+            start = p + 1
+    points.append(last)
+    out, start = [], first
+    for p in points:
+        span = p - start + 1
+        pieces = -(-span // MAX_SLIDES_PER_RECAP)  # ceil
+        for k in range(1, pieces):
+            out.append(start + round(span * k / pieces) - 1)
+        out.append(p)
+        start = p + 1
+    return out
 
 
 class Prerequisite(BaseModel):

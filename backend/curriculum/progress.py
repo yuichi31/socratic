@@ -11,6 +11,7 @@ import re
 from datetime import datetime, timezone
 from typing import Optional, Sequence
 
+from backend.curriculum.models import Assignment
 from backend.state.models import ConceptMastery, Depth, Misconception, NotesMode, ProjectState, SyllabusNode
 
 MASTERY_THRESHOLD = 0.8  # checkpoint score at or above this masters the chapter
@@ -200,3 +201,46 @@ def merge_slide_notes(project: ProjectState, slide_index: int, bullets: Sequence
 def set_notes_mode(project: ProjectState, mode: NotesMode) -> NotesMode:
     project.notes_mode = mode
     return mode
+
+
+# recaps
+
+
+def recap_span(project: ProjectState, slide_index: int) -> Optional[tuple[SyllabusNode, int, int]]:
+    """The chapter and (first, last) slides of the recap span that contains ``slide_index``."""
+    chapter = project.chapter_for_slide(slide_index)
+    if chapter is None:
+        return None
+    for first, last in chapter.recap_segments():
+        if first <= slide_index <= last:
+            return chapter, first, last
+    return None
+
+
+def existing_recap(project: ProjectState, chapter_id: str, first: int, last: int) -> Optional[Assignment]:
+    return next(
+        (a for a in project.assignments
+         if a.kind == "recap" and a.chapter_id == chapter_id and a.slide_range == (first, last)),
+        None,
+    )
+
+
+def chapter_mastery_evidence(project: ProjectState, graded: Assignment) -> Optional[float]:
+    """The score that counts toward chapter mastery after ``graded``, or None if it doesn't count yet.
+
+    A checkpoint covers the whole chapter, so it counts as is. A recap covers one span, so the chapter only
+    counts once its last span is graded, as the mean of each span's latest graded recap.
+    """
+    if graded.kind != "recap":
+        return graded.score
+    chapter = project.chapter(graded.chapter_id) if graded.chapter_id else None
+    if chapter is None:
+        return None
+    scores = []
+    for first, last in chapter.recap_segments():
+        done = [a for a in project.assignments if a.kind == "recap" and a.chapter_id == chapter.chapter_id
+                and a.slide_range == (first, last) and a.status == "graded"]
+        if not done:
+            return None
+        scores.append(done[-1].score or 0.0)
+    return sum(scores) / len(scores)
