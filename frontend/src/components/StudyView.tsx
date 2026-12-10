@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { api, type Health, type ItemSubmission, type ProjectSummary, type PublicAssignment } from "../api";
+import type { NotesMode } from "../protocol";
 import { useProject } from "../session/useProject";
 import { useTutorSession, VOICE_OPTIONS } from "../session/useTutorSession";
 import { AssignmentPanel } from "./assignment/AssignmentPanel";
@@ -24,6 +25,7 @@ import {
 } from "./Icons";
 import { JobChips, StatsBadge } from "./SessionMeters";
 import { Sidebar } from "./Sidebar";
+import { SlideNotesBar } from "./SlideNotesBar";
 import { SlideViewer } from "./SlideViewer";
 import { TranscriptPanel } from "./TranscriptPanel";
 import { WhiteboardDrawer } from "./WhiteboardDrawer";
@@ -76,6 +78,7 @@ function formatDuration(sec: number): string {
 const SHORTCUTS: ReadonlyArray<{ keys: string[]; label: string }> = [
   { keys: ["Hold Space"], label: "Push to talk (mic stays off until held)" },
   { keys: ["←", "→"], label: "Previous / next slide" },
+  { keys: ["L"], label: "Toggle professor-led Auto-flip" },
   { keys: ["G"], label: "Toggle slide filmstrip" },
   { keys: ["A"], label: "Annotate directly on slide" },
   { keys: ["W"], label: "Open / close Excalidraw whiteboard" },
@@ -91,13 +94,10 @@ const SHORTCUTS: ReadonlyArray<{ keys: string[]; label: string }> = [
  * Editorial Academic Studio study workspace:
  *   - Streamlined topbar with voice+speed+auto audio cluster, connection state, and shortcuts
  *   - Collapsible slide-over topics sidebar
- *   - Resizable split workspace (slide stage on left, glass seminar workspace on right)
+ *   - Resizable split workspace (slide stage + per-slide notes on left, glass seminar workspace on right)
  *   - Slide-scoped Excalidraw & bi-directional Zoom-style annotation overlay
  */
 export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, onSelectProject }: Props) {
-  const session = useTutorSession(projectId, { llmConfigured: Boolean(health?.llm_configured) });
-  const course = useProject(projectId);
-  const { view } = session;
   const [tab, setTab] = useState<Tab>("conversation");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
@@ -111,12 +111,25 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
   const [openId, setOpenId] = useState<string | null>(null);
   const [hideSlide, setHideSlide] = useState(false);
   const [assignmentRecording, setAssignmentRecording] = useState(false);
+  const [notesCollapsed, setNotesCollapsed] = useState(false);
+  const [editingSlideNotes, setEditingSlideNotes] = useState(false);
+  const [slideNotesOverride, setSlideNotesOverride] = useState<Record<string, string[]> | null>(null);
+  const [notesModeOverride, setNotesModeOverride] = useState<NotesMode | null>(null);
   const [pttSeconds, setPttSeconds] = useState(0);
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [draftTitle, setDraftTitle] = useState("");
   const panesRef = useRef<HTMLElement>(null);
   const composerInputRef = useRef<HTMLInputElement>(null);
+
+  const autoFlipPaused =
+    annotating || boardOpen || sidebarOpen || shortcutsOpen || tab === "assignment" || editingSlideNotes || hideSlide;
+  const session = useTutorSession(projectId, {
+    llmConfigured: Boolean(health?.llm_configured),
+    autoFlipPaused,
+  });
+  const course = useProject(projectId);
+  const { view } = session;
 
   const open: PublicAssignment | undefined = course.assignments.find((a) => a.assignment_id === openId);
   const displayTitle = titleOverride ?? (view.title || "…");
@@ -133,6 +146,41 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
   useEffect(() => {
     if (view.turnsCompleted > 0 || view.jobsFinished > 0) refresh().catch(() => undefined);
   }, [view.turnsCompleted, view.jobsFinished, refresh]);
+
+  useEffect(() => {
+    setSlideNotesOverride(null);
+    setNotesModeOverride(null);
+  }, [course.project]);
+
+  const effectiveNotesMode: NotesMode = notesModeOverride ?? course.project?.notes_mode ?? "auto";
+  const effectiveSlideNotes: Record<string, string[]> = slideNotesOverride ?? course.project?.slide_notes ?? {};
+  const activeSlideBullets: string[] = effectiveSlideNotes[String(view.slideIndex)] ?? [];
+
+  const handleSaveSlideBullets = useCallback(async (bullets: string[]) => {
+    const idx = view.slideIndex;
+    setSlideNotesOverride((prev) => ({
+      ...(prev ?? course.project?.slide_notes ?? {}),
+      [String(idx)]: bullets,
+    }));
+    try {
+      const res = await api.saveSlideNotes(projectId, idx, bullets);
+      setSlideNotesOverride(res.slide_notes);
+      void refresh().catch(() => undefined);
+    } catch {
+      setSlideNotesOverride(null);
+    }
+  }, [course.project?.slide_notes, projectId, refresh, view.slideIndex]);
+
+  const handleNotesModeChange = useCallback(async (nextMode: NotesMode) => {
+    setNotesModeOverride(nextMode);
+    session.setNotesModePreference(nextMode);
+    try {
+      await api.setNotesMode(projectId, nextMode);
+      void refresh().catch(() => undefined);
+    } catch {
+      setNotesModeOverride(null);
+    }
+  }, [projectId, refresh, session]);
 
   // Sketching puts the tutor in WHITEBOARD_CRITIQUE; opening the board to show a
   // tutor diagram doesn't.
@@ -187,7 +235,7 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
     return () => window.clearInterval(id);
   }, [session.ptt]);
 
-  const { isPttHeld, startPushToTalk, stopPushToTalk, cancelPushToTalk, toggleMic } = session;
+  const { isPttHeld, startPushToTalk, stopPushToTalk, cancelPushToTalk, toggleMic, autoFlip, setAutoFlip } = session;
 
   // Global keyboard shortcuts & Space push-to-talk (disabled while typing or while Excalidraw owns the canvas).
   useEffect(() => {
@@ -238,6 +286,9 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
         e.preventDefault();
         setFocusMode(false);
         composerInputRef.current?.focus();
+      } else if (e.key === "l" || e.key === "L") {
+        e.preventDefault();
+        setAutoFlip(!autoFlip);
       } else if (e.key === "m" || e.key === "M") {
         e.preventDefault();
         if (view.connected) void toggleMic();
@@ -292,6 +343,8 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
     stopPushToTalk,
     cancelPushToTalk,
     toggleMic,
+    autoFlip,
+    setAutoFlip,
     onToggleDark,
   ]);
 
@@ -465,6 +518,15 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
           >
             <IconSparkles size={12} /> Auto
           </button>
+          <button
+            type="button"
+            className={session.autoFlip ? "ghost small toggle-pill on" : "ghost small toggle-pill"}
+            aria-pressed={session.autoFlip}
+            onClick={() => session.setAutoFlip(!session.autoFlip)}
+            title="Professor-led Auto-flip: advance to the next slide automatically after each explanation (L)"
+          >
+            Auto-flip
+          </button>
         </div>
 
         <StatsBadge stats={view.stats} />
@@ -530,6 +592,9 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
             boardOpen={boardOpen}
             filmstripOpen={filmstripOpen}
             focusMode={focusMode}
+            autoFlipCountdown={session.autoFlipCountdown}
+            onCancelAutoFlip={session.cancelAutoFlip}
+            onAdvanceNow={session.advanceNow}
             onNavigate={session.goToSlide}
             onNarrate={health?.llm_configured ? session.narrateCurrentSlide : undefined}
             onToggleAnnotate={toggleAnnotate}
@@ -539,6 +604,19 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
             onToggleFocus={() => setFocusMode((f) => !f)}
           />
           {hideSlide && <div className="slide-cover">Slide hidden: answer from memory.</div>}
+          {!hideSlide && (
+            <SlideNotesBar
+              slideIndex={view.slideIndex}
+              totalSlides={view.totalSlides}
+              bullets={activeSlideBullets}
+              notesMode={effectiveNotesMode}
+              collapsed={notesCollapsed}
+              onToggleCollapsed={() => setNotesCollapsed((c) => !c)}
+              onSaveBullets={handleSaveSlideBullets}
+              onChangeNotesMode={(m) => void handleNotesModeChange(m)}
+              onEditingChange={setEditingSlideNotes}
+            />
+          )}
           <WhiteboardDrawer
             open={boardOpen}
             onClose={closeBoard}
@@ -640,6 +718,9 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
                     notes={course.project.notes_markdown ?? ""}
                     citations={course.project.citations ?? []}
                     diagrams={course.project.diagrams ?? []}
+                    slideNotes={effectiveSlideNotes}
+                    notesMode={effectiveNotesMode}
+                    onChangeNotesMode={(m) => void handleNotesModeChange(m)}
                     onGoToSlide={session.goToSlide}
                     onShowDiagram={(d) => void session.showDiagram(d.format, d.source, d.title, d.caption)}
                   />

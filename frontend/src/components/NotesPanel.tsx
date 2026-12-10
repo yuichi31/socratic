@@ -1,5 +1,6 @@
 import Markdown from "react-markdown";
 import type { Citation, Diagram } from "../api";
+import type { NotesMode } from "../protocol";
 import { IconExternalLink, IconFileText } from "./Icons";
 import { InlineDiagramCard } from "./InlineDiagramCard";
 
@@ -7,6 +8,9 @@ interface Props {
   notes: string;
   citations: Citation[];
   diagrams: Diagram[];
+  slideNotes?: Record<string, string[]>;
+  notesMode?: NotesMode;
+  onChangeNotesMode?: (mode: NotesMode) => void;
   onGoToSlide: (index: number) => void;
   onShowDiagram: (diagram: Diagram) => void;
 }
@@ -20,22 +24,90 @@ const VERDICT_LABEL: Record<Citation["verdict"], string> = {
 
 /**
  * Visual-first Notes tab:
+ *   - Auto AI vs Manual note-taking toggle banner
+ *   - Slide-by-slide bullet notes summary
  *   - Inline visual diagrams (from Visual Worker & fenced ```mermaid blocks in Scribe notes)
  *   - Grounded web fact-check citations
  *   - Formatted Scribe Markdown takeaways
  */
-export function NotesPanel({ notes, citations, diagrams, onGoToSlide, onShowDiagram }: Props) {
-  const empty = !notes.trim() && citations.length === 0 && diagrams.length === 0;
+export function NotesPanel({
+  notes,
+  citations,
+  diagrams,
+  slideNotes = {},
+  notesMode = "auto",
+  onChangeNotesMode,
+  onGoToSlide,
+  onShowDiagram,
+}: Props) {
+  const slideEntries = Object.entries(slideNotes)
+    .map(([k, bullets]) => [Number(k), bullets] as const)
+    .filter(([idx, bullets]) => Number.isFinite(idx) && bullets.length > 0)
+    .sort((a, b) => a[0] - b[0]);
+
+  const empty = !notes.trim() && citations.length === 0 && diagrams.length === 0 && slideEntries.length === 0;
   return (
     <div className="notes-panel">
+      {onChangeNotesMode && (
+        <div className="notes-mode-banner">
+          <div className="notes-mode-copy">
+            <strong>{notesMode === "manual" ? "Manual notes only" : "Auto AI note-taking"}</strong>
+            <span className="muted small">
+              {notesMode === "manual"
+                ? "Automatic AI Scribe calls are off — jot your own bullets below each slide."
+                : "Tutor automatically summarizes key takeaways per slide and in study notes."}
+            </span>
+          </div>
+          <div className="notes-mode-switch" role="group" aria-label="Note-taking mode">
+            <button
+              type="button"
+              className={notesMode === "auto" ? "on" : ""}
+              aria-pressed={notesMode === "auto"}
+              onClick={() => onChangeNotesMode("auto")}
+            >
+              Auto AI
+            </button>
+            <button
+              type="button"
+              className={notesMode === "manual" ? "on" : ""}
+              aria-pressed={notesMode === "manual"}
+              onClick={() => onChangeNotesMode("manual")}
+            >
+              Manual
+            </button>
+          </div>
+        </div>
+      )}
+
       {empty && (
         <div className="empty-notes muted">
           <IconFileText size={22} />
           <p>
-            Visual notes appear here as you study: the tutor summarizes key takeaways with diagrams every few turns,
-            fact-checks slide claims on the web, and saves sketches.
+            {notesMode === "manual"
+              ? "Auto AI note-taking is off. Add point-form notes directly under any slide to build your deck summary."
+              : "Visual notes appear here as you study: the tutor summarizes key takeaways per slide and builds diagrams every few turns."}
           </p>
         </div>
+      )}
+
+      {slideEntries.length > 0 && (
+        <section className="slide-notes-summary">
+          <h3>Slide-by-slide notes</h3>
+          <div className="slide-notes-summary-list">
+            {slideEntries.map(([idx, bullets]) => (
+              <div key={idx} className="slide-notes-summary-card">
+                <button type="button" className="link mono small" onClick={() => onGoToSlide(idx)}>
+                  Slide {idx + 1}
+                </button>
+                <ul>
+                  {bullets.map((b, bi) => (
+                    <li key={bi}>{b}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {diagrams.length > 0 && (

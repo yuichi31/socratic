@@ -18,7 +18,7 @@ import { Mic } from "../audio/mic";
 import { PcmPlayer } from "../audio/player";
 import { Recorder } from "../audio/recorder";
 import { blobToBase64, bytesToBase64 } from "../audio/wav";
-import type { ClientMessage, ServerMessage, SessionStats, SlideAnnotation, TutorMode } from "../protocol";
+import type { ClientMessage, NotesMode, ServerMessage, SessionStats, SlideAnnotation, TutorMode } from "../protocol";
 import { renderDiagram, type RenderedDiagram } from "../whiteboard/diagrams";
 import { upsertJob, type JobView } from "./jobs";
 import { appendTutorText, markInterrupted, type TranscriptEntry } from "./transcript";
@@ -78,6 +78,7 @@ const INITIAL: SessionView = {
 
 const RATE_KEY = "socratic:playbackRate";
 const AUTO_NARRATE_KEY = "socratic:autoNarrate";
+const AUTO_FLIP_KEY = "socratic:autoFlip";
 const VOICE_KEY = "socratic:voice";
 const DEFAULT_RATE = 1.2;
 const DEFAULT_VOICE = "Orus";
@@ -112,6 +113,14 @@ function readAutoNarrate(): boolean {
   }
 }
 
+function readAutoFlip(): boolean {
+  try {
+    return localStorage.getItem(AUTO_FLIP_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 function readSavedVoice(): string {
   try {
     const raw = localStorage.getItem(VOICE_KEY);
@@ -124,12 +133,15 @@ function readSavedVoice(): string {
 
 export interface SessionOptions {
   llmConfigured?: boolean;
+  autoFlipPaused?: boolean;
 }
 
 export function useTutorSession(projectId: string, opts?: SessionOptions) {
   const [view, setView] = useState<SessionView>(INITIAL);
   const [playbackRate, setPlaybackRateState] = useState<number>(readSavedRate);
   const [autoNarrate, setAutoNarrateState] = useState<boolean>(readAutoNarrate);
+  const [autoFlip, setAutoFlipState] = useState<boolean>(readAutoFlip);
+  const [autoFlipCountdown, setAutoFlipCountdown] = useState<number | null>(null);
   const [voice, setVoiceState] = useState<string>(readSavedVoice);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -150,6 +162,10 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
   const lastSampleRate = useRef(24000);
   const lectureStarted = useRef(false);
   const slideTimer = useRef<number | null>(null);
+  const autoFlipEligibleRef = useRef(false);
+  const autoFlipTickTimer = useRef<number | null>(null);
+  const autoFlipAdvanceTimer = useRef<number | null>(null);
+  const autoFlipRef = useRef(autoFlip);
   const llmConfiguredRef = useRef(Boolean(opts?.llmConfigured));
   const voiceRef = useRef(voice);
   const renders = useRef(new Map<string, RenderedDiagram>()); // `${job_id}:${attempt}` -> rendering
@@ -161,6 +177,10 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
   useEffect(() => {
     llmConfiguredRef.current = Boolean(opts?.llmConfigured);
   }, [opts?.llmConfigured]);
+
+  useEffect(() => {
+    autoFlipRef.current = autoFlip;
+  }, [autoFlip]);
 
   useEffect(() => {
     voiceRef.current = voice;
@@ -191,6 +211,27 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     player.current.rate = playbackRate;
   }, [playbackRate]);
 
+  const send = useCallback((message: ClientMessage) => {
+    if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(message));
+  }, []);
+
+  const clearAutoFlipTimers = useCallback(() => {
+    if (autoFlipTickTimer.current !== null) {
+      window.clearTimeout(autoFlipTickTimer.current);
+      autoFlipTickTimer.current = null;
+    }
+    if (autoFlipAdvanceTimer.current !== null) {
+      window.clearTimeout(autoFlipAdvanceTimer.current);
+      autoFlipAdvanceTimer.current = null;
+    }
+  }, []);
+
+  const cancelAutoFlip = useCallback(() => {
+    autoFlipEligibleRef.current = false;
+    clearAutoFlipTimers();
+    setAutoFlipCountdown(null);
+  }, [clearAutoFlipTimers]);
+
   const setPlaybackRate = useCallback((next: number) => {
     const clamped = Math.max(0.75, Math.min(2.0, Math.round(next * 100) / 100));
     player.current.rate = clamped;
@@ -208,16 +249,48 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
       window.clearTimeout(slideTimer.current);
       slideTimer.current = null;
     }
+    if (!next && autoFlipRef.current) {
+      autoFlipRef.current = false;
+      setAutoFlipState(false);
+      cancelAutoFlip();
+      try {
+        localStorage.setItem(AUTO_FLIP_KEY, "0");
+      } catch {
+        /* ignore */
+      }
+      send({ type: "preferences", auto_flip: false });
+    }
     try {
       localStorage.setItem(AUTO_NARRATE_KEY, next ? "1" : "0");
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [cancelAutoFlip, send]);
 
-  const send = useCallback((message: ClientMessage) => {
-    if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(message));
-  }, []);
+  const setAutoFlip = useCallback((next: boolean) => {
+    autoFlipRef.current = next;
+    setAutoFlipState(next);
+    if (next) {
+      setAutoNarrateState(true);
+      try {
+        localStorage.setItem(AUTO_NARRATE_KEY, "1");
+      } catch {
+        /* ignore */
+      }
+    } else {
+      cancelAutoFlip();
+    }
+    try {
+      localStorage.setItem(AUTO_FLIP_KEY, next ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+    send({ type: "preferences", auto_flip: next });
+  }, [cancelAutoFlip, send]);
+
+  const setNotesModePreference = useCallback((notesMode: NotesMode) => {
+    send({ type: "preferences", notes_mode: notesMode });
+  }, [send]);
 
   const setVoice = useCallback((next: string) => {
     if (!VALID_VOICE_IDS.has(next)) return;
@@ -241,16 +314,22 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     switch (msg.type) {
       case "session":
         reconnectAttempt.current = 0;
+        cancelAutoFlip();
         if (voiceRef.current && msg.voice !== voiceRef.current) {
           send({ type: "voice", voice: voiceRef.current });
+        }
+        if (autoFlipRef.current && msg.auto_flip !== autoFlipRef.current) {
+          send({ type: "preferences", auto_flip: autoFlipRef.current });
         }
         setView((v) => ({ ...v, connected: true, title: msg.title, totalSlides: msg.total_slides,
           slideIndex: msg.slide_index, mode: msg.mode }));
         break;
       case "state":
+        cancelAutoFlip();
         setView((v) => ({ ...v, mode: msg.mode, slideIndex: msg.slide_index, probeAttempts: msg.probe_attempts }));
         break;
       case "transcript":
+        cancelAutoFlip();
         interruptedTurn.current = null;
         activeTurn.current = msg.turn_id;
         generating.current = Boolean(msg.text);
@@ -277,21 +356,29 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
           player.current.enqueue(msg.turn_id, msg.data, msg.sample_rate);
         }
         break;
-      case "turn_end":
+      case "turn_end": {
+        const isCurrent = activeTurn.current === msg.turn_id && interruptedTurn.current !== msg.turn_id;
         if (activeTurn.current === msg.turn_id) {
           player.current.flush(msg.turn_id, lastSampleRate.current);
         }
         generating.current = false;
+        const usedGoToSlide = (msg.tool_calls ?? []).includes("go_to_slide");
+        if (isCurrent && msg.mode === "EXPLAIN" && !usedGoToSlide) {
+          autoFlipEligibleRef.current = true;
+        }
         setView((v) => ({ ...v, thinking: false, mode: msg.mode, probeAttempts: msg.probe_attempts,
           turnsCompleted: v.turnsCompleted + 1 }));
         break;
+      }
       case "interrupted":
         generating.current = false;
+        cancelAutoFlip();
         setView((v) => ({ ...v, transcript: markInterrupted(v.transcript, msg.turn_id, msg.heard_text) }));
         break;
       case "error":
         if (msg.fatal) fatalClosed.current = true;
         if (msg.turn_id && msg.turn_id === activeTurn.current) generating.current = false;
+        cancelAutoFlip();
         setView((v) => ({
           ...v,
           thinking: false,
@@ -341,7 +428,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     }
     // renderForCheck / queueDiagram only use refs and setView, so they are stable
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pushError, send]);
+  }, [cancelAutoFlip, pushError, send]);
 
   // --- diagrams --------------------------------------------------------------
 
@@ -497,11 +584,12 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
 
   const sendText = useCallback(async (text: string) => {
     clearSlideTimer();
+    cancelAutoFlip();
     await player.current.unlock();
     interruptTutor();
     setView((v) => ({ ...v, retryText: null }));
     send({ type: "text", text });
-  }, [clearSlideTimer, interruptTutor, send]);
+  }, [cancelAutoFlip, clearSlideTimer, interruptTutor, send]);
 
   /** Resend what the student said when the last turn failed before the tutor answered. */
   const retry = useCallback(async () => {
@@ -554,6 +642,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
 
     // Silence tutor audio before opening the mic so output doesn't bleed into capture.
     clearSlideTimer();
+    cancelAutoFlip();
     interruptTutor();
     player.current.unduck();
 
@@ -583,7 +672,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
 
     pttStartedAt.current = Date.now();
     setPtt("recording");
-  }, [clearSlideTimer, interruptTutor, pushError]);
+  }, [cancelAutoFlip, clearSlideTimer, interruptTutor, pushError]);
 
   const stopPushToTalk = useCallback(async () => {
     if (!pttDesired.current && !pttRecorder.current.recording) {
@@ -614,6 +703,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
       const mime = blob.type.split(";")[0] || "audio/webm";
       const data = await blobToBase64(blob);
       clearSlideTimer();
+      cancelAutoFlip();
       setView((v) => ({ ...v, thinking: true, retryText: null }));
       send({ type: "utterance", mime_type: mime, data });
     } catch (err) {
@@ -621,7 +711,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
       await player.current.releaseIdleContext();
       pushError(`Couldn't capture audio: ${err instanceof Error ? err.message : String(err)}`);
     }
-  }, [clearSlideTimer, pushError, send, showPttHint]);
+  }, [cancelAutoFlip, clearSlideTimer, pushError, send, showPttHint]);
 
   const toggleMic = useCallback(async () => {
     if (view.mic === "listening" || view.mic === "hearing") {
@@ -632,6 +722,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
       return;
     }
     cancelPushToTalk();
+    cancelAutoFlip();
     setView((v) => ({ ...v, mic: "starting" }));
     try {
       await player.current.unlock();
@@ -647,6 +738,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
         },
         onUtterance: (wav) => {
           clearSlideTimer();
+          cancelAutoFlip();
           player.current.unduck();
           setView((v) => ({ ...v, mic: "listening", thinking: true }));
           send({ type: "utterance", mime_type: "audio/wav", data: bytesToBase64(wav) });
@@ -659,10 +751,11 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
       setView((v) => ({ ...v, mic: "error" }));
       pushError(`Microphone unavailable: ${err instanceof Error ? err.message : String(err)}`);
     }
-  }, [view.mic, cancelPushToTalk, clearSlideTimer, interruptTutor, send, pushError]);
+  }, [view.mic, cancelAutoFlip, cancelPushToTalk, clearSlideTimer, interruptTutor, send, pushError]);
 
   const goToSlide = useCallback((index: number) => {
     if (index < 0 || (view.totalSlides && index >= view.totalSlides)) return;
+    cancelAutoFlip();
     setView((v) => ({ ...v, slideIndex: index }));
     send({ type: "slide", index, narrate: false });
     interruptTutor();
@@ -675,40 +768,127 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
         send({ type: "slide", index, narrate: true });
       }, 350);
     }
-  }, [autoNarrate, clearSlideTimer, interruptTutor, send, view.totalSlides]);
+  }, [autoNarrate, cancelAutoFlip, clearSlideTimer, interruptTutor, send, view.totalSlides]);
+
+  const advanceNow = useCallback(() => {
+    const next = view.slideIndex + 1;
+    if (view.totalSlides && next >= view.totalSlides) {
+      cancelAutoFlip();
+      return;
+    }
+    goToSlide(next);
+  }, [cancelAutoFlip, goToSlide, view.slideIndex, view.totalSlides]);
+
+  useEffect(() => () => clearAutoFlipTimers(), [clearAutoFlipTimers]);
+
+  // Professor-led Auto-Flip: after an EXPLAIN turn finishes speaking cleanly,
+  // show a short cancellable 2 -> 1 countdown before moving to the next slide.
+  useEffect(() => {
+    const stillSpeaking = view.thinking || speaking || generating.current || player.current.busy;
+    const hardBlocked =
+      !autoFlip ||
+      !autoNarrate ||
+      !view.connected ||
+      Boolean(opts?.autoFlipPaused) ||
+      ptt !== "idle" ||
+      view.mic === "hearing" ||
+      view.mode !== "EXPLAIN" ||
+      view.totalSlides <= 1 ||
+      view.slideIndex >= view.totalSlides - 1;
+
+    if (hardBlocked) {
+      if (
+        autoFlipEligibleRef.current ||
+        autoFlipTickTimer.current !== null ||
+        autoFlipAdvanceTimer.current !== null ||
+        autoFlipCountdown !== null
+      ) {
+        cancelAutoFlip();
+      }
+      return;
+    }
+    if (stillSpeaking) {
+      if (autoFlipTickTimer.current !== null || autoFlipAdvanceTimer.current !== null || autoFlipCountdown !== null) {
+        clearAutoFlipTimers();
+        setAutoFlipCountdown(null);
+      }
+      return;
+    }
+    if (!autoFlipEligibleRef.current || autoFlipAdvanceTimer.current !== null) return;
+
+    autoFlipEligibleRef.current = false;
+    const targetSlide = view.slideIndex + 1;
+    setAutoFlipCountdown(2);
+    autoFlipTickTimer.current = window.setTimeout(() => {
+      autoFlipTickTimer.current = null;
+      setAutoFlipCountdown(1);
+    }, 900);
+    autoFlipAdvanceTimer.current = window.setTimeout(() => {
+      autoFlipAdvanceTimer.current = null;
+      clearAutoFlipTimers();
+      setAutoFlipCountdown(null);
+      setView((v) => ({ ...v, slideIndex: targetSlide, thinking: Boolean(llmConfiguredRef.current) }));
+      void player.current.unlock();
+      send({ type: "slide", index: targetSlide, narrate: Boolean(llmConfiguredRef.current) });
+    }, 1800);
+  }, [
+    autoFlip,
+    autoFlipCountdown,
+    autoNarrate,
+    cancelAutoFlip,
+    clearAutoFlipTimers,
+    opts?.autoFlipPaused,
+    ptt,
+    send,
+    speaking,
+    view.connected,
+    view.mic,
+    view.mode,
+    view.slideIndex,
+    view.thinking,
+    view.totalSlides,
+    view.turnsCompleted,
+  ]);
 
   const narrateCurrentSlide = useCallback(() => {
     clearSlideTimer();
+    cancelAutoFlip();
     void player.current.unlock();
     interruptTutor();
     setView((v) => ({ ...v, thinking: true }));
     send({ type: "slide", index: view.slideIndex, narrate: true });
-  }, [clearSlideTimer, interruptTutor, send, view.slideIndex]);
+  }, [cancelAutoFlip, clearSlideTimer, interruptTutor, send, view.slideIndex]);
 
   const stopSpeaking = useCallback(() => {
+    cancelAutoFlip();
     interruptTutor();
-  }, [interruptTutor]);
+  }, [cancelAutoFlip, interruptTutor]);
 
   const unlockAudio = useCallback(async () => {
     await player.current.unlock();
     setAudioBlocked(player.current.blocked);
   }, []);
 
-  const setMode = useCallback((mode: TutorMode) => send({ type: "mode", mode }), [send]);
+  const setMode = useCallback((mode: TutorMode) => {
+    cancelAutoFlip();
+    send({ type: "mode", mode });
+  }, [cancelAutoFlip, send]);
 
   const sendWhiteboard = useCallback(async (png: Blob, summary?: string) => {
+    cancelAutoFlip();
     send({ type: "whiteboard", png: await blobToBase64(png), summary: summary ?? null });
-  }, [send]);
+  }, [cancelAutoFlip, send]);
 
   const dismissErrors = useCallback(() => setView((v) => ({ ...v, errors: [], retryText: null })), []);
 
   /** Ask the tutor to go through a graded assignment's mistakes. */
   const debrief = useCallback(async (assignmentId: string) => {
     clearSlideTimer();
+    cancelAutoFlip();
     await player.current.unlock();
     interruptTutor();
     send({ type: "debrief", assignment_id: assignmentId });
-  }, [clearSlideTimer, interruptTutor, send]);
+  }, [cancelAutoFlip, clearSlideTimer, interruptTutor, send]);
 
   const clearProfessorAnnotations = useCallback((slideIndex: number) => {
     setView((v) => {
@@ -729,7 +909,8 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
   }, [cancelPushToTalk]);
 
   return {
-    view, playbackRate, setPlaybackRate, autoNarrate, setAutoNarrate, voice, setVoice,
+    view, playbackRate, setPlaybackRate, autoNarrate, setAutoNarrate, autoFlip, setAutoFlip,
+    autoFlipCountdown, cancelAutoFlip, advanceNow, setNotesModePreference, voice, setVoice,
     speaking, stopSpeaking, ptt, pttHint, isPttHeld, startPushToTalk, stopPushToTalk, cancelPushToTalk,
     audioBlocked, unlockAudio, narrateCurrentSlide, sendText, toggleMic, goToSlide, setMode, sendWhiteboard,
     dismissErrors, debrief, stopMic, retry, reconnect, showDiagram, diagramsPlaced, clearProfessorAnnotations,

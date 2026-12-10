@@ -46,7 +46,7 @@ async def session_socket(websocket: WebSocket, project_id: str) -> None:
     await send(
         p.SessionInfo(session_id=s.session_id, project_id=project.project_id, title=project.title,
                       total_slides=project.total_slides, slide_index=s.current_slide_index, mode=s.mode,
-                      voice=voice.services.settings.tts_voice)
+                      voice=voice.services.settings.tts_voice, notes_mode=project.notes_mode)
     )
     try:
         while True:
@@ -79,6 +79,8 @@ async def dispatch(voice: VoiceSession, message) -> None:
         await voice.on_start_lecture()
     elif isinstance(message, p.SetVoice):
         await voice.on_voice(message.voice)
+    elif isinstance(message, p.SetPreferences):
+        await voice.on_preferences(auto_flip=message.auto_flip, notes_mode=message.notes_mode)
     elif isinstance(message, p.Whiteboard):
         await voice.on_whiteboard(base64.b64decode(message.png, validate=True), message.summary)
     elif isinstance(message, p.SetMode):

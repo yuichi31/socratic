@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Optional, Sequence
 
-from backend.state.models import ConceptMastery, Depth, Misconception, ProjectState, SyllabusNode
+from backend.state.models import ConceptMastery, Depth, Misconception, NotesMode, ProjectState, SyllabusNode
 
 MASTERY_THRESHOLD = 0.8  # checkpoint score at or above this masters the chapter
 DEPTHS: tuple[Depth, ...] = ("intuition", "implementation", "math")
@@ -147,3 +147,56 @@ def update_mastery(project: ProjectState, chapter_id: str, score: float) -> str:
     elif chapter.mastery_status != "mastered":
         chapter.mastery_status = "in_progress"
     return chapter.mastery_status
+
+
+MAX_SLIDE_NOTE_BULLETS = 30
+MAX_SLIDE_NOTE_CHARS = 400
+
+
+def _clean_bullet(text: str) -> str:
+    return " ".join(text.replace("\n", " ").split()).lstrip("-*• ").strip()[:MAX_SLIDE_NOTE_CHARS]
+
+
+def _norm_bullet(text: str) -> str:
+    return re.sub(r"[\s.!?;:]+$", "", text.strip().lower())
+
+
+def set_slide_notes(project: ProjectState, slide_index: int, bullets: Sequence[str]) -> list[str]:
+    """Replace the point-form notes list for one 0-based slide index cleanly."""
+    cleaned: list[str] = []
+    for raw in bullets:
+        item = _clean_bullet(raw)
+        if item:
+            cleaned.append(item)
+        if len(cleaned) >= MAX_SLIDE_NOTE_BULLETS:
+            break
+    key = str(max(0, slide_index))
+    if cleaned:
+        project.slide_notes[key] = cleaned
+    else:
+        project.slide_notes.pop(key, None)
+    return cleaned
+
+
+def merge_slide_notes(project: ProjectState, slide_index: int, bullets: Sequence[str]) -> int:
+    """Append deduplicated Scribe bullets under one slide index without losing manual notes."""
+    key = str(max(0, slide_index))
+    existing = list(project.slide_notes.get(key, []))
+    seen = {_norm_bullet(b) for b in existing}
+    added = 0
+    for raw in bullets:
+        if len(existing) >= MAX_SLIDE_NOTE_BULLETS:
+            break
+        item = _clean_bullet(raw)
+        if item and _norm_bullet(item) not in seen:
+            seen.add(_norm_bullet(item))
+            existing.append(item)
+            added += 1
+    if existing:
+        project.slide_notes[key] = existing
+    return added
+
+
+def set_notes_mode(project: ProjectState, mode: NotesMode) -> NotesMode:
+    project.notes_mode = mode
+    return mode

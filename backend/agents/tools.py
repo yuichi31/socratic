@@ -35,6 +35,7 @@ SYNC_TOOLS = frozenset({
     "resolve_misconception",
     "update_syllabus_depth",
     "annotate_slide",
+    "go_to_slide",
 })
 ASYNC_TOOLS = frozenset({"draw_diagram", "fact_check_slide"})
 
@@ -81,6 +82,11 @@ class AnnotateSlide(BaseModel):
     clear_previous: bool = False
 
 
+class GoToSlide(BaseModel):
+    slide_index: int = Field(ge=0, description="0-based slide index to navigate to")
+    reason: str = Field(default="", description="short reason for moving slides")
+
+
 class DrawDiagram(BaseModel):
     intent: str = Field(min_length=1)
     format: Literal["mermaid", "svg"] = "mermaid"
@@ -98,6 +104,7 @@ ARG_MODELS: dict[str, type[BaseModel]] = {
     "update_syllabus_depth": UpdateSyllabusDepth,
     CALIBRATE: SetCalibration,
     "annotate_slide": AnnotateSlide,
+    "go_to_slide": GoToSlide,
     "draw_diagram": DrawDiagram,
     "fact_check_slide": FactCheckSlide,
 }
@@ -111,6 +118,7 @@ _DESCRIPTIONS = {
     CALIBRATE: "Record the student's target depth for the whole deck and what they already know. "
     "Call once calibration is done.",
     "annotate_slide": "Draw a visual Zoom-style annotation directly over the current slide (circle, box, highlight, arrow, callout, or spotlight) using 0..1000 coordinates.",
+    "go_to_slide": "Move the student's slide viewer to a specific 0-based slide_index when advancing your lecture or referencing another slide.",
     "draw_diagram": "Start drawing a diagram in the background. Returns immediately; keep talking.",
     "fact_check_slide": "Start a background fact-check of a claim on a slide that may be outdated or wrong. "
     "Returns immediately; keep talking.",
@@ -180,6 +188,16 @@ class ToolExecutor:
                 clear_previous=args.clear_previous,
             )
             return {"status": "annotated", "annotation": ann.model_dump()}
+        if isinstance(args, GoToSlide):
+            if project.total_slides and args.slide_index >= project.total_slides:
+                return {"status": "error", "error": f"slide {args.slide_index} is out of range"}
+            session.current_slide_index = args.slide_index
+            chapter = project.chapter_for_slide(args.slide_index)
+            session.active_chapter_id = chapter.chapter_id if chapter else None
+            def _move(p: ProjectState) -> dict:
+                p.last_slide_index = args.slide_index
+                return {"status": "moved", "slide_index": args.slide_index, "reason": args.reason.strip()[:120]}
+            return self.apply(project, _move)
         if isinstance(args, LogMisconception):
             chapter_id = args.chapter_id or session.active_chapter_id
             return self.apply(

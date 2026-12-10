@@ -24,7 +24,7 @@ from typing import Annotated, Literal, Optional, Union
 
 from pydantic import BaseModel, Field, TypeAdapter
 
-from backend.state.models import SlideAnnotation, TutorMode
+from backend.state.models import NotesMode, SlideAnnotation, TutorMode
 
 # client -> server
 
@@ -61,6 +61,12 @@ class SetVoice(BaseModel):
     voice: str
 
 
+class SetPreferences(BaseModel):
+    type: Literal["preferences"] = "preferences"
+    auto_flip: Optional[bool] = None
+    notes_mode: Optional[NotesMode] = None
+
+
 class Whiteboard(BaseModel):
     type: Literal["whiteboard"] = "whiteboard"
     png: str  # base64 PNG snapshot of the canvas
@@ -90,7 +96,10 @@ class DiagramRendered(BaseModel):
 
 
 ClientMessage = Annotated[
-    Union[Utterance, UserText, Interrupt, SetSlide, StartLecture, SetVoice, Whiteboard, SetMode, Debrief, DiagramRendered],
+    Union[
+        Utterance, UserText, Interrupt, SetSlide, StartLecture, SetVoice, SetPreferences,
+        Whiteboard, SetMode, Debrief, DiagramRendered,
+    ],
     Field(discriminator="type"),
 ]
 CLIENT_MESSAGES = TypeAdapter(ClientMessage)
@@ -107,6 +116,8 @@ class SessionInfo(BaseModel):
     slide_index: int
     mode: TutorMode
     voice: str = "Orus"
+    notes_mode: NotesMode = "auto"
+    auto_flip: bool = False
 
 
 class StateUpdate(BaseModel):
@@ -231,7 +242,8 @@ ServerMessage = Union[
 ]
 
 CLIENT_TYPES = (
-    "utterance", "text", "interrupt", "slide", "start_lecture", "voice", "whiteboard", "mode", "debrief", "diagram_rendered",
+    "utterance", "text", "interrupt", "slide", "start_lecture", "voice", "preferences",
+    "whiteboard", "mode", "debrief", "diagram_rendered",
 )
 SERVER_TYPES = (
     "session", "state", "transcript", "sentence", "audio", "turn_end", "interrupted", "error",

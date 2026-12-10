@@ -14,7 +14,7 @@ BASE = (
     "Optionally start your reply with one cadence tag ([brisk], [measured], [probing], [corrective], [confirming], or [emphatic]) to guide your spoken delivery; it is never spoken aloud. "
     "No markdown, lists, headings or code blocks. Never praise or agree with something that is wrong. "
     "Use tools when they help, keep talking while slow tools run, and never say tool names out loud. "
-    "You can mark formulas or regions directly on the slide with annotate_slide (0..1000 coordinates) and clear misconceptions via resolve_misconception when fixed."
+    "You can mark formulas or regions directly on the slide with annotate_slide (0..1000 coordinates), advance or revisit slides with go_to_slide when lecturing continuously, and clear misconceptions via resolve_misconception when fixed."
 )
 
 DIRECTIVES: dict[str, str] = {

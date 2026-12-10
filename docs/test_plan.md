@@ -20,7 +20,7 @@ scripts/check_all.sh --live
 ```
 
 Expected: every line in the summary is `PASS`.
-- **Offline part:** ~222 backend tests, 7/7 mock evals, 9/9 mutants, 25 frontend tests, types + build, and 11/11 browser UI smoke checks (`scripts/ui_smoke.py`).
+- **Offline part:** 227 backend tests, 7/7 mock evals, 9/9 mutants, 25 frontend tests, types + build, and 11/11 browser UI smoke checks (`scripts/ui_smoke.py`).
 - **`live preflight`:** 11/11.
 - **`live evals`:** 7 fixtures. One judge failure on a borderline reply is worth noting but isn't a blocker.
 
@@ -64,6 +64,7 @@ Open http://127.0.0.1:8000 in Chrome or Edge (headphones recommended for hands-f
 | 4.3 | Switch voice dropdown (`Orus` / `Charon` / `Sadaltager`) & drag Speed (`1.0×` → `1.4×`) | Speech cadence adapts smoothly without pitch distortion |
 | 4.4 | Watch the stats badge (`$… · first word … s`) | First word about 2–3.5 s after releasing speech; click it for per-role cost/latency breakdown |
 | 4.5 | Toggle **Hands-free** mic on and interrupt mid-sentence | Audio cuts cleanly, partial reply marks `(interrupted)`, and the professor answers what you asked |
+| 4.6 | Enable **Auto-flip** (`L` or topbar pill) and ask a clarifying question mid-countdown | After an `EXPLAIN` slide finishes speaking, a cancellable `Next slide in 2s` pill appears and advances to the next slide automatically; asking a question, holding `Space`, typing notes, or switching to `SOCRATIC_PROBE` pauses/cancels it |
 
 ## 5. Socratic probing, subtopic heatmap & misconceptions
 
@@ -99,12 +100,14 @@ If a diagram fails `qa_vision` twice, the chip explains why ("Diagram dropped: �
 | 8.1 | Go to a slide with a time-sensitive claim; ask "is this still true today?" | A "Checking the slide on the web…" chip appears |
 | 8.2 | Wait 5–15 s | Notes tab shows a card with a verdict, note, and clickable web sources; professor references it next turn |
 
-## 9. Notes (Scribe)
+## 9. Notes (Per-slide & Scribe)
 
 | # | Do | Expect |
 |---|---|---|
-| 9.1 | After ~4 turns | "Taking notes…" chip completes; Notes tab renders bullets plus optional inline Mermaid concept map |
+| 9.1 | After ~4 turns (in **Auto AI** mode) | "Taking notes…" chip completes; Notes tab renders bullets plus optional inline Mermaid concept map, and the slide's bottom notes card picks up key bullets |
 | 9.2 | Move into the next chapter | Notes for the previous chapter are merged without overwriting earlier bullets |
+| 9.3 | Add, edit, or delete point-form bullets in the **Slide N notes** bar directly below the slide; flip slides & reload | Bullets save per slide immediately, persist across reloads, and appear under **Slide-by-slide notes** in the Notes tab |
+| 9.4 | Switch **Auto AI** → **Manual** in `SlideNotesBar` or the Notes tab, then continue talking | Automatic Scribe LLM calls pause completely (zero background note-taking tokens consumed) while your own per-slide bullet edits still save |
 
 ## 10. Checkpoint, readiness, grading & debrief
 

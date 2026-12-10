@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from sqlalchemy import JSON, Column, Text
+from sqlalchemy import JSON, Column, String, Text
 from sqlmodel import Field, SQLModel
 
 
@@ -26,6 +26,12 @@ class ProjectRecord(SQLModel, table=True):
     syllabus: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     misconceptions: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     notes_markdown: str = Field(default="", sa_column=Column(Text, nullable=False))
+    slide_notes: dict[str, list[str]] = Field(
+        default_factory=dict, sa_column=Column(JSON, nullable=False, server_default="{}")
+    )
+    notes_mode: str = Field(
+        default="auto", sa_column=Column(String, nullable=False, server_default="auto")
+    )
     citations: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     diagrams: list[dict[str, Any]] = Field(
         default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]")

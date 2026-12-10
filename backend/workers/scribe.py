@@ -18,6 +18,7 @@ from typing import Iterable, Optional, Sequence
 
 from pydantic import BaseModel, Field
 
+from backend.curriculum.progress import merge_slide_notes
 from backend.jobs.registry import Job, JobContext
 from backend.llm.schemas import TextPart
 from backend.llm.structured import generate_json
@@ -132,8 +133,11 @@ async def write_notes(job: Job, ctx: JobContext) -> dict:
     if not transcript.strip():
         return {"summary": "nothing new to note", "added": 0}
     project = services.state.get_project(session.user_id, session.project_id)
+    if project.notes_mode == "manual":
+        return {"summary": "auto-notes paused (manual mode)", "added": 0}
     chapter = project.chapter(job.payload.get("chapter_id") or "") if job.payload.get("chapter_id") else None
     heading = chapter.title if chapter else GENERAL_HEADING
+    slide_index = job.payload.get("slide_index")
     notes = await generate_json(
         services.router, "scribe_fast",
         [TextPart(text=prompts.notes_prompt(heading, section_bullets(project.notes_markdown, heading), transcript))],
@@ -147,6 +151,8 @@ async def write_notes(job: Job, ctx: JobContext) -> dict:
         p.notes_markdown = merge_notes(p.notes_markdown, heading, bullets)
         if mermaid:
             p.notes_markdown = merge_diagram_note(p.notes_markdown, heading, mermaid)
+        if isinstance(slide_index, int) and slide_index >= 0 and bullets:
+            merge_slide_notes(p, slide_index, bullets)
         return p.notes_markdown.count("\n- ") - before.count("\n- ")
 
     _, added = services.state.update_project(session.user_id, session.project_id, merge)

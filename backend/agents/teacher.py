@@ -103,11 +103,17 @@ class SlideAnnotationEvent:
 
 
 @dataclass(frozen=True)
+class SlideChangeEvent:
+    turn_id: str
+    slide_index: int
+
+
+@dataclass(frozen=True)
 class TurnDone:
     result: TeacherTurnResult
 
 
-TurnEvent = Union[SentenceEvent, SlideAnnotationEvent, TurnDone]
+TurnEvent = Union[SentenceEvent, SlideAnnotationEvent, SlideChangeEvent, TurnDone]
 
 
 @dataclass
@@ -265,9 +271,10 @@ class TeacherAgent:
             turn.result.assessment = transition.assessment
             turn.result.tripped = transition.tripped
 
-    async def _reply_phase(self, turn: _Turn) -> AsyncIterator[Union[SentenceEvent, SlideAnnotationEvent]]:
+    async def _reply_phase(self, turn: _Turn) -> AsyncIterator[Union[SentenceEvent, SlideAnnotationEvent, SlideChangeEvent]]:
         tools = tool_definitions(exclude=frozenset({ASSESS}))
         pending_annotations: list[SlideAnnotation] = []
+        pending_slides: list[int] = []
 
         def handle(call: ToolCallPart) -> dict:
             if call.name == ASSESS:
@@ -277,6 +284,8 @@ class TeacherAgent:
                 turn.result.calibrated = True
             if call.name == "annotate_slide" and outcome.get("status") == "annotated":
                 pending_annotations.append(SlideAnnotation.model_validate(outcome["annotation"]))
+            if call.name == "go_to_slide" and outcome.get("status") == "moved":
+                pending_slides.append(int(outcome["slide_index"]))
             return outcome
 
         chapter = (
@@ -326,6 +335,9 @@ class TeacherAgent:
             for ann in pending_annotations:
                 yield SlideAnnotationEvent(turn.turn_id, ann)
             pending_annotations.clear()
+            for sidx in pending_slides:
+                yield SlideChangeEvent(turn.turn_id, sidx)
+            pending_slides.clear()
 
     def _finish(self, turn: _Turn) -> None:
         session, result = turn.ctx.session, turn.result

@@ -22,6 +22,9 @@ interface Props {
   boardOpen?: boolean;
   filmstripOpen?: boolean;
   focusMode?: boolean;
+  autoFlipCountdown?: number | null;
+  onCancelAutoFlip?: () => void;
+  onAdvanceNow?: () => void;
   onNavigate: (index: number) => void;
   onNarrate?: () => void;
   onToggleAnnotate?: () => void;
@@ -45,6 +48,9 @@ export function SlideViewer({
   boardOpen = false,
   filmstripOpen = false,
   focusMode = false,
+  autoFlipCountdown = null,
+  onCancelAutoFlip,
+  onAdvanceNow,
   onNavigate,
   onNarrate,
   onToggleAnnotate,
@@ -181,6 +187,21 @@ export function SlideViewer({
                 onSend={onSendAnnotation}
                 onClose={onToggleAnnotate}
               />
+            )}
+            {autoFlipCountdown !== null && index < total - 1 && (
+              <div className="autoflip-pill glass-pill" role="status" aria-live="polite">
+                <span>Next slide in {autoFlipCountdown}s</span>
+                {onAdvanceNow && (
+                  <button type="button" className="autoflip-btn" onClick={onAdvanceNow}>
+                    Next now
+                  </button>
+                )}
+                {onCancelAutoFlip && (
+                  <button type="button" className="autoflip-btn" onClick={onCancelAutoFlip}>
+                    Pause
+                  </button>
+                )}
+              </div>
             )}
           </>
         ) : (

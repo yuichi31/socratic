@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from backend.config import ROLES
+from backend.curriculum.progress import set_notes_mode, set_slide_notes
 from backend.ingestion import (
     IngestionError,
     LibreOfficeNotFound,
@@ -37,7 +38,9 @@ from backend.llm.schemas import CanonicalMessage, TextPart
 from backend.llm.structured import StructuredOutputError
 from backend.services import Services
 from backend.state.manager import ProjectNotFound
-from backend.state.models import Citation, Depth, Diagram, Misconception, ProjectState, ReadinessSummary, SyllabusNode
+from backend.state.models import (
+    Citation, Depth, Diagram, Misconception, NotesMode, ProjectState, ReadinessSummary, SyllabusNode,
+)
 from backend.telemetry import tag
 
 router = APIRouter(prefix="/api")
@@ -78,6 +81,8 @@ class ProjectDetail(ProjectSummary):
     baseline: str
     exam_unlocked: bool
     notes_markdown: str = ""
+    slide_notes: dict[str, list[str]] = {}
+    notes_mode: NotesMode = "auto"
     citations: list[Citation] = []
     diagrams: list[Diagram] = []
 
@@ -92,6 +97,14 @@ class GenerateProjectRequest(BaseModel):
     title: Optional[str] = None
     depth: Depth = "intuition"
     slide_count: int = Field(default=6, ge=3, le=10)
+
+
+class SlideNotesUpdate(BaseModel):
+    bullets: list[str] = Field(default_factory=list)
+
+
+class NotesSettingsUpdate(BaseModel):
+    notes_mode: NotesMode
 
 
 def services(request: Request) -> Services:
@@ -226,6 +239,8 @@ def get_project(project_id: str, request: Request):
         baseline=project.baseline,
         exam_unlocked=project.all_chapters_mastered,
         notes_markdown=project.notes_markdown,
+        slide_notes=project.slide_notes,
+        notes_mode=project.notes_mode,
         citations=project.citations,
         diagrams=project.diagrams,
     )
@@ -428,6 +443,33 @@ def _convert_to_pdf(data: bytes, suffix: str) -> bytes:
             raise HTTPException(501, str(exc))
         except ConversionError as exc:
             raise HTTPException(422, str(exc))
+
+
+@router.put("/projects/{project_id}/slides/{slide_index}/notes")
+def save_slide_notes(project_id: str, slide_index: int, body: SlideNotesUpdate, request: Request):
+    if slide_index < 0:
+        raise HTTPException(422, "slide_index must be >= 0")
+    svc = services(request)
+    try:
+        project = svc.state.get_project(USER_ID, project_id)
+    except ProjectNotFound:
+        raise HTTPException(404, f"no project {project_id!r}")
+    if project.total_slides and slide_index >= project.total_slides:
+        raise HTTPException(404, f"slide {slide_index} is out of range")
+    updated, cleaned = svc.state.update_project(
+        USER_ID, project_id, lambda p: set_slide_notes(p, slide_index, body.bullets)
+    )
+    return {"slide_index": slide_index, "bullets": cleaned, "slide_notes": updated.slide_notes}
+
+
+@router.put("/projects/{project_id}/notes/settings")
+def update_notes_settings(project_id: str, body: NotesSettingsUpdate, request: Request):
+    svc = services(request)
+    try:
+        updated, mode = svc.state.update_project(USER_ID, project_id, lambda p: set_notes_mode(p, body.notes_mode))
+    except ProjectNotFound:
+        raise HTTPException(404, f"no project {project_id!r}")
+    return {"notes_mode": mode, "slide_notes": updated.slide_notes}
 
 
 @router.get("/projects/{project_id}/slides/{index}.png")

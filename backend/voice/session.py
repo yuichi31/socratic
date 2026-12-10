@@ -43,13 +43,14 @@ from typing import Awaitable, Callable, Optional
 
 from pydantic import BaseModel
 
-from backend.agents.teacher import SentenceEvent, SlideAnnotationEvent, TeacherAgent, TurnDone
+from backend.agents.teacher import SentenceEvent, SlideAnnotationEvent, SlideChangeEvent, TeacherAgent, TurnDone
+from backend.curriculum.progress import set_notes_mode
 from backend.jobs.registry import Job, JobContext
 from backend.llm.router import ModelCallError
 from backend.services import Services
 from backend.speech.base import SpeechError
 from backend.speech.cadence import VALID_VOICES, style_for_cadence
-from backend.state.models import Diagram, ProjectState, SessionState, TutorMode
+from backend.state.models import Diagram, NotesMode, ProjectState, SessionState, TutorMode
 from backend.telemetry import TurnTimings, tag
 from backend.voice import protocol as p
 from backend.voice.timeline import SpokenTimeline
@@ -73,6 +74,7 @@ class LogLine:
     turn_id: str
     speaker: str  # "Student" | "Tutor"
     text: str
+    slide_index: int = 0
 
 
 def _ms(since: float) -> float:
@@ -109,6 +111,8 @@ class VoiceSession:
         self._covered_slides: set[int] = set()
         self._deck_outline: Optional[str] = None
         self._voice: Optional[str] = None
+        self._auto_flip: bool = False
+        self._notes_mode: NotesMode = project.notes_mode
 
     @classmethod
     def start(cls, services: Services, project_id: str, send: Send, user_id: str = "local") -> "VoiceSession":
@@ -149,16 +153,22 @@ class VoiceSession:
         self.session.probe_attempts = 0
         self.session.debrief_assignment_id = None
         await self._send_state()
+        pacing = (
+            " Continuous auto-flip lecture mode is on: teach this slide smoothly and end with a declarative summary "
+            "(no check question) unless this slide introduces a critical concept worth pausing on."
+            if self._auto_flip
+            else ""
+        )
         if self.project.rolling_summary or idx > 0:
             prompt = (
                 f"[Resuming lecture] You've reviewed your full deck, syllabus, and what we covered before. "
-                f"Give a 1-sentence recap of where we left off, then narrate your slide {idx + 1} succinctly."
+                f"Give a 1-sentence recap of where we left off, then narrate your slide {idx + 1} succinctly.{pacing}"
             )
         else:
             prompt = (
                 f"[Opening lecture] You've reviewed your entire deck and syllabus. "
                 f"Open with one crisp sentence framing what you'll cover in your deck, "
-                f"then immediately narrate slide {idx + 1} to begin the lecture."
+                f"then immediately narrate slide {idx + 1} to begin the lecture.{pacing}"
             )
 
         async def opening(turn_id: str) -> str:
@@ -182,7 +192,7 @@ class VoiceSession:
                 line.text = interrupted_line
                 updated = True
         if not updated and any(line.turn_id == turn_id and line.speaker == "Student" for line in self._log):
-            self._log.append(LogLine(turn_id, "Tutor", interrupted_line))
+            self._log.append(LogLine(turn_id, "Tutor", interrupted_line, slide_index=self.session.current_slide_index))
         await self.send(p.Interrupted(turn_id=turn_id, heard_text=heard))
         await self._send_state()
 
@@ -192,6 +202,7 @@ class VoiceSession:
             await self.send(p.ErrorMessage(message=f"slide {index} is out of range"))
             return
         previous = self.session.active_chapter_id
+        previous_slide = self.session.current_slide_index
         self.session.current_slide_index = index
         chapter = self.project.chapter_for_slide(index)
         self.session.active_chapter_id = chapter.chapter_id if chapter else None
@@ -199,15 +210,21 @@ class VoiceSession:
             self.session.user_id, self.session.project_id, lambda p: setattr(p, "last_slide_index", index)
         )
         if previous and previous != self.session.active_chapter_id:
-            self._take_notes(previous)  # finish the old chapter's notes
+            self._take_notes(previous, slide_index=previous_slide)  # finish the old chapter's notes
         if narrate:
             self.session.mode = TutorMode.EXPLAIN
             self.session.probe_attempts = 0
             self.session.debrief_assignment_id = None
             await self._send_state()
+            pacing = (
+                " Continuous auto-flip lecture mode is on: teach this slide smoothly and end with a declarative summary "
+                "(no check question) unless this slide introduces a critical concept worth pausing on."
+                if self._auto_flip
+                else ""
+            )
             prompt = (
                 f"[Moved to slide {index + 1}] Narrate your slide {index + 1} succinctly as its author, "
-                "connecting briefly from what we covered before."
+                f"connecting briefly from what we covered before.{pacing}"
             )
 
             async def slide_prompt(turn_id: str) -> str:
@@ -235,6 +252,16 @@ class VoiceSession:
             return
         self._voice = voice
         self._tts_broken = False
+
+    async def on_preferences(self, auto_flip: Optional[bool] = None, notes_mode: Optional[NotesMode] = None) -> None:
+        if auto_flip is not None:
+            self._auto_flip = bool(auto_flip)
+        if notes_mode is not None:
+            self._notes_mode = notes_mode
+            self.project.notes_mode = notes_mode
+            self.services.state.update_project(
+                self.session.user_id, self.session.project_id, lambda proj: set_notes_mode(proj, notes_mode)
+            )
 
     async def on_debrief(self, assignment_id: str) -> None:
         """Switch to ASSIGNMENT_DEBRIEF for a graded assignment and let the tutor open the debrief."""
@@ -367,7 +394,7 @@ class VoiceSession:
         done: list[TurnDone] = []
         emitted_any = False
 
-        student_line = LogLine(turn_id, "Student", user_text)
+        student_line = LogLine(turn_id, "Student", user_text, slide_index=idx)
         self._log.append(student_line)
         deck_outline = self._build_deck_outline()
         covered = sorted(self._covered_slides)
@@ -392,6 +419,9 @@ class VoiceSession:
                         await queue.put(event)
                     elif isinstance(event, SlideAnnotationEvent):
                         await self.send(p.SlideAnnotationMessage(turn_id=turn_id, annotation=event.annotation))
+                    elif isinstance(event, SlideChangeEvent):
+                        self._covered_slides.add(event.slide_index)
+                        await self._send_state()
                     else:
                         done.append(event)
             finally:
@@ -411,17 +441,18 @@ class VoiceSession:
                     pass
             raise
         result = done[0].result
-        self._covered_slides.add(idx)
+        current_idx = self.session.current_slide_index
+        self._covered_slides.add(current_idx)
         if timings is not None:
             timings.model_calls = result.model_calls
-        self._log.append(LogLine(turn_id, "Tutor", result.reply_text))
+        self._log.append(LogLine(turn_id, "Tutor", result.reply_text, slide_index=current_idx))
         await self.send(
             p.TurnEnd(turn_id=turn_id, mode=self.session.mode, probe_attempts=self.session.probe_attempts,
                       tool_calls=result.tool_calls)
         )
         self._turns_since_notes += 1
         if self._turns_since_notes >= NOTES_EVERY_TURNS:
-            self._take_notes(self.session.active_chapter_id)
+            self._take_notes(self.session.active_chapter_id, slide_index=current_idx)
 
     async def _speak(self, turn_id: str, sentence: SentenceEvent) -> None:
         if self._tts_broken or self._turn_tts_failed:
@@ -449,24 +480,42 @@ class VoiceSession:
 
     # scribe
 
-    def _take_notes(self, chapter_id: Optional[str]) -> None:
-        """Hand the conversation since the last notes to the Scribe (background job)."""
+    def _take_notes(self, chapter_id: Optional[str], slide_index: Optional[int] = None) -> None:
+        """Hand the conversation since the last notes to the Scribe (skipped in manual mode)."""
+        self._refresh_project()
+        self._notes_mode = self.project.notes_mode
         lines = self._log[self._noted_upto:]
         self._noted_upto, self._turns_since_notes = len(self._log), 0
+        if self._notes_mode == "manual":
+            return
         if not any(line.speaker == "Student" for line in lines):
             return
+        target_slide = slide_index if slide_index is not None else self.session.current_slide_index
         transcript = format_transcript((line.speaker, line.text) for line in lines)
         self.services.jobs.dispatch(
-            self.session, "scribe_notes", {"chapter_id": chapter_id, "transcript": transcript}, announce=False
+            self.session,
+            "scribe_notes",
+            {"chapter_id": chapter_id, "slide_index": target_slide, "transcript": transcript},
+            announce=False,
         )
 
     async def _final_scribe(self) -> Optional[str]:
-        """Notes for the last stretch, then the new rolling summary."""
+        """Notes for the last stretch (unless manual mode), then the new rolling summary."""
+        project = self.services.state.get_project(self.session.user_id, self.session.project_id)
+        self._notes_mode = project.notes_mode
         lines = self._log[self._noted_upto:]
-        if any(line.speaker == "Student" for line in lines):
-            job = Job(job_id="final_notes", kind="scribe_notes", session_id=self.session.session_id, announce=False,
-                      payload={"chapter_id": self.session.active_chapter_id,
-                               "transcript": format_transcript((line.speaker, line.text) for line in lines)})
+        if project.notes_mode == "auto" and any(line.speaker == "Student" for line in lines):
+            job = Job(
+                job_id="final_notes",
+                kind="scribe_notes",
+                session_id=self.session.session_id,
+                announce=False,
+                payload={
+                    "chapter_id": self.session.active_chapter_id,
+                    "slide_index": self.session.current_slide_index,
+                    "transcript": format_transcript((line.speaker, line.text) for line in lines),
+                },
+            )
             try:
                 await write_notes(job, JobContext(session=self.session, services=self.services))
             except Exception as exc:

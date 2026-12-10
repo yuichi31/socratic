@@ -90,6 +90,8 @@ export interface ProjectDetail extends ProjectSummary {
   baseline: string;
   exam_unlocked: boolean;
   notes_markdown: string;
+  slide_notes: Record<string, string[]>;
+  notes_mode: "auto" | "manual";
   citations: Citation[];
   diagrams: Diagram[];
 }
@@ -236,6 +238,14 @@ export const api = {
   submit: (id: string, assignmentId: string, answers: Record<string, ItemSubmission>) =>
     fetch(`/api/projects/${enc(id)}/assignments/${enc(assignmentId)}/submit`, send("POST", { answers })).then((r) =>
       json<PublicAssignment>(r),
+    ),
+  saveSlideNotes: (id: string, slideIndex: number, bullets: string[]) =>
+    fetch(`/api/projects/${enc(id)}/slides/${slideIndex}/notes`, send("PUT", { bullets })).then((r) =>
+      json<{ slide_index: number; bullets: string[]; slide_notes: Record<string, string[]> }>(r),
+    ),
+  setNotesMode: (id: string, notesMode: "auto" | "manual") =>
+    fetch(`/api/projects/${enc(id)}/notes/settings`, send("PUT", { notes_mode: notesMode })).then((r) =>
+      json<{ notes_mode: "auto" | "manual" }>(r),
     ),
   usage: (id: string) => fetch(`/api/projects/${enc(id)}/usage`).then((r) => json<ProjectUsage>(r)),
   slideUrl: (projectId: string, index: number) =>

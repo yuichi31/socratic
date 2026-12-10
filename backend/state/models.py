@@ -20,6 +20,7 @@ MasteryStatus = Literal["not_started", "in_progress", "mastered"]
 Assessment = Literal["correct", "partial", "incorrect", "no_idea"]
 AnnotationKind = Literal["circle", "box", "highlight", "arrow", "callout", "spotlight"]
 AnnotationColor = Literal["teal", "red", "amber", "blue"]
+NotesMode = Literal["auto", "manual"]
 
 MAX_RECENT_TURNS = 8
 
@@ -127,6 +128,8 @@ class ProjectState(BaseModel):
     syllabus: list[SyllabusNode] = Field(default_factory=list)
     misconceptions: list[Misconception] = Field(default_factory=list)
     notes_markdown: str = ""
+    slide_notes: dict[str, list[str]] = Field(default_factory=dict)
+    notes_mode: NotesMode = "auto"
     citations: list[Citation] = Field(default_factory=list)
     diagrams: list[Diagram] = Field(default_factory=list)
     assignments: list[Assignment] = Field(default_factory=list)

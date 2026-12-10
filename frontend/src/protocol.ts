@@ -8,6 +8,8 @@ export type TutorMode =
   | "WHITEBOARD_CRITIQUE"
   | "ASSIGNMENT_DEBRIEF";
 
+export type NotesMode = "auto" | "manual";
+
 // client -> server
 export type ClientMessage =
   | { type: "utterance"; mime_type: string; data: string }
@@ -18,6 +20,7 @@ export type ClientMessage =
   | { type: "voice"; voice: string }
   | { type: "whiteboard"; png: string; summary?: string | null }
   | { type: "mode"; mode: TutorMode }
+  | { type: "preferences"; auto_flip?: boolean; notes_mode?: NotesMode }
   | { type: "debrief"; assignment_id: string }
   | { type: "diagram_rendered"; job_id: string; attempt: number; png?: string | null; error?: string | null };
 
@@ -32,6 +35,8 @@ export type ServerMessage =
       slide_index: number;
       mode: TutorMode;
       voice?: string;
+      auto_flip?: boolean;
+      notes_mode?: NotesMode;
     }
   | { type: "state"; mode: TutorMode; slide_index: number; probe_attempts: number }
   | { type: "transcript"; turn_id: string; text: string }
