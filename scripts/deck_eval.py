@@ -171,6 +171,8 @@ async def run_suite(topics: list[Topic], settings: Settings, browser: str, out_d
 
     summary = suite_summary(results)
     profile_line = describe_models(settings)
+    if settings.free_tier:  # the free key is not billed: the $ column is what the same run would cost on the paid key
+        profile_line += " Costs below are list prices; actual spend on the free-tier key is $0."
     report = {"started": started_at, "finished": datetime.now(timezone.utc).isoformat(), "stamp": stamp,
               "model_profile": settings.profile, "free_tier": settings.free_tier, "models": profile_line,
               "summary": summary, "results": results}
