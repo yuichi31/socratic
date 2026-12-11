@@ -12,6 +12,9 @@ export interface ProjectSummary {
   mastery_score?: number;
   readiness_score?: number;
   rolling_summary?: string;
+  /** While a deck is being drawn: slides ready, out of total (absent otherwise). */
+  building_ready?: number | null;
+  building_total?: number | null;
 }
 
 export type Depth = "intuition" | "implementation" | "math";
@@ -71,6 +74,10 @@ export interface GenerationStatus {
   project_id: string | null;
   error: string | null;
   elapsed_s: number;
+  kind?: "deck" | "slide";
+  /** The lecture can open: its first slides are saved, while the rest may still be drawn. */
+  ready?: boolean;
+  ready_slides?: number;
 }
 
 export type LectureLength = "short" | "medium" | "long";
@@ -174,6 +181,12 @@ export interface ProjectDetail extends ProjectSummary {
   diagrams: Diagram[];
   has_pdf?: boolean;
   has_html_deck?: boolean;
+  /** Indices below total_slides with no slide saved yet (still being drawn, or failed). */
+  pending_slides?: number[];
+  /** The deck build still running for this project, or null. */
+  building?: { generation_id: string; ready_slides: number; total: number; stage: string } | null;
+  /** Why slides are missing, once the build has failed. */
+  build_error?: string | null;
 }
 
 export interface SessionUsage {

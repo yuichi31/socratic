@@ -27,6 +27,8 @@ import { JobChips, StatsBadge } from "./SessionMeters";
 import { Sidebar } from "./Sidebar";
 import { SlideNotesBar } from "./SlideNotesBar";
 import { SlideViewer } from "./SlideViewer";
+import { BuildStatusLine } from "./BuildStatusLine";
+import { BUILD_POLL_MS, isPending, shouldPollBuild } from "../progressive";
 import { TranscriptPanel } from "./TranscriptPanel";
 import { WhiteboardDrawer } from "./WhiteboardDrawer";
 
@@ -142,13 +144,16 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
   const recapsSeen = useRef<Set<number>>(new Set()); // breakpoints already opened this visit
   const [recapWait, setRecapWait] = useState<number | null>(null); // breakpoint whose recap is still being written
   const [recapError, setRecapError] = useState<string | null>(null);
+  // Slides still being drawn: a move to one is held, and continues when it is saved.
+  const pendingSlides = course.project?.pending_slides;
+  const [waitingSlide, setWaitingSlide] = useState<number | null>(null);
   const breakpoints = new Set((course.project?.syllabus ?? []).flatMap((c) => c.recap_after ?? []));
   const recapAt = (slide: number) =>
     course.assignments.filter((a) => a.kind === "recap" && a.slide_range?.[1] === slide).at(-1);
   const latestRecapJob = [...view.jobs].reverse().find((j) => j.kind === "prepare_recap");
   const recapPreparing = latestRecapJob?.status === "dispatched";
   const recapJobFailed = latestRecapJob?.status === "failed" || latestRecapJob?.status === "cancelled";
-  holdForwardRef.current = (from: number) => {
+  const holdForRecap = (from: number): boolean => {
     if (!breakpoints.has(from) || recapsSeen.current.has(from)) return false;
     const recap = recapAt(from);
     if (recap && recap.status === "open") {
@@ -167,6 +172,24 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
     }
     return false;
   };
+  const holdForUnbuiltSlide = (from: number): boolean => {
+    if (!isPending(from + 1, pendingSlides)) return false;
+    setWaitingSlide(from + 1);
+    return true;
+  };
+  // The recap gate runs first, then the drawing gate.
+  holdForwardRef.current = (from: number) => holdForRecap(from) || holdForUnbuiltSlide(from);
+  // The slide the student was held on is saved: continue there (with auto-flip on), or just drop the notice.
+  useEffect(() => {
+    if (waitingSlide === null) return;
+    if (view.slideIndex !== waitingSlide - 1) {
+      setWaitingSlide(null); // the student moved elsewhere in the meantime
+      return;
+    }
+    if (isPending(waitingSlide, pendingSlides)) return;
+    setWaitingSlide(null);
+    if (session.autoFlip) session.goToSlide(waitingSlide);
+  }, [waitingSlide, pendingSlides, view.slideIndex, session.autoFlip, session.goToSlide]);
   const waitingRecap = recapWait === null ? undefined : recapAt(recapWait);
   const { refresh: refreshCourse } = course;
   useEffect(() => {
@@ -240,6 +263,16 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
   useEffect(() => {
     if (view.turnsCompleted > 0 || view.jobsFinished > 0) refresh().catch(() => undefined);
   }, [view.turnsCompleted, view.jobsFinished, refresh]);
+
+  // A lecture still being drawn: refresh its slides until the build ends (the last refresh clears it).
+  const building = shouldPollBuild(course.project);
+  useEffect(() => {
+    if (!building) return;
+    const timer = window.setInterval(() => {
+      refresh().catch(() => undefined);
+    }, BUILD_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [building, refresh]);
 
   useEffect(() => {
     setSlideNotesOverride(null);
@@ -701,8 +734,10 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
             onToggleFilmstrip={() => setFilmstripOpen((f) => !f)}
             onToggleFocus={() => setFocusMode((f) => !f)}
             onSlideRebuilt={() => void refreshCourse().catch(() => undefined)}
+            pendingSlides={pendingSlides}
           />
           {hideSlide && <div className="slide-cover">Slide hidden: answer from memory.</div>}
+          {!hideSlide && <BuildStatusLine project={course.project} waitingSlide={waitingSlide} />}
           {!hideSlide && (
             <SlideNotesBar
               slideIndex={view.slideIndex}

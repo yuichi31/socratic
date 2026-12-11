@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { api, type Chapter } from "../api";
 import type { SlideAnnotation } from "../protocol";
+import { isPending } from "../progressive";
 import { withVersion, type RedoDone } from "../slideRedo";
 import {
   IconChevronLeft,
@@ -24,6 +25,8 @@ interface Props {
   slidesMeta?: { index: number; has_html?: boolean; has_svg?: boolean }[];
   hasPdf?: boolean;
   hasHtmlDeck?: boolean;
+  /** Slides of the deck that are not drawn yet: shown as placeholders, and their PNGs are not requested. */
+  pendingSlides?: number[];
   professorAnnotations?: SlideAnnotation[];
   annotating?: boolean;
   boardOpen?: boolean;
@@ -55,6 +58,7 @@ export function SlideViewer({
   slidesMeta = [],
   hasPdf = false,
   hasHtmlDeck = false,
+  pendingSlides,
   professorAnnotations = [],
   annotating = false,
   boardOpen = false,
@@ -83,6 +87,7 @@ export function SlideViewer({
   const [rebuilt, setRebuilt] = useState<RedoDone | null>(null);
 
   const slideMeta = slidesMeta.find((s) => s.index === index);
+  const drawing = isPending(index, pendingSlides);
   const slideHasHtml = Boolean(slideMeta?.has_html);
   const slideHasSvg = Boolean(slideMeta?.has_svg);
 
@@ -198,13 +203,20 @@ export function SlideViewer({
       <div className="slide-frame">
         {total > 0 ? (
           <>
-            <img
-              ref={imgRef}
-              key={`${projectId}:${index}`}
-              className={`slide-img dir-${dir}`}
-              src={imageSrc(index)}
-              alt={`Slide ${index + 1}`}
-            />
+            {drawing ? (
+              <div className="slide-pending glass-surface" role="status" aria-live="polite">
+                <span className="slide-pending-spinner" aria-hidden="true" />
+                <p>Slide {index + 1} is still being drawn…</p>
+              </div>
+            ) : (
+              <img
+                ref={imgRef}
+                key={`${projectId}:${index}`}
+                className={`slide-img dir-${dir}`}
+                src={imageSrc(index)}
+                alt={`Slide ${index + 1}`}
+              />
+            )}
             {!annotating && total > 1 && (
               <>
                 <button
@@ -227,7 +239,7 @@ export function SlideViewer({
                 </button>
               </>
             )}
-            {onSendAnnotation && onToggleAnnotate && (
+            {onSendAnnotation && onToggleAnnotate && !drawing && (
               <SlideAnnotator
                 active={annotating}
                 slideIndex={index}
@@ -273,7 +285,11 @@ export function SlideViewer({
               aria-label={`Jump to slide ${i + 1}`}
               aria-current={i === index ? "page" : undefined}
             >
-              <img src={imageSrc(i)} alt="" loading="lazy" />
+              {isPending(i, pendingSlides) ? (
+                <span className="filmstrip-pending" aria-hidden="true" />
+              ) : (
+                <img src={imageSrc(i)} alt="" loading="lazy" />
+              )}
               <span className="filmstrip-num mono">{i + 1}</span>
             </button>
           ))}
@@ -361,7 +377,13 @@ export function SlideViewer({
         )}
 
         {onNarrate && total > 0 && (
-          <button type="button" className="ghost small narrate-btn" onClick={onNarrate} title="Have the professor explain this slide now">
+          <button
+            type="button"
+            className="ghost small narrate-btn"
+            onClick={onNarrate}
+            disabled={drawing}
+            title={drawing ? "This slide is still being drawn" : "Have the professor explain this slide now"}
+          >
             <IconSparkles size={14} /> Narrate
           </button>
         )}
@@ -439,16 +461,18 @@ export function SlideViewer({
                     <span className="export-menu-sub">Editable vector graphic</span>
                   </a>
                 )}
-                <a
-                  role="menuitem"
-                  className="export-menu-item"
-                  href={api.slideUrl(projectId, index, true)}
-                  download
-                  onClick={() => setExportOpen(false)}
-                >
-                  <span>This Slide (.png)</span>
-                  <span className="export-menu-sub">1600×900 raster image</span>
-                </a>
+                {!drawing && (
+                  <a
+                    role="menuitem"
+                    className="export-menu-item"
+                    href={api.slideUrl(projectId, index, true)}
+                    download
+                    onClick={() => setExportOpen(false)}
+                  >
+                    <span>This Slide (.png)</span>
+                    <span className="export-menu-sub">1600×900 raster image</span>
+                  </a>
+                )}
                 <a
                   role="menuitem"
                   className="export-menu-item"
