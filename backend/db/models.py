@@ -1,6 +1,6 @@
 """Database tables. Every table carries ``user_id`` (default "local").
 
-Only Postgres-compatible column types are used: String, Integer, Text, JSON.
+Only Postgres-compatible column types are used: String, Integer, Text, JSON, Boolean, Float.
 Nested structures (syllabus, misconceptions, ...) are stored as JSON and
 validated through the Pydantic models in ``backend.state.models``.
 """
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from sqlalchemy import JSON, Column, String, Text
+from sqlalchemy import JSON, Boolean, Column, String, Text
 from sqlmodel import Field, SQLModel
 
 
@@ -100,3 +100,32 @@ class TurnMetricRecord(SQLModel, table=True):
     total_ms: Optional[float] = None  # utterance received -> turn finished
     model_calls: int = 0
     interrupted: bool = False
+
+
+class ReviewCardRecord(SQLModel, table=True):
+    """A spaced-repetition card built from a slide check question or a missed graded item.
+
+    ``source_ref`` is the dedupe key within a project (``slide:5`` or ``<assignment_id>:<item_id>``), so
+    rebuilding cards from the same source never duplicates them. Scheduling fields follow
+    ``backend.curriculum.spaced``; timestamps are ISO-8601 UTC strings.
+    """
+
+    __tablename__ = "review_cards"
+
+    user_id: str = Field(default="local", primary_key=True)
+    card_id: str = Field(primary_key=True)
+    project_id: str = Field(index=True)
+    chapter_id: Optional[str] = None
+    concept: str = ""
+    front: str = Field(default="", sa_column=Column(Text, nullable=False, server_default=""))
+    back: str = Field(default="", sa_column=Column(Text, nullable=False, server_default=""))
+    source: str = "slide_check"  # slide_check | recap_miss | checkpoint_miss | exam_miss
+    source_ref: str = ""
+    created_at: str = ""
+    due_at: str = ""
+    interval_days: float = 0
+    ease: float = 2.5
+    reps: int = 0
+    lapses: int = 0
+    last_reviewed_at: Optional[str] = None
+    suspended: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default="0"))

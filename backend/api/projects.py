@@ -11,6 +11,7 @@ import logging
 import re
 import tempfile
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -20,6 +21,7 @@ from sqlmodel import Session
 
 from backend.config import ROLES
 from backend.curriculum.progress import set_notes_mode, set_slide_notes
+from backend.curriculum.review import cards_from_plan
 from backend.authoring.design import page_html
 from backend.authoring.export import (
     _clip_footer_title,
@@ -386,6 +388,15 @@ def _store_generated(svc: Services, project_id: str, deck, body: GenerateProject
     except Exception:
         _cleanup_failed_upload(svc, project_id)
         raise
+    _add_plan_cards(svc, project_id, plan, updated.syllabus)
+
+
+def _add_plan_cards(svc: Services, project_id: str, plan, syllabus) -> None:
+    """Review cards from the slide check questions. A card that cannot be made never fails the deck."""
+    try:
+        svc.reviews.add_cards(USER_ID, cards_from_plan(project_id, plan, syllabus), datetime.now(timezone.utc))
+    except Exception:
+        log.exception("review cards for project %s were not created", project_id)
 
 
 @router.get("/generations/{generation_id}", response_model=GenerationStatus)
@@ -502,6 +513,7 @@ def delete_project(project_id: str, request: Request):
         for answer in assignment.answers.values():
             if answer.image_key:
                 svc.storage.delete(answer.image_key)
+    svc.reviews.delete_project(USER_ID, project_id)
 
 
 def _convert_to_pdf(data: bytes, suffix: str) -> bytes:

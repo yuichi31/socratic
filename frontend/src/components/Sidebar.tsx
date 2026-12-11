@@ -1,5 +1,5 @@
-import { useState, type RefObject } from "react";
-import { api, type ProjectSummary } from "../api";
+import { useCallback, useEffect, useState, type RefObject } from "react";
+import { api, type ProjectSummary, type ReviewSummary } from "../api";
 import {
   BrandMark,
   IconCheck,
@@ -12,6 +12,7 @@ import {
   IconTrash,
   IconX,
 } from "./Icons";
+import { ReviewSession } from "./ReviewSession";
 
 interface Props {
   projects: ProjectSummary[] | null;
@@ -47,6 +48,19 @@ export function Sidebar({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [dueTotal, setDueTotal] = useState<number | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+
+  const refreshDue = useCallback(() => {
+    api
+      .reviewSummary()
+      .then((summary: ReviewSummary) => setDueTotal(summary.due_total))
+      .catch(() => setDueTotal(null));
+  }, []);
+
+  useEffect(() => {
+    refreshDue();
+  }, [refreshDue]);
 
   const normalized = query.trim().toLowerCase();
   const ordered = projects
@@ -113,6 +127,23 @@ export function Sidebar({
           <IconPlus size={14} /> New topic
         </button>
       </div>
+
+      {dueTotal !== null && (
+        <div className="sidebar-new-row">
+          <button
+            type="button"
+            className={dueTotal > 0 ? "sidebar-due-pill due" : "sidebar-due-pill"}
+            onClick={() => setReviewOpen(true)}
+            title="Review the cards that are due across all topics"
+          >
+            Due today · {dueTotal}
+          </button>
+        </div>
+      )}
+
+      {reviewOpen && (
+        <ReviewSession projectId={null} title="All topics" onClose={() => setReviewOpen(false)} onChanged={refreshDue} />
+      )}
 
       <div className="sidebar-search-wrap">
         <IconSearch size={13} className="search-icon" />
