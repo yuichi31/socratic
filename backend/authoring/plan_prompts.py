@@ -17,6 +17,25 @@ if TYPE_CHECKING:
 
 LectureLength = Literal["short", "medium", "long"]
 
+HEADLINE_MAX_CHARS = 95  # a headline is a sentence the slide proves, not a title that fills the slide
+# The slide-writing rules the planner and the one-off extra slide (``extra_slides``) both follow.
+HEADLINE_RULE = (
+    f"- headline: a clear takeaway headline at most {HEADLINE_MAX_CHARS} characters. For teaching/worked/comparison "
+    "slides write an ASSERTION claim ('A cache pays off once the hit rate beats the miss penalty'); for `title`, "
+    "`intro`, `overview`, `section_intro`, and `summary` slides use an inviting orientation or summary headline."
+)
+CONTENT_RULE = (
+    "- content: 3-5 focused points teaching ONE clear idea per slide: intuitive definitions, simple toy numbers, "
+    "practical steps, key formulas (LaTeX between $...$), or clear takeaways. Give `intro`, `overview`, "
+    "`section_intro`, and `summary` slides calm breathing room — roadmap points, big-picture takeaways, or a "
+    "Socratic 'Pause & think' question instead of cramming."
+)
+VISUAL_RULE = (
+    "- visual: the clearest visual for this slide's pace (for `intro`/`overview`/`section_intro`/`summary`: a clean "
+    "roadmap, 3-box summary grid, before/after contrast, or simple intuition sketch; for core slides: flow, "
+    "timeline, small table, plot with round numbers, annotated equation, or worked trace). Vary forms across slides."
+)
+
 
 @dataclass(frozen=True)
 class LengthSpec:
@@ -145,9 +164,7 @@ def outline_prompt(prompt: str, notes: str, depth: Depth, length: LectureLength)
         "- chapter: the 1-based chapter it belongs to; chapters are contiguous and in order.",
         "- role: its job in the lecture (use `intro`, `overview`, `section_intro`, and `summary` generously for "
         "orientation and breathing room).",
-        "- headline: a clear takeaway headline at most 95 characters. For teaching/worked/comparison slides write an "
-        "ASSERTION claim ('A cache pays off once the hit rate beats the miss penalty'); for `title`, `intro`, "
-        "`overview`, `section_intro`, and `summary` slides use an inviting orientation or summary headline.",
+        HEADLINE_RULE,
         "- recap_after: true on the last slide of every chapter, and inside a chapter longer than 8 slides after "
         "the slide that closes a natural unit (every 4-8 slides). The student gets a short recap quiz there.",
     ]
@@ -188,13 +205,8 @@ def chapter_prompt(outline: "LectureOutline", chapter_number: int, prompt: str, 
         f"Return exactly {len(mine)} slides, in order. For every slide:",
         "- headline: keep the outline's headline (you may sharpen it; at most 95 characters).",
         "- key_message: the one memorable takeaway sentence from this slide.",
-        "- content: 3-5 focused points teaching ONE clear idea per slide: intuitive definitions, simple toy numbers, "
-        "practical steps, key formulas (LaTeX between $...$), or clear takeaways. Give `intro`, `overview`, "
-        "`section_intro`, and `summary` slides calm breathing room — roadmap points, big-picture takeaways, or a "
-        "Socratic 'Pause & think' question instead of cramming.",
-        "- visual: the clearest visual for this slide's pace (for `intro`/`overview`/`section_intro`/`summary`: a clean "
-        "roadmap, 3-box summary grid, before/after contrast, or simple intuition sketch; for core slides: flow, "
-        "timeline, small table, plot with round numbers, annotated equation, or worked trace). Vary forms across slides.",
+        CONTENT_RULE,
+        VISUAL_RULE,
         "- talk_track: 2-4 conversational points the professor SAYS that are not on the slide: a gentle bridge from "
         "the previous slide, an everyday analogy, practical industry context, or a Socratic follow-up prompt.",
         "- check_question / check_answer: one friendly Socratic check question on what this slide builds (predict, "

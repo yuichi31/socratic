@@ -24,6 +24,7 @@ MAX_KEPT = 50  # finished generations kept for polling; the oldest are dropped f
 @dataclass
 class Generation:
     generation_id: str
+    kind: str = "deck"  # deck | redo | extra: what the UI asked for, so it can read the result
     stage: str = "queued"  # queued | planning | writing | saving | done | failed
     done: int = 0
     total: int = 0
@@ -48,9 +49,9 @@ class GenerationTracker:
         self._items: dict[str, Generation] = {}
         self._tasks: set[asyncio.Task] = set()  # strong references: asyncio keeps only weak ones
 
-    def start(self) -> Generation:
+    def start(self, kind: str = "deck") -> Generation:
         self._prune()
-        gen = Generation(generation_id=f"gen_{uuid.uuid4().hex[:12]}")
+        gen = Generation(generation_id=f"gen_{uuid.uuid4().hex[:12]}", kind=kind)
         self._items[gen.generation_id] = gen
         return gen
 

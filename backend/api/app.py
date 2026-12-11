@@ -16,7 +16,7 @@ from typing import Optional
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from backend.api import authoring, curriculum, projects, review, ws
+from backend.api import authoring, curriculum, extras, projects, review, ws
 from backend.config import Settings, get_settings
 from backend.services import Services
 
@@ -37,6 +37,7 @@ def create_app(services: Optional[Services] = None, settings: Optional[Settings]
     app.state.services = services or Services.from_settings(settings or get_settings())
     app.include_router(projects.router)
     app.include_router(authoring.router)
+    app.include_router(extras.router)
     app.include_router(curriculum.router)
     app.include_router(review.router)
     app.include_router(ws.router)

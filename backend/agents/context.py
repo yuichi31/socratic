@@ -18,7 +18,7 @@ from typing import Optional
 from backend.agents.directives import BASE, directive_text
 from backend.curriculum.models import Answer, Assignment, AssignmentItem
 from backend.llm.schemas import CanonicalMessage, ImagePart, TextPart
-from backend.state.models import ProjectState, SessionState, TutorMode
+from backend.state.models import ExtraSlide, ProjectState, SessionState, TutorMode
 
 MAX_CONTEXT_MISCONCEPTIONS = 5
 MAX_SLIDE_TEXT_CHARS = 1200
@@ -70,10 +70,17 @@ class TurnContext:
     deck_outline: Optional[str] = None
     covered_slides: list[int] = field(default_factory=list)
     teaching_notes: Optional[str] = None  # generated decks: the professor's private notes for this slide
+    on_screen_extra: Optional[ExtraSlide] = None  # the extra slide the student has open instead of the deck slide
 
     def system_prompt(self, directive: str, misconception_logged: bool = False) -> str:
         lines = "\n".join(f"- {line}" for line in self._context_lines())
         return f"{BASE}\n\n{directive_text(directive, misconception_logged)}\n\nContext:\n{lines}"
+
+    @staticmethod
+    def _on_screen_line(extra: ExtraSlide) -> str:
+        line = f'On screen now: your extra slide "{extra.title}" (after slide {extra.after_index + 1}).'
+        notes = " ".join(extra.teaching_notes.split())[:MAX_TEACHING_NOTES_CHARS]
+        return f"{line} Teaching notes: {notes}" if notes else line
 
     def _context_lines(self) -> list[str]:
         p, s = self.project, self.session
@@ -84,6 +91,8 @@ class TurnContext:
             f"Deck: {p.title or p.project_id}.",
             f"{slide} (slide_index {s.current_slide_index} in tool calls).",
         ]
+        if self.on_screen_extra is not None:
+            lines.append(self._on_screen_line(self.on_screen_extra))
         if p.syllabus:
             syl = "; ".join(
                 f"{c.chapter_id} \"{c.title}\" (slides {c.slide_range[0] + 1}-{c.slide_range[1] + 1}, {c.mastery_status})"

@@ -81,10 +81,11 @@ def footer_title(plan: LecturePlan) -> str:
     return cut + "…"
 
 
-def slide_page(plan: LecturePlan, index: int, fragment: str) -> str:
+def slide_page(plan: LecturePlan, index: int, fragment: str, page_label: Optional[str] = None) -> str:
+    """The full page for one slide; ``page_label`` replaces the "n / N" footer counter (extra slides)."""
     chapter = plan.chapter_of(plan.slides[index])
     return page_html(fragment, deck_title=footer_title(plan), chapter=chapter.title if chapter else "",
-                     index=index, total=len(plan.slides))
+                     index=index, total=len(plan.slides), label=page_label)
 
 
 def _fallback_slide_html(plan: LecturePlan, index: int) -> str:
@@ -127,10 +128,11 @@ def _elapsed(started: float) -> float:
 
 
 async def _fallback(
-    renderer: SlideRenderer, plan: LecturePlan, index: int, problems: list[str], calls: int, started: float
+    renderer: SlideRenderer, plan: LecturePlan, index: int, problems: list[str], calls: int, started: float,
+    page_label: Optional[str] = None,
 ) -> BuiltSlide:
     html = _fallback_slide_html(plan, index)
-    rendered = await renderer.render(slide_page(plan, index, html))
+    rendered = await renderer.render(slide_page(plan, index, html, page_label))
     quality = SlideQuality(
         index=index, attempts=calls, final_issues=list(rendered.issues), fallback=True,
         coverage=rendered.coverage, seconds=_elapsed(started),
@@ -155,11 +157,12 @@ async def _version(router: ModelRouter, plan: LecturePlan, index: int, origin: s
 
 
 async def _repaired(router: ModelRouter, renderer: SlideRenderer, plan: LecturePlan, index: int,
-                    first: _Version, facts: Optional[SlideFacts] = None) -> Optional[_Version]:
+                    first: _Version, facts: Optional[SlideFacts] = None,
+                    page_label: Optional[str] = None) -> Optional[_Version]:
     notes = first.problems + ([f"Suggested fix: {first.fix}"] if first.fix else [])
     try:
         html = sanitize_fragment(await repair_slide(router, plan, index, first.html, notes, first.rendered.png, facts))
-        rendered = await renderer.render(slide_page(plan, index, html))
+        rendered = await renderer.render(slide_page(plan, index, html, page_label))
     except Exception as exc:
         log.warning("slide %d repair failed: %s", index + 1, exc)
         return None
@@ -167,10 +170,11 @@ async def _repaired(router: ModelRouter, renderer: SlideRenderer, plan: LectureP
 
 
 async def _fresh(router: ModelRouter, renderer: SlideRenderer, plan: LecturePlan, index: int,
-                 avoid: Sequence[str], request: str, facts: Optional[SlideFacts] = None) -> Optional[_Version]:
+                 avoid: Sequence[str], request: str, facts: Optional[SlideFacts] = None,
+                 page_label: Optional[str] = None) -> Optional[_Version]:
     try:
         html = sanitize_fragment(await author_slide(router, plan, index, facts, avoid=avoid, request=request))
-        rendered = await renderer.render(slide_page(plan, index, html))
+        rendered = await renderer.render(slide_page(plan, index, html, page_label))
     except Exception as exc:
         log.warning("slide %d fresh attempt failed: %s", index + 1, exc)
         return None
@@ -211,6 +215,7 @@ async def _build_slide(
     *,
     avoid: Sequence[str] = (),
     request: str = "",
+    page_label: Optional[str] = None,
 ) -> BuiltSlide:
     started = time.monotonic()
     # Numeric slides get their numbers and plot points computed by running code first (None otherwise).
@@ -226,15 +231,15 @@ async def _build_slide(
             last_exc = exc
             log.warning("slide %d author attempt %d failed: %s", index + 1, calls, exc)
     else:
-        return await _fallback(renderer, plan, index, [f"author failed: {last_exc}"], calls, started)
+        return await _fallback(renderer, plan, index, [f"author failed: {last_exc}"], calls, started, page_label)
 
     try:
-        rendered = await renderer.render(slide_page(plan, index, html))
+        rendered = await renderer.render(slide_page(plan, index, html, page_label))
     except RendererUnavailable:
         raise
     except Exception as exc:
         log.warning("slide %d initial render failed (%s); rendering fallback card", index + 1, exc)
-        return await _fallback(renderer, plan, index, [f"render failed: {exc}"], calls, started)
+        return await _fallback(renderer, plan, index, [f"render failed: {exc}"], calls, started, page_label)
 
     first = await _version(router, plan, index, "first", html, rendered, facts)
     versions = [first]
@@ -242,7 +247,7 @@ async def _build_slide(
         return _finish(index, versions, calls, 0, started, facts)
 
     calls += 1
-    repaired = await _repaired(router, renderer, plan, index, first, facts)
+    repaired = await _repaired(router, renderer, plan, index, first, facts, page_label)
     if repaired is None:
         return _finish(index, versions, calls, 0, started, facts)
     versions.append(repaired)
@@ -251,7 +256,7 @@ async def _build_slide(
     while current.problems and fresh_made < MAX_FRESH_ATTEMPTS and calls < MAX_AUTHOR_CALLS:
         fresh_made += 1
         calls += 1
-        fresh = await _fresh(router, renderer, plan, index, current.problems, request, facts)
+        fresh = await _fresh(router, renderer, plan, index, current.problems, request, facts, page_label)
         if fresh is None:
             break
         versions.append(fresh)

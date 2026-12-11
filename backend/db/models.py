@@ -40,6 +40,9 @@ class ProjectRecord(SQLModel, table=True):
     rolling_summary: str = Field(default="", sa_column=Column(Text, nullable=False))
     baseline: str = Field(default="", sa_column=Column(Text, nullable=False, server_default=""))
     brief: Optional[dict[str, Any]] = Field(default=None, sa_column=Column(JSON, nullable=True))
+    extra_slides: list[dict[str, Any]] = Field(
+        default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]")
+    )
 
 
 class SlideRecord(SQLModel, table=True):

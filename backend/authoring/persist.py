@@ -33,6 +33,11 @@ def plan_key(user_id: str, project_id: str) -> str:
     return f"{user_id}/projects/{project_id}/plan.json"
 
 
+def extra_key(user_id: str, project_id: str, extra_id: str, suffix: str) -> str:
+    """Storage key of an extra slide's PNG (``suffix`` "png") or authored HTML (``suffix`` "html")."""
+    return f"{user_id}/projects/{project_id}/extras/{extra_id}.{suffix}"
+
+
 def load_plan(storage: StorageBackend, user_id: str, project_id: str) -> Optional[LecturePlan]:
     """The saved lecture plan, or None for decks built before plans were kept and for uploads."""
     key = plan_key(user_id, project_id)

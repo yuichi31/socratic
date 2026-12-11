@@ -62,7 +62,7 @@ async def redo_slide(project_id: str, index: int, body: RedoSlideRequest, reques
     except RendererUnavailable as exc:
         raise HTTPException(503, str(exc))
 
-    gen = svc.generations.start()
+    gen = svc.generations.start(kind="redo")
     generation_id = gen.generation_id
     request_text = body.request.strip()
 

@@ -186,6 +186,22 @@ class Diagram(BaseModel):
     created_at: str = ""
 
 
+class ExtraSlide(BaseModel):
+    """A slide made mid-session ("show me another worked example"). It is not part of the deck's numbering:
+    it sits after deck slide ``after_index`` (0-based) and shows as "5a", "5b" in the viewer."""
+
+    extra_id: str
+    after_index: int = Field(ge=0)
+    request: str = ""  # what the student asked to see
+    title: str = ""  # the slide's headline
+    role: str = ""
+    image_key: str  # storage key of the PNG
+    html_key: str  # storage key of the authored HTML
+    text: str = ""  # the slide's plain text, as the tutor's context shows it
+    teaching_notes: str = ""  # the professor's private notes for this slide (never sent to the browser)
+    created_at: str = ""  # ISO-8601 UTC
+
+
 class ProjectState(BaseModel):
     project_id: str
     user_id: str = "local"
@@ -205,6 +221,7 @@ class ProjectState(BaseModel):
     rolling_summary: str = ""
     baseline: str = ""  # what the student said they already know (calibration)
     brief: Optional[CourseBrief] = None  # why / prerequisites / objectives for the whole deck
+    extra_slides: list[ExtraSlide] = Field(default_factory=list)  # made mid-session, in creation order
 
     def chapter(self, chapter_id: str) -> Optional[SyllabusNode]:
         return next((c for c in self.syllabus if c.chapter_id == chapter_id), None)
@@ -299,6 +316,11 @@ class ProjectState(BaseModel):
         )
 
 
+def extras_after(project: ProjectState, index: int) -> list[ExtraSlide]:
+    """The extra slides shown after deck slide ``index``, in the order they were made."""
+    return [extra for extra in project.extra_slides if extra.after_index == index]
+
+
 # A turn record is a canonical message tagged with its turn_id.
 TurnRecord = CanonicalMessage
 
@@ -317,3 +339,4 @@ class SessionState(BaseModel):
     pending_events: list[str] = Field(default_factory=list)
     recent_turns: list[TurnRecord] = Field(default_factory=list)
     debrief_assignment_id: Optional[str] = None  # set while in ASSIGNMENT_DEBRIEF
+    viewing_extra_id: Optional[str] = None  # the extra slide the student has open, if any (not persisted)

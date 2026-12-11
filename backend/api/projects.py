@@ -81,6 +81,17 @@ class SlideInfo(BaseModel):
     has_svg: bool = False
 
 
+class ExtraSlideInfo(BaseModel):
+    """An extra slide as the browser may see it: no teaching notes, no storage keys."""
+
+    extra_id: str
+    after_index: int
+    request: str = ""
+    title: str = ""
+    role: str = ""
+    created_at: str = ""
+
+
 class ProjectDetail(ProjectSummary):
     slides: list[SlideInfo]
     syllabus: list[SyllabusNode]
@@ -96,6 +107,7 @@ class ProjectDetail(ProjectSummary):
     diagrams: list[Diagram] = []
     has_pdf: bool = False
     has_html_deck: bool = False
+    extra_slides: list[ExtraSlideInfo] = []
 
 
 class RenameProjectRequest(BaseModel):
@@ -116,6 +128,7 @@ class GenerationStarted(BaseModel):
 
 class GenerationStatus(BaseModel):
     generation_id: str
+    kind: str = "deck"
     stage: str
     done: int
     total: int
@@ -285,6 +298,8 @@ def get_project(project_id: str, request: Request):
         diagrams=project.diagrams,
         has_pdf=has_pdf,
         has_html_deck=has_html_deck,
+        # the browser sees the public fields only: model_validate ignores the rest (keys, teaching notes, text)
+        extra_slides=[ExtraSlideInfo.model_validate(e.model_dump()) for e in project.extra_slides],
     )
 
 
@@ -515,6 +530,9 @@ def delete_project(project_id: str, request: Request):
     for slide in slides:
         svc.storage.delete(slide.image_key)
         svc.storage.delete(html_key(USER_ID, project_id, slide.index))  # generated decks only
+    for extra in project.extra_slides:
+        svc.storage.delete(extra.image_key)
+        svc.storage.delete(extra.html_key)
     if project.deck_asset_key:
         svc.storage.delete(project.deck_asset_key)
     svc.storage.delete(notes_key(USER_ID, project_id))

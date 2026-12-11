@@ -66,7 +66,9 @@ from backend.llm.schemas import (
     ToolResultPart,
 )
 from backend.state.manager import StateManager
-from backend.state.models import MAX_RECENT_TURNS, Assessment, ProjectState, SessionState, SlideAnnotation, TutorMode
+from backend.state.models import (
+    MAX_RECENT_TURNS, Assessment, ExtraSlide, ProjectState, SessionState, SlideAnnotation, TutorMode,
+)
 
 MAX_REPLY_STEPS = 4
 
@@ -170,6 +172,7 @@ class TeacherAgent:
         teaching_notes: Optional[str] = None,
         covered_slides: Optional[Sequence[int]] = None,
         turn_id: Optional[str] = None,
+        on_screen_extra: Optional[ExtraSlide] = None,
     ) -> AsyncIterator[TurnEvent]:
         session = session_state
         turn_id = turn_id or f"turn_{uuid.uuid4().hex[:10]}"
@@ -183,7 +186,7 @@ class TeacherAgent:
                 project_state, session, list(session.pending_events), slide_text,
                 prev_slide_summary=prev_slide_summary, next_slide_summary=next_slide_summary,
                 deck_outline=deck_outline, covered_slides=list(covered_slides or ()),
-                teaching_notes=teaching_notes,
+                teaching_notes=teaching_notes, on_screen_extra=on_screen_extra,
             ),
             result=TeacherTurnResult(turn_id, "", session.mode.value, whiteboard_attached=attach_wb),
             messages=[first],

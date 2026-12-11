@@ -16,6 +16,10 @@ Background jobs (any time):
   server  diagram_render {job_id, attempt, format, source}
   client  diagram_rendered {job_id, attempt, png | error}   (the browser drew it; PNG for the vision check)
   server  diagram {...}                       (passed the check: pin it on the whiteboard)
+
+Extra slides (any time):
+  server  extra_slide {extra_id, after_index, title}   (made in the background: open it)
+  client  view_extra {extra_id | null}                 (the student opened or closed an extra slide)
 """
 
 from __future__ import annotations
@@ -85,6 +89,13 @@ class Debrief(BaseModel):
     assignment_id: str
 
 
+class ViewExtra(BaseModel):
+    """The extra slide the student has open (``extra_id``), or None when they are back on the deck."""
+
+    type: Literal["view_extra"] = "view_extra"
+    extra_id: Optional[str] = None
+
+
 class DiagramRendered(BaseModel):
     """The browser's rendering of a ``diagram_render`` request: a PNG, or why it failed."""
 
@@ -98,7 +109,7 @@ class DiagramRendered(BaseModel):
 ClientMessage = Annotated[
     Union[
         Utterance, UserText, Interrupt, SetSlide, StartLecture, SetVoice, SetPreferences,
-        Whiteboard, SetMode, Debrief, DiagramRendered,
+        Whiteboard, SetMode, Debrief, DiagramRendered, ViewExtra,
     ],
     Field(discriminator="type"),
 ]
@@ -211,6 +222,15 @@ class SlideAnnotationMessage(BaseModel):
     annotation: SlideAnnotation
 
 
+class ExtraSlideReady(BaseModel):
+    """An extra slide was made after deck slide ``after_index`` (0-based): the browser can open it."""
+
+    type: Literal["extra_slide"] = "extra_slide"
+    extra_id: str
+    after_index: int = Field(ge=0)
+    title: str
+
+
 class TurnStats(BaseModel):
     turn_id: str
     stt_ms: Optional[float] = None
@@ -238,14 +258,14 @@ class StatsMessage(BaseModel):
 
 ServerMessage = Union[
     SessionInfo, StateUpdate, TranscriptMessage, SentenceMessage, AudioMessage, TurnEnd, Interrupted, ErrorMessage,
-    JobUpdate, DiagramRender, DiagramReady, SlideAnnotationMessage, StatsMessage,
+    JobUpdate, DiagramRender, DiagramReady, SlideAnnotationMessage, StatsMessage, ExtraSlideReady,
 ]
 
 CLIENT_TYPES = (
     "utterance", "text", "interrupt", "slide", "start_lecture", "voice", "preferences",
-    "whiteboard", "mode", "debrief", "diagram_rendered",
+    "whiteboard", "mode", "debrief", "diagram_rendered", "view_extra",
 )
 SERVER_TYPES = (
     "session", "state", "transcript", "sentence", "audio", "turn_end", "interrupted", "error",
-    "job", "diagram_render", "diagram", "slide_annotation", "stats",
+    "job", "diagram_render", "diagram", "slide_annotation", "stats", "extra_slide",
 )

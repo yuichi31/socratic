@@ -15,6 +15,7 @@ from typing import Callable, Literal, Optional
 
 from pydantic import BaseModel, Field, ValidationError
 
+from backend.authoring.extras import MIN_EXTRA_REQUEST_CHARS
 from backend.curriculum.progress import (
     apply_calibration,
     record_misconception,
@@ -37,7 +38,8 @@ SYNC_TOOLS = frozenset({
     "annotate_slide",
     "go_to_slide",
 })
-ASYNC_TOOLS = frozenset({"draw_diagram", "fact_check_slide"})
+MAKE_SLIDE = "make_slide"
+ASYNC_TOOLS = frozenset({"draw_diagram", "fact_check_slide", MAKE_SLIDE})
 
 
 class RecordTurnAssessment(BaseModel):
@@ -97,6 +99,14 @@ class FactCheckSlide(BaseModel):
     claim: str = Field(min_length=1)
 
 
+class MakeSlide(BaseModel):
+    request: str = Field(min_length=MIN_EXTRA_REQUEST_CHARS, description="what the new slide should show, in the student's words")
+    after_slide: Optional[int] = Field(
+        default=None, ge=0,
+        description="0-based slide_index the new slide follows; default is the current slide",
+    )
+
+
 ARG_MODELS: dict[str, type[BaseModel]] = {
     ASSESS: RecordTurnAssessment,
     "log_misconception": LogMisconception,
@@ -107,6 +117,7 @@ ARG_MODELS: dict[str, type[BaseModel]] = {
     "go_to_slide": GoToSlide,
     "draw_diagram": DrawDiagram,
     "fact_check_slide": FactCheckSlide,
+    MAKE_SLIDE: MakeSlide,
 }
 
 _DESCRIPTIONS = {
@@ -122,6 +133,8 @@ _DESCRIPTIONS = {
     "draw_diagram": "Start drawing a diagram in the background. Returns immediately; keep talking.",
     "fact_check_slide": "Start a background fact-check of a claim on a slide that may be outdated or wrong. "
     "Returns immediately; keep talking.",
+    MAKE_SLIDE: "Make an extra slide in the background (about a minute) when the student asks to see something "
+    "the deck doesn't show, e.g. another worked example. Returns immediately; keep talking.",
 }
 
 
@@ -170,8 +183,14 @@ class ToolExecutor:
             return {"status": "error", "error": exc.errors(include_url=False, include_context=False)}
 
         if call.name in ASYNC_TOOLS:
-            payload = args.model_dump()
-            payload.setdefault("slide_index", session.current_slide_index)  # where the student was looking
+            if isinstance(args, MakeSlide):
+                after = session.current_slide_index if args.after_slide is None else args.after_slide
+                if project.total_slides and after >= project.total_slides:
+                    return {"status": "error", "error": f"slide {after} is out of range"}
+                payload = {"request": args.request.strip(), "after_slide": after}
+            else:
+                payload = args.model_dump()
+                payload.setdefault("slide_index", session.current_slide_index)  # where the student was looking
             job = self.jobs.dispatch(session, call.name, payload)
             return {"status": "dispatched", "job_id": job.job_id}
         if isinstance(args, AnnotateSlide):
