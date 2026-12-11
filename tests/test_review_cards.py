@@ -63,7 +63,8 @@ def test_cards_from_plan_one_per_checked_slide_with_chapter_and_context():
     assert len(cards) == 8
     first = cards[0]
     assert first.source == "slide_check" and first.source_ref == "slide:0"
-    assert first.front == f'On the slide "{PLAN["slides"][0]["headline"]}": q1?' and first.back == "a1"
+    assert first.front == "Why caches pay off: q1?" and first.back == "a1"
+    assert PLAN["slides"][0]["headline"] not in first.front  # the slide's claim would give the answer away
     assert first.chapter_id == "ch_1" and first.concept == "Why caches pay off"
     assert cards[5].chapter_id == "ch_2" and cards[5].concept == "How caches fail"
 

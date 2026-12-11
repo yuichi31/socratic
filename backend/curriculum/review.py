@@ -57,11 +57,11 @@ def cards_from_plan(project_id: str, plan: "LecturePlan", syllabus: "list[Syllab
         question, answer = slide.check_question.strip(), slide.check_answer.strip()
         if not question or not answer:
             continue
-        headline = slide.headline.strip()
-        front = f'On the slide "{headline}": {question}' if headline else question
         node = next((n for n in syllabus if n.slide_range[0] <= index <= n.slide_range[1]), None)
         planned_chapter = plan.chapter_of(slide)
         concept = node.title if node else (planned_chapter.title if planned_chapter else "")
+        # Context is the chapter, not the slide headline: the headline is the slide's claim and often gives the answer away.
+        front = f"{concept}: {question}" if concept else question
         drafts.append(CardDraft(project_id, node.chapter_id if node else None, concept, front, answer,
                                 SLIDE_CHECK, f"slide:{index}"))
     return drafts
