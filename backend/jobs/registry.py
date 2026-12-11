@@ -80,13 +80,17 @@ class JobRegistry:
     _sessions: dict[str, SessionState] = field(default_factory=dict)
     _ids: itertools.count = field(default_factory=lambda: itertools.count(1))
     _handlers: dict[str, Handler] = field(default_factory=dict)
+    _timeouts: dict[str, float] = field(default_factory=dict)  # per-kind overrides of timeout_s
     _attached: dict[str, _Attachment] = field(default_factory=dict)
     _slots: Optional[asyncio.Semaphore] = None
 
     # wiring
 
-    def register(self, kind: str, handler: Handler) -> None:
+    def register(self, kind: str, handler: Handler, timeout_s: Optional[float] = None) -> None:
+        """Run ``kind`` jobs with ``handler``; ``timeout_s`` overrides the registry's default for this kind."""
         self._handlers[kind] = handler
+        if timeout_s is not None:
+            self._timeouts[kind] = timeout_s
 
     def unregister(self, kind: str) -> None:
         """Stop running jobs of this kind (they stay ``dispatched``, as without a handler)."""
@@ -159,17 +163,18 @@ class JobRegistry:
         if self._slots is None:
             self._slots = asyncio.Semaphore(self.max_concurrent)
         session = attachment.context.session
+        timeout = self._timeouts.get(job.kind, self.timeout_s)
         try:
             async with self._slots:
                 with tag(session_id=session.session_id, project_id=session.project_id, purpose=f"job.{job.kind}"):
-                    result = await asyncio.wait_for(self._handlers[job.kind](job, attachment.context), self.timeout_s)
+                    result = await asyncio.wait_for(self._handlers[job.kind](job, attachment.context), timeout)
             self.complete(job.job_id, result)
         except asyncio.CancelledError:
             if job.status == "dispatched":
                 job.status = "cancelled"
             raise
         except asyncio.TimeoutError:
-            self.fail(job.job_id, f"took longer than {self.timeout_s:.0f} s")
+            self.fail(job.job_id, f"took longer than {timeout:.0f} s")
         except Exception as exc:
             log.exception("job %s (%s) failed", job.job_id, job.kind)
             self.fail(job.job_id, str(exc) or type(exc).__name__)

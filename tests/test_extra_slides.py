@@ -458,3 +458,13 @@ def test_public_extra_info_hides_teaching_notes_and_storage_keys():
                        text="t", teaching_notes="secret notes")
     info = ExtraSlideInfo.model_validate(extra.model_dump()).model_dump()
     assert set(info) == EXTRA_KEYS and "secret notes" not in json.dumps(info)
+
+
+def test_make_slide_jobs_get_a_longer_timeout_than_the_default():
+    from backend.jobs.registry import DEFAULT_JOB_TIMEOUT_S, JobRegistry
+    from backend.workers import EXTRA_SLIDE_TIMEOUT_S, register_workers
+
+    jobs = JobRegistry()
+    register_workers(jobs)
+    assert jobs._timeouts["make_slide"] == EXTRA_SLIDE_TIMEOUT_S > DEFAULT_JOB_TIMEOUT_S
+    assert "draw_diagram" not in jobs._timeouts
