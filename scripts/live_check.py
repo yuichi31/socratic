@@ -4,6 +4,10 @@ Run before a session or after changing any model ID:
 
     uv run python scripts/live_check.py
     uv run python scripts/live_check.py --model qa_vision=gemini-4-hydrogen   # try an override
+    uv run python scripts/live_check.py --expensive                           # the models in .env
+
+By default the cheap profile runs (the free-tier key when one is set); --expensive checks the
+models in .env. The first printed line says which profile was checked.
 
 Checks every role in .env (with its thinking level), the teacher's two-step
 probe turn (forced tool call, tool result, streamed reply) so thought
@@ -27,6 +31,7 @@ from PIL import Image, ImageDraw  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
 from backend.config import ROLES, Settings  # noqa: E402
+from backend.model_profile import add_profile_flags, apply_profile, describe_models, profile_from_args  # noqa: E402
 from backend.llm.router import ModelRouter  # noqa: E402
 from backend.llm.schemas import (  # noqa: E402
     CanonicalMessage,
@@ -199,15 +204,28 @@ async def speech_round_trip(settings: Settings) -> str:
     return f"tts first_audio={first:.1f}s audio={seconds:.1f}s  stt={heard!r}"
 
 
+def build_settings(overrides: dict[str, str]) -> Settings:
+    """Settings for the profile already set in MODEL_PROFILE. An override is set after the profile
+    is applied, so it still wins in the cheap profile."""
+    settings = Settings()
+    for role, model in overrides.items():
+        if role not in ROLES:
+            raise SystemExit(f"live_check: unknown role {role!r} (roles: {', '.join(ROLES)})")
+        setattr(settings, f"{role}_model", model)
+    return settings
+
+
 async def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", action="append", default=[], help="override, e.g. qa_vision=gemini-4-hydrogen")
     parser.add_argument("-v", action="store_true", help="print tracebacks")
+    add_profile_flags(parser)
     args = parser.parse_args()
+    apply_profile(profile_from_args(args))  # before Settings() reads the environment
     overrides = dict(item.split("=", 1) for item in args.model)
-    settings = Settings(**{f"{role}_model": model for role, model in overrides.items()})
+    settings = build_settings(overrides)
 
-    print("Models:")
+    print(describe_models(settings))
     for role in ROLES:
         print(f"  {role:13} {settings.model_for(role)}  thinking={settings.thinking_for(role)}")
     print(f"  {'stt':13} {settings.stt_model}\n  {'tts':13} {settings.tts_model}\n")

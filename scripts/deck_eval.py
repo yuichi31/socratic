@@ -3,6 +3,7 @@
   uv run python scripts/deck_eval.py                        # all 15 topics (costs money, needs Chrome/Edge)
   uv run python scripts/deck_eval.py --topics btree-indexes,backpropagation --concurrency 2
   uv run python scripts/deck_eval.py --dry-run              # validate the topics and print the plan, free
+  uv run python scripts/deck_eval.py --expensive            # the models in .env (default: cheap / free tier)
 
 Each topic is built with ``build_deck`` through the real ``ModelRouter``; every
 slide PNG is kept under ``<out>/<timestamp>/<topic>/NN.png``. The run writes
@@ -32,11 +33,12 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from backend.authoring.pipeline import BuiltDeck, build_deck  # noqa: E402
+from backend.authoring.pipeline import AUTHOR_PARALLEL, BuiltDeck, build_deck  # noqa: E402
 from backend.authoring.quality import deck_summary  # noqa: E402
 from backend.authoring.render import ChromeRenderer, SlideRenderer, find_browser  # noqa: E402
 from backend.config import Settings, get_settings  # noqa: E402
 from backend.llm.router import ModelRouter  # noqa: E402
+from backend.model_profile import add_profile_flags, apply_profile, describe_models, profile_from_args  # noqa: E402
 from backend.telemetry.pricing import cost_usd  # noqa: E402
 from backend.telemetry.recorder import CallOutcome  # noqa: E402
 from evals.deck_report import gallery_html, report_markdown  # noqa: E402
@@ -99,6 +101,7 @@ async def run_topic(
     renderer: SlideRenderer,
     run_dir: Path,
     today: date,
+    parallel: int = AUTHOR_PARALLEL,
 ) -> dict:
     """Build one topic, save its slides and score it. Never raises: a failure comes back as ``error``."""
     log = CallLog()
@@ -107,7 +110,7 @@ async def run_topic(
     started = time.perf_counter()
     try:
         deck = await build_deck(router, renderer, prompt=topic.prompt, notes=topic.notes, depth=topic.depth,
-                                length=topic.length)
+                                length=topic.length, parallel=parallel)
         seconds = time.perf_counter() - started
         rows = _save_slides(deck, topic, run_dir)
         checks = plan_checks(deck.plan, topic.length)
@@ -132,7 +135,8 @@ async def run_topic(
         await router.aclose()
 
 
-def _print_plan(topics: list[Topic]) -> None:
+def _print_plan(topics: list[Topic], profile: str) -> None:
+    print(f"Model profile: {profile} (set by the launch flag; nothing is called in a dry run)")
     print(f"{'id':<32} {'length':<7} {'depth':<15} notes  prompt")
     for t in topics:
         print(f"{t.id:<32} {t.length:<7} {t.depth:<15} {'yes' if t.notes else 'no':<6} {t.prompt[:70]}")
@@ -141,6 +145,8 @@ def _print_plan(topics: list[Topic]) -> None:
 
 async def run_suite(topics: list[Topic], settings: Settings, browser: str, out_dir: Path, concurrency: int,
                     today: date) -> Path:
+    """Build and score every topic, then write report.json / report.md / index.html. The report
+    records the model profile and the models in use, so cheap and expensive runs are never compared by mistake."""
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     run_dir = out_dir / stamp
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -154,7 +160,7 @@ async def run_suite(topics: list[Topic], settings: Settings, browser: str, out_d
             async with slots:
                 result = await run_topic(
                     topic, make_router=lambda log: ModelRouter(settings, recorder=log), renderer=renderer,
-                    run_dir=run_dir, today=today,
+                    run_dir=run_dir, today=today, parallel=settings.deck_parallel,
                 )
             done += 1
             status = f"score {result['score']}" if result["error"] is None else f"FAILED: {result['error']}"
@@ -164,10 +170,13 @@ async def run_suite(topics: list[Topic], settings: Settings, browser: str, out_d
         results = await asyncio.gather(*(one(t) for t in topics))
 
     summary = suite_summary(results)
+    profile_line = describe_models(settings)
     report = {"started": started_at, "finished": datetime.now(timezone.utc).isoformat(), "stamp": stamp,
+              "model_profile": settings.profile, "free_tier": settings.free_tier, "models": profile_line,
               "summary": summary, "results": results}
     (run_dir / "report.json").write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
-    (run_dir / "report.md").write_text(report_markdown(results, summary, stamp=stamp), encoding="utf-8")
+    (run_dir / "report.md").write_text(
+        report_markdown(results, summary, stamp=stamp, profile=profile_line), encoding="utf-8")
     (run_dir / "index.html").write_text(gallery_html(results, stamp=stamp), encoding="utf-8")
     return run_dir
 
@@ -179,7 +188,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY,
                         help="decks built at once (slides inside a deck already run in parallel)")
     parser.add_argument("--dry-run", action="store_true", help="validate the topics and print the plan; no models")
+    add_profile_flags(parser)
     args = parser.parse_args(argv)
+    profile = profile_from_args(args)
+    apply_profile(profile)  # before get_settings() reads the environment
 
     try:
         topics = select_topics(load_topics(), [t.strip() for t in args.topics.split(",")] if args.topics else None)
@@ -187,7 +199,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"deck_eval: {exc}", file=sys.stderr)
         return EXIT_CANNOT_START
     if args.dry_run:
-        _print_plan(topics)
+        _print_plan(topics, profile)
         return 0
 
     settings = get_settings()

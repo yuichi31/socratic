@@ -27,6 +27,14 @@ def _clear_api_env(monkeypatch):
         "QA_VISION_THINKING_LEVEL",
         "DEEP_GRADER_THINKING_LEVEL",
         "SCRIBE_FAST_THINKING_LEVEL",
+        "MODEL_PROFILE",
+        "CHEAP_MODEL",
+        "CHEAP_THINKING_LEVEL",
+        "FREE_FALLBACK_MODEL",
+        "GEMINI_API_KEY_FREE",
+        "GEMINI_FREE_API_KEY",
+        "DECK_PARALLEL",
+        "MODEL_MAX_RETRIES",
     ):
         monkeypatch.delenv(name, raising=False)
 

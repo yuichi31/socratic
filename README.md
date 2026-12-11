@@ -10,7 +10,10 @@ While you talk (when Auto AI note-taking is enabled), background workers generat
 cp .env.example .env             # set GEMINI_API_KEY; one key covers every model, STT, TTS and web search
 scripts/start.sh                 # installs what's missing, builds the UI if needed, starts http://127.0.0.1:8000
 scripts/start.sh --check         # same, after a live preflight of every model (< US$0.01)
+scripts/start.sh --expensive     # the models in .env and the paid key (default: cheap, see "Model profiles")
 ```
+
+**Model profiles.** Testing costs almost nothing by default. With a free-tier key in `GEMINI_API_KEY_FREE` (a new Google AI Studio project with no billing linked) the app runs in *free* mode: every call uses that key, models without a free tier are swapped for `FREE_FALLBACK_MODEL`, and decks are gentler (2 slides at a time, 5 retries). Without a free key it runs *cheap*: `gemini-3.5-flash-lite` for every text role. `--expensive` uses the models in `.env` and the paid key. The startup log's first line and the header pill say which mode is on; free-tier data is used by Google, and free-tier limits are low.
 
 Manual equivalent (macOS/Linux): `uv sync`, `cd frontend && npm ci && npm run build`, then `uv run python -m backend.api` (requires Python >= 3.10, `uv`, Node 22).
 

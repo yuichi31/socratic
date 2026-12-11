@@ -37,7 +37,7 @@ def test_live_checks_are_wired(fixture):
     from backend.llm.providers.mock import reply
     from evals.harness import build_context
 
-    settings = Settings(_env_file=None, deep_grader_model="mock-grader")
+    settings = Settings(_env_file=None, model_profile="expensive", deep_grader_model="mock-grader")
     script = fixture.mock_script()
     ctx = build_context("mock", settings, script)
     ctx.mode = "live"

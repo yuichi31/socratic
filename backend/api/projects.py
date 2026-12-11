@@ -264,6 +264,8 @@ def health(request: Request) -> dict:
         "llm_configured": bool(s.gemini_api_key and s.teacher_fast_model),
         "models": {role: s.model_for(role) for role in ROLES} | {"stt": s.stt_model, "tts": s.tts_model},
         "speech_configured": bool(s.gemini_api_key and s.stt_model and s.tts_model),
+        "model_profile": s.profile,  # free | cheap | expensive
+        "free_tier": s.free_tier,
     }
 
 
@@ -430,6 +432,7 @@ async def generate_project(body: GenerateProjectRequest, request: Request):
                 async with renderer as r:
                     deck = await build_deck(
                         svc.router, r, prompt=prompt, notes=notes, depth=body.depth, length=body.length,
+                        parallel=svc.settings.deck_parallel,
                         progress=lambda p: svc.generations.progress(generation_id, p),
                         on_plan=on_plan, on_slide=on_slide,
                     )

@@ -59,6 +59,7 @@ async def build_deck(
     progress: Optional[ProgressFn] = None,
     on_plan: Optional[PlanCallback] = None,
     on_slide: Optional[SlideCallback] = None,
+    parallel: int = AUTHOR_PARALLEL,
 ) -> BuiltDeck:
     """Plan, then write every slide. ``on_plan`` runs before any slide is built, and ``on_slide`` as each
     slide finishes, so the caller can save it while the rest are still being drawn.
@@ -73,7 +74,7 @@ async def build_deck(
     if on_plan is not None:
         await on_plan(plan)
     report(Progress("writing", 0, total, f"Writing {total} slides"))
-    slots = asyncio.Semaphore(AUTHOR_PARALLEL)
+    slots = asyncio.Semaphore(parallel)  # free-tier keys use fewer: their rate limits are low
     finished = 0
 
     async def build(index: int) -> BuiltSlide:

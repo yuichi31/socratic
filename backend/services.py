@@ -65,7 +65,7 @@ class Services:
         engine = make_engine(settings.database_url)
         init_db(engine)
         storage = LocalDiskStorage(settings.storage_dir)
-        usage = UsageRecorder(engine)
+        usage = UsageRecorder(engine, free_tier=settings.free_tier)
         if router is not None and router.recorder is None:
             router.recorder = usage
         jobs = JobRegistry()

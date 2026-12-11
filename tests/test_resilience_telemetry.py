@@ -212,3 +212,31 @@ async def test_usage_recorder_isolates_by_user_id(settings):
         row = db.exec(select(ModelCallRecord).where(ModelCallRecord.session_id == "tts-fail")).one()
     assert not row.ok and row.cost_usd is None and row.input_tokens == 0 and row.output_tokens == 0
     eng.dispose()
+
+
+def _api_429(message: str):
+    return genai_errors.ClientError(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": message}})
+
+
+def test_free_tier_per_minute_429_is_transient():
+    # A per-minute free-tier quota with room left (limit: 10) clears after a backoff, so it must retry.
+    per_minute = _api_429(
+        "Quota exceeded for metric: generate_content_free_tier_requests, limit: 10, model: gemini-4-hydrogen. "
+        "Please retry in 20s."
+    )
+    assert isinstance(translate_error(per_minute), TransientProviderError)
+
+
+def test_free_tier_zero_limit_and_billing_429_are_permanent():
+    zero_limit = translate_error(_api_429("Quota exceeded for metric: generate_content_free_tier_requests, limit: 0"))
+    assert type(zero_limit) is ProviderError and "limit: 0" in str(zero_limit)
+    billing = translate_error(_api_429("Your billing account is not linked; enable billing to continue."))
+    assert type(billing) is ProviderError and "AI Studio" in str(billing)
+
+
+async def test_free_tier_per_minute_429_is_retried_then_succeeds(settings, recorder):
+    per_minute = translate_error(_api_429("Quota exceeded for metric: free_tier_requests, limit: 10. Retry in 20s."))
+    mock = MockProvider().push(_raise(per_minute), reply("second try works"))
+    router = ModelRouter(settings, {"mock": mock}, recorder=recorder, sleep=_no_sleep)
+    response = await router.generate("teacher_fast", MSG, purpose="test.free_per_minute")
+    assert response.text == "second try works" and len(mock.requests) == 2

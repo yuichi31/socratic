@@ -2,7 +2,8 @@
 
 Rows go to SQLite (``model_calls``, ``turn_metrics``) so cost and latency can
 be checked across sessions; ``session_totals`` / ``project_usage`` aggregate
-them for the UI. Recording never raises: telemetry must not break a lesson.
+them for the UI. Calls made on a free-tier key are stored at cost 0. Recording
+never raises: telemetry must not break a lesson.
 """
 
 from __future__ import annotations
@@ -70,9 +71,11 @@ class SessionTotals:
 
 
 class UsageRecorder:
-    def __init__(self, engine: Engine, user_id: str = "local") -> None:
+    def __init__(self, engine: Engine, user_id: str = "local", *, free_tier: bool = False) -> None:
         self.engine = engine
         self.user_id = user_id
+        # A free-tier key costs nothing, so calls are stored at 0 (real token counts are kept).
+        self.free_tier = free_tier
 
     def record_call(self, outcome: CallOutcome) -> Optional[ModelCallRecord]:
         try:
@@ -99,7 +102,9 @@ class UsageRecorder:
                 cached_tokens=tokens.cached_tokens,
                 search_queries=outcome.search_queries,
                 estimated=outcome.estimated,
-                cost_usd=cost_usd(outcome.model, outcome.tokens, now.date()) if outcome.tokens else None,
+                cost_usd=0.0 if self.free_tier else (
+                    cost_usd(outcome.model, outcome.tokens, now.date()) if outcome.tokens else None
+                ),
             )
             with Session(self.engine) as db:
                 db.add(row)

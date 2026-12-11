@@ -2,6 +2,7 @@
 
   uv run python evals/run_evals.py --mode mock   # free, offline, deterministic
   uv run python evals/run_evals.py --mode live   # real Gemini calls + LLM judge (costs money)
+  uv run python evals/run_evals.py --mode live --expensive   # the models in .env (default: cheap / free tier)
 
 Mock mode checks only what the code controls (directives chosen, tools
 dispatched, images attached, state transitions). Live mode checks model
@@ -21,6 +22,7 @@ if str(ROOT) not in sys.path:
 
 from backend.config import Settings  # noqa: E402
 from evals.fixtures import ALL_FIXTURES  # noqa: E402
+from backend.model_profile import add_profile_flags, apply_profile, describe_models, profile_from_args  # noqa: E402
 from evals.harness import Check, Fixture, build_context, make_whiteboard_png  # noqa: E402
 
 
@@ -42,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--only", type=int, action="append", help="run only fixture N (repeatable)")
     parser.add_argument("--verbose", "-v", action="store_true", help="print every check")
     parser.add_argument("--save-assets", type=Path, help="write the generated whiteboard PNG here and exit")
+    add_profile_flags(parser)
     args = parser.parse_args(argv)
 
     if args.save_assets:
@@ -49,8 +52,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wrote {args.save_assets}")
         return 0
 
-    settings = Settings() if args.mode == "live" else Settings(_env_file=None)
+    settings = Settings(_env_file=None)
     if args.mode == "live":
+        apply_profile(profile_from_args(args))  # before Settings() reads the environment
+        settings = Settings()
+        print(describe_models(settings))
         missing = [k for k in ("gemini_api_key", "teacher_fast_model", "deep_grader_model") if not getattr(settings, k)]
         if missing:
             print(f"live mode needs {', '.join(m.upper() for m in missing)} in .env", file=sys.stderr)

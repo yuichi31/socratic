@@ -18,6 +18,7 @@ import {
   IconX,
 } from "./Icons";
 import { Sidebar } from "./Sidebar";
+import { ModelProfilePill } from "./ModelProfilePill";
 import { LECTURE_READY_SLIDES } from "../progressive";
 
 interface Props {
@@ -392,6 +393,7 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
 
           <header className="home-hero">
             <span className="eyebrow">Interactive Seminar Studio</span>
+            <ModelProfilePill health={health} />
             <h1 className="home-title">What do you want to master today?</h1>
             <p className="home-sub muted">
               Build a lecture from a topic or your notes (why it matters, what you need to know first, worked

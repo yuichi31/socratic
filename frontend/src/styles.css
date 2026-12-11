@@ -3776,3 +3776,15 @@ button.on { background: var(--accent-solid); border-color: var(--accent-solid); 
   white-space: nowrap;
 }
 .filmstrip-thumb.extra { border-style: dashed; }
+
+/* Header pill: which test models are in use (free tier or cheap). */
+.pill-model {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
+  background: var(--panel-subtle);
+  color: var(--muted);
+  border: 1px dashed var(--line);
+  cursor: help;
+}

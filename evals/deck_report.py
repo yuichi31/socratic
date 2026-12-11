@@ -43,10 +43,11 @@ def markdown_table(results: Sequence[Mapping]) -> str:
     return "\n".join(rows)
 
 
-def report_markdown(results: Sequence[Mapping], summary: Mapping, *, stamp: str) -> str:
+def report_markdown(results: Sequence[Mapping], summary: Mapping, *, stamp: str, profile: str = "") -> str:
     lines = [
         f"# Lecture quality suite: {stamp}",
         "",
+    ] + ([f"{profile}", ""] if profile else []) + [
         f"Topics: {summary['topics']} (scored {summary['scored']}, failed {summary['failed']}). "
         f"Mean score {summary['mean_score']}, lowest {summary['min_score']}.",
         f"Totals: {summary['slides']} slides, {summary['fallbacks']} fallbacks, {summary['repaired']} repaired, "

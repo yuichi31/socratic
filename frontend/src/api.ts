@@ -278,6 +278,9 @@ export interface Health {
   llm_configured: boolean;
   speech_configured: boolean;
   models?: Record<string, string | null>;
+  /** Which model profile is running: free-tier key, cheap models, or the models in .env. */
+  model_profile?: "free" | "cheap" | "expensive";
+  free_tier?: boolean;
 }
 
 /** How the student rated a review card: it sets when the card comes back. */

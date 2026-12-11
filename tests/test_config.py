@@ -2,7 +2,8 @@ from backend.config import Settings
 
 
 def test_role_models_and_provider_override():
-    s = Settings(_env_file=None, teacher_fast_model="m-teach", qa_vision_provider="other")
+    # These tests check the configured mapping itself, so they opt into the expensive profile explicitly.
+    s = Settings(_env_file=None, model_profile="expensive", teacher_fast_model="m-teach", qa_vision_provider="other")
     assert s.model_for("teacher_fast") == "m-teach"
     assert s.model_for("deep_grader") is None
     assert s.provider_for("teacher_fast") == "gemini"

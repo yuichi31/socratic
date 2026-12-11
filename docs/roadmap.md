@@ -20,6 +20,8 @@ Offline checks: **452 backend tests** (including the real-browser render test), 
 
 ### Models (see `.env.example`; policy: newest stable model per role)
 
+Cheap is the default: without `--expensive`, every text role runs on `gemini-3.5-flash-lite`, or on the free tier when `GEMINI_API_KEY_FREE` is set (free mode keeps each role's model unless it has no free tier).
+
 | Slot | Model | Thinking | Paid price per 1M tokens (Dec 2026) |
 |---|---|---|---|
 | `teacher_fast` | `gemini-4-hydrogen` | low | $1.50 in / $7.50 out |

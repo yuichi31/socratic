@@ -33,6 +33,7 @@ import { BuildStatusLine } from "./BuildStatusLine";
 import { BUILD_POLL_MS, isPending, shouldPollBuild } from "../progressive";
 import { TranscriptPanel } from "./TranscriptPanel";
 import { WhiteboardDrawer } from "./WhiteboardDrawer";
+import { ModelProfilePill } from "./ModelProfilePill";
 
 // The Notes tab pulls in a Markdown renderer; load it on first use.
 const NotesPanel = lazy(() => import("./NotesPanel").then((m) => ({ default: m.NotesPanel })));
@@ -632,6 +633,8 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
           {session.speaking && <SoundWave className="mini" />}
           {MODE_LABEL[view.mode] ?? view.mode}
         </span>
+
+        <ModelProfilePill health={health} />
 
         {view.mode === "SOCRATIC_PROBE" && view.probeAttempts > 0 && (
           <span className="pill-attempt mono small">attempt {view.probeAttempts + 1}</span>
