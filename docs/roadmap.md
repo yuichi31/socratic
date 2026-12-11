@@ -11,11 +11,12 @@ _Last updated 2026-12-10. Owner: Yunqi. Update this file when a stage is finishe
 | Phase 3: job workers, Visual Worker, Scribe (notes + session summary), fact-check | Done 2026-12-09 (`docs/phase3_notes.md`) |
 | Phase 4: Hold-to-Talk (`Space`), cadence/speed slider, chat-app home + ~28% sidebar, one-shot prompt/notes deck generator, Zoom live annotations, inline visual chat/notes diagrams, subtopic mastery heatmap & readiness dashboard, professor-led Auto-flip (`L`), per-slide bullet notes (`SlideNotesBar`), and Manual/Auto AI note-taking toggle | Done 2026-12-09 (`docs/phase4_notes.md`) |
 | Phase 4b: lecture length presets (short/medium/long), two-step parallel planning, recap quizzes at chapter ends and breakpoints (MCQ + open-ended, new situations), professor-planned lecture authoring (why / prerequisites / objectives, per-slide HTML+SVG+MathML, browser render + audit + vision review + repair, background generation), professor-framed outline for uploaded decks, teaching notes in tutor context | Done 2026-12-10 (`docs/phase4b_notes.md`) |
+| Phase 5 (v2): numbers computed by code, slide quality log + fresh second attempt, saved plan + Redo slide, open the lecture once the first slides are ready, mid-session extra slides (5a), spaced-repetition review cards + Anki export, lecture quality suite (15 topics) | Built 2026-12-12, **not yet run with the real models** (`docs/phase5_notes.md`) |
 | Real API | Every model path verified with real calls (`scripts/live_check.py` 11/11; diagrams rendered in Chrome and checked) |
 | Full session in the real UI with the real API | **Not yet: the one-shot test (`docs/test_plan.md`)** |
 | Spec validation gate (two 30-minute sessions, 48-hour recall) | Not yet |
 
-Offline checks: **257 backend tests** (including the real-browser render test), **7/7 mock evals**, **9/9 mutants**, **33 frontend tests**, **11/11 UI smoke checks**.
+Offline checks: **452 backend tests** (including the real-browser render test), **7/7 mock evals**, **9/9 mutants**, **52 frontend tests**, **11/11 UI smoke checks**.
 
 ### Models (see `.env.example`; policy: newest stable model per role)
 

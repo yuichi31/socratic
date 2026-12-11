@@ -144,6 +144,20 @@ curl -s http://127.0.0.1:8000/api/projects/<project_id>/usage | python -m json.t
 
 Get `<project_id>` from `curl -s http://127.0.0.1:8000/api/projects`. Expect per-session cost and average first-audio latency; a 45-minute run should total roughly US$2–4.
 
+## 14. v2: fast start, quality, redo, extra slides, review cards
+
+| # | Do | Expect |
+|---|---|---|
+| 14.1 | Build a **Medium** lecture on a maths-heavy topic | The study view opens after the plan plus the first 3 slides (about 1–2 minutes); "Building the rest of the lecture · n / N ready" under the slides; unbuilt slides show "still being drawn"; Next waits on an unbuilt slide and continues by itself with Auto-flip on |
+| 14.2 | Open a worked-example slide | Its numbers are right; plots are smooth curves (computed points), not hand-drawn shapes |
+| 14.3 | `curl -s http://127.0.0.1:8000/api/projects/<id>/quality \| python -m json.tool` | `summary.computed` > 0, `clean_final_rate` close to 1, few fallbacks |
+| 14.4 | On any slide: **Redo slide**, type "simpler", Redo | "Redrawing slide…", then a new version of the same slide (different composition); the deck PDF download includes it |
+| 14.5 | Ask the professor "can you show another worked example of this?" | About a minute later an extra slide **5a** opens (pill "Extra slide 5a · … ← Back to slide 5"); the professor talks about it; it is in the filmstrip after slide 5 |
+| 14.6 | Dock → **Add a slide…** → "a diagram comparing X and Y" | Same as 14.5, without asking the tutor |
+| 14.7 | Get a recap MCQ wrong, then next day open **Due today** in the sidebar | Cards from slide check questions and your missed item; Space shows the answer, 1–4 rate; the button labels show the next interval |
+| 14.8 | `Course` → **Export to Anki (.tsv)**, import in Anki (Basic, tab-separated, allow HTML) | One note per card, tagged `socratic::<deck>` |
+| 14.9 | `uv run python scripts/deck_eval.py --topics btree-indexes` | `data/deck_eval/<timestamp>/report.md` with a score and `index.html` showing every slide |
+
 ## Reporting back
 
 For each failed step, record:
