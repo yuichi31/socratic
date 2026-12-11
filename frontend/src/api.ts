@@ -223,6 +223,41 @@ export interface Health {
   models?: Record<string, string | null>;
 }
 
+/** How the student rated a review card: it sets when the card comes back. */
+export type Rating = "again" | "hard" | "good" | "easy";
+export const RATINGS: Rating[] = ["again", "hard", "good", "easy"];
+
+export type ReviewSource = "slide_check" | "recap_miss" | "checkpoint_miss" | "exam_miss";
+
+/** A spaced-repetition card. The back is shown on request: review is practice, not a graded assessment. */
+export interface ReviewCard {
+  card_id: string;
+  project_id: string;
+  project_title: string;
+  chapter_id: string | null;
+  concept: string;
+  front: string;
+  back: string;
+  source: ReviewSource;
+  /** The wait each rating button would give, e.g. { good: "3d" }. */
+  previews: Record<Rating, string>;
+  due_at: string;
+  interval_days: number;
+  ease: number;
+  reps: number;
+  lapses: number;
+}
+
+export interface ReviewDue {
+  cards: ReviewCard[];
+  due_count: number;
+}
+
+export interface ReviewSummary {
+  due_total: number;
+  by_project: Record<string, number>;
+}
+
 const send = (method: string, body?: unknown): RequestInit => ({
   method,
   headers: body === undefined ? undefined : { "Content-Type": "application/json" },
@@ -320,6 +355,15 @@ export const api = {
     `/api/projects/${enc(projectId)}/export/slides.html`,
   exportNotesUrl: (projectId: string) =>
     `/api/projects/${enc(projectId)}/export/notes.md`,
+  reviewDue: (projectId?: string | null, limit = 20) => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (projectId) params.set("project_id", projectId);
+    return fetch(`/api/review/due?${params}`).then((r) => json<ReviewDue>(r));
+  },
+  gradeCard: (cardId: string, rating: Rating) =>
+    fetch(`/api/review/cards/${enc(cardId)}/grade`, send("POST", { rating })).then((r) => json<ReviewCard>(r)),
+  reviewSummary: () => fetch("/api/review/summary").then((r) => json<ReviewSummary>(r)),
+  ankiUrl: (projectId: string) => `/api/projects/${enc(projectId)}/export/anki.tsv`,
   sessionUrl: (projectId: string) => {
     const scheme = location.protocol === "https:" ? "wss" : "ws";
     return `${scheme}://${location.host}/api/session?project_id=${encodeURIComponent(projectId)}`;

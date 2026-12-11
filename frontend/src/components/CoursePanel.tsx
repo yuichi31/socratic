@@ -9,6 +9,7 @@ import {
   type PublicAssignment,
   type ReadinessSummary,
 } from "../api";
+import { DeckReviewLinks } from "./DeckReviewLinks";
 import { IconAlertCircle, IconCheckCircle } from "./Icons";
 
 interface Props {
@@ -155,6 +156,8 @@ export function CoursePanel(props: Props) {
 
         <p className="readiness-action small">{readiness.recommended_action}</p>
       </div>
+
+      <DeckReviewLinks projectId={project.project_id} title={project.title} />
 
       {project.brief && (
         <BriefSection
