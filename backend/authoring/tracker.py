@@ -28,13 +28,13 @@ READY_SLIDES = 3  # the lecture opens once this many leading slides are saved (o
 @dataclass
 class Generation:
     generation_id: str
+    kind: str = "deck"  # deck (plan and every slide) | slide (one redo) | extra (an extra slide)
     stage: str = "queued"  # queued | planning | writing | saving | done | failed
     done: int = 0
     total: int = 0
     message: str = "Starting"
     project_id: Optional[str] = None
     error: Optional[str] = None
-    kind: str = "deck"  # deck (plan and every slide) | slide (one redo)
     # A deck is ready to open once its leading slides are saved: the project exists and the student can
     # start, while the rest of the slides are still being drawn. ready_slides is that contiguous prefix.
     ready: bool = False

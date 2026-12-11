@@ -12,7 +12,9 @@ from datetime import datetime, timezone
 from typing import Optional, Sequence
 
 from backend.curriculum.models import Assignment
-from backend.state.models import ConceptMastery, Depth, Misconception, NotesMode, ProjectState, SyllabusNode
+from backend.state.models import (
+    ConceptMastery, Depth, ExtraSlide, Misconception, NotesMode, ProjectState, SyllabusNode,
+)
 
 MASTERY_THRESHOLD = 0.8  # checkpoint score at or above this masters the chapter
 DEPTHS: tuple[Depth, ...] = ("intuition", "implementation", "math")
@@ -244,3 +246,19 @@ def chapter_mastery_evidence(project: ProjectState, graded: Assignment) -> Optio
             return None
         scores.append(done[-1].score or 0.0)
     return sum(scores) / len(scores)
+
+
+MAX_EXTRA_SLIDES = 40  # a lecture that makes this many extra slides is better served by a new deck
+
+
+def record_extra_slide(project: ProjectState, extra: ExtraSlide) -> None:
+    """Keep an extra slide, dropping the oldest extras once the cap is reached."""
+    project.extra_slides = (project.extra_slides + [extra])[-MAX_EXTRA_SLIDES:]
+
+
+def remove_extra_slide(project: ProjectState, extra_id: str) -> Optional[ExtraSlide]:
+    """Remove one extra slide; returns it, or None when there is no such extra."""
+    found = next((e for e in project.extra_slides if e.extra_id == extra_id), None)
+    if found is not None:
+        project.extra_slides = [e for e in project.extra_slides if e.extra_id != extra_id]
+    return found

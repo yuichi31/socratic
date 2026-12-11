@@ -3760,3 +3760,19 @@ button.on { background: var(--accent-solid); border-color: var(--accent-solid); 
   color: var(--muted);
   white-space: nowrap;
 }
+
+/* --- extra slides: the header pill over an open extra, and extras in the filmstrip --- */
+.extra-pill {
+  position: absolute;
+  top: 0.72rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0.5rem 0.3rem 0.8rem;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+.filmstrip-thumb.extra { border-style: dashed; }

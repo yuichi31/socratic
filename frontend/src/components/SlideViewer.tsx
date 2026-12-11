@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { api, type Chapter } from "../api";
+import { api, type Chapter, type ExtraSlideInfo } from "../api";
 import type { SlideAnnotation } from "../protocol";
 import { isPending } from "../progressive";
+import { extrasAfter, filmstripEntries } from "../extraSlides";
 import { withVersion, type RedoDone } from "../slideRedo";
 import {
   IconChevronLeft,
@@ -14,6 +15,7 @@ import {
   IconPen,
   IconSparkles,
 } from "./Icons";
+import { AddSlideControl } from "./AddSlideControl";
 import { RedoSlideControl } from "./RedoSlideControl";
 import { SlideAnnotator } from "./SlideAnnotator";
 
@@ -44,6 +46,14 @@ interface Props {
   onToggleFocus?: () => void;
   /** Called after a redone slide is saved, so the parent can reload the deck's slide metadata. */
   onSlideRebuilt?: () => void;
+  /** Extra slides made after deck slides (interleaved in the filmstrip as "5a", "5b"). */
+  extras?: ExtraSlideInfo[];
+  /** The extra slide the student has open, shown instead of the deck slide. */
+  openExtra?: ExtraSlideInfo | null;
+  onOpenExtra?: (extra: ExtraSlideInfo) => void;
+  onCloseExtra?: () => void;
+  /** Called when an "Add a slide" request finishes, with the new extra (if it could be found). */
+  onExtraAdded?: (extra: ExtraSlideInfo | undefined) => void;
 }
 
 /**
@@ -75,6 +85,11 @@ export function SlideViewer({
   onToggleFilmstrip,
   onToggleFocus,
   onSlideRebuilt,
+  extras = [],
+  openExtra = null,
+  onOpenExtra,
+  onCloseExtra,
+  onExtraAdded,
 }: Props) {
   const imgRef = useRef<HTMLImageElement>(null);
   const prevIndexRef = useRef(index);
@@ -90,6 +105,9 @@ export function SlideViewer({
   const drawing = isPending(index, pendingSlides);
   const slideHasHtml = Boolean(slideMeta?.has_html);
   const slideHasSvg = Boolean(slideMeta?.has_svg);
+  const openLabel = openExtra
+    ? extrasAfter(extras, openExtra.after_index).find((x) => x.extra.extra_id === openExtra.extra_id)?.label
+    : undefined;
 
   /** The slide image, cache-busted once that slide has been redrawn in this viewer. */
   const imageSrc = (i: number) => withVersion(api.slideUrl(projectId, i), rebuilt?.index === i ? rebuilt.version : 0);
@@ -203,7 +221,7 @@ export function SlideViewer({
       <div className="slide-frame">
         {total > 0 ? (
           <>
-            {drawing ? (
+            {drawing && !openExtra ? (
               <div className="slide-pending glass-surface" role="status" aria-live="polite">
                 <span className="slide-pending-spinner" aria-hidden="true" />
                 <p>Slide {index + 1} is still being drawn…</p>
@@ -211,11 +229,23 @@ export function SlideViewer({
             ) : (
               <img
                 ref={imgRef}
-                key={`${projectId}:${index}`}
+                key={`${projectId}:${index}:${openExtra?.extra_id ?? ""}`}
                 className={`slide-img dir-${dir}`}
-                src={imageSrc(index)}
-                alt={`Slide ${index + 1}`}
+                src={openExtra ? api.extraSlideUrl(projectId, openExtra.extra_id) : imageSrc(index)}
+                alt={openExtra ? `Extra slide ${openLabel ?? ""}: ${openExtra.title}` : `Slide ${index + 1}`}
               />
+            )}
+            {openExtra && (
+              <div className="extra-pill glass-pill" role="status">
+                <span>
+                  Extra slide {openLabel} · {openExtra.title}
+                </span>
+                {onCloseExtra && (
+                  <button type="button" className="autoflip-btn" onClick={onCloseExtra}>
+                    ← Back to slide {index + 1}
+                  </button>
+                )}
+              </div>
             )}
             {!annotating && total > 1 && (
               <>
@@ -273,26 +303,46 @@ export function SlideViewer({
 
       {filmstripOpen && total > 1 && (
         <div className="filmstrip glass-surface" role="region" aria-label="Slide filmstrip">
-          {Array.from({ length: total }, (_, i) => (
-            <button
-              key={i}
-              ref={(el) => {
-                thumbRefs.current[i] = el;
-              }}
-              type="button"
-              className={i === index ? "filmstrip-thumb active" : "filmstrip-thumb"}
-              onClick={() => onNavigate(i)}
-              aria-label={`Jump to slide ${i + 1}`}
-              aria-current={i === index ? "page" : undefined}
-            >
-              {isPending(i, pendingSlides) ? (
-                <span className="filmstrip-pending" aria-hidden="true" />
-              ) : (
-                <img src={imageSrc(i)} alt="" loading="lazy" />
-              )}
-              <span className="filmstrip-num mono">{i + 1}</span>
-            </button>
-          ))}
+          {filmstripEntries(total, extras).map((entry) => {
+            if (entry.kind === "extra") {
+              const active = openExtra?.extra_id === entry.extra.extra_id;
+              return (
+                <button
+                  key={entry.extra.extra_id}
+                  type="button"
+                  className={active ? "filmstrip-thumb extra active" : "filmstrip-thumb extra"}
+                  onClick={() => onOpenExtra?.(entry.extra)}
+                  aria-label={`Open extra slide ${entry.label}: ${entry.extra.title}`}
+                  aria-current={active ? "page" : undefined}
+                >
+                  <img src={api.extraSlideUrl(projectId, entry.extra.extra_id)} alt="" loading="lazy" />
+                  <span className="filmstrip-num mono">{entry.label}</span>
+                </button>
+              );
+            }
+            const i = entry.index;
+            const active = i === index && !openExtra;
+            return (
+              <button
+                key={`deck-${i}`}
+                ref={(el) => {
+                  thumbRefs.current[i] = el;
+                }}
+                type="button"
+                className={active ? "filmstrip-thumb active" : "filmstrip-thumb"}
+                onClick={() => onNavigate(i)}
+                aria-label={`Jump to slide ${i + 1}`}
+                aria-current={active ? "page" : undefined}
+              >
+                {isPending(i, pendingSlides) ? (
+                  <span className="filmstrip-pending" aria-hidden="true" />
+                ) : (
+                  <img src={imageSrc(i)} alt="" loading="lazy" />
+                )}
+                <span className="filmstrip-num mono">{i + 1}</span>
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -390,6 +440,10 @@ export function SlideViewer({
 
         {slideHasHtml && total > 0 && (
           <RedoSlideControl projectId={projectId} index={index} onRedrawn={handleRedrawn} />
+        )}
+
+        {total > 0 && onExtraAdded && (
+          <AddSlideControl projectId={projectId} index={index} onAdded={onExtraAdded} />
         )}
 
         {total > 0 && (

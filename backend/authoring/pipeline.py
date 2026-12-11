@@ -106,10 +106,13 @@ async def build_one_slide(
     *,
     avoid: Optional[Sequence[str]] = None,
     request: str = "",
+    page_label: Optional[str] = None,
 ) -> BuiltSlide:
     """Rebuild one slide of a saved plan. ``avoid`` are the problems its current version had, so the
-    author takes a different composition; ``request`` is the student's own words (e.g. "simpler")."""
-    return await _build_slide(router, renderer, plan, index, avoid=tuple(avoid or ()), request=request.strip())
+    author takes a different composition; ``request`` is the student's own words (e.g. "simpler").
+    ``page_label`` replaces the footer counter, for slides outside the numbered deck."""
+    return await _build_slide(router, renderer, plan, index, avoid=tuple(avoid or ()), request=request.strip(),
+                              page_label=page_label)
 
 
 # what the tutor and the course view get out of the plan

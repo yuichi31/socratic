@@ -206,4 +206,6 @@ class JobRegistry:
             return f"fact_check_slide on slide {job.payload['slide_index']}"
         if job.kind == "draw_diagram" and "format" in job.payload:
             return f"draw_diagram ({job.payload['format']})"
+        if job.kind == "make_slide" and "after_slide" in job.payload:
+            return f"make_slide after slide {job.payload['after_slide'] + 1}"
         return job.kind

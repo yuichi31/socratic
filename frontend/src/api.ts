@@ -67,6 +67,8 @@ export interface CourseBrief {
 
 export interface GenerationStatus {
   generation_id: string;
+  /** deck (plan and every slide) | slide (one redo) | extra (an extra slide): what the generation was for. */
+  kind?: "deck" | "slide" | "extra";
   stage: "queued" | "planning" | "writing" | "saving" | "done" | "failed";
   done: number;
   total: number;
@@ -74,7 +76,6 @@ export interface GenerationStatus {
   project_id: string | null;
   error: string | null;
   elapsed_s: number;
-  kind?: "deck" | "slide";
   /** The lecture can open: its first slides are saved, while the rest may still be drawn. */
   ready?: boolean;
   ready_slides?: number;
@@ -163,7 +164,18 @@ export interface DeckQuality {
   slides: SlideQuality[];
 }
 
+/** An extra slide made mid-session, shown after deck slide ``after_index`` (0-based) as "<n>a", "<n>b"... */
+export interface ExtraSlideInfo {
+  extra_id: string;
+  after_index: number;
+  request: string;
+  title: string;
+  role: string;
+  created_at: string;
+}
+
 export interface ProjectDetail extends ProjectSummary {
+  extra_slides?: ExtraSlideInfo[];
   slides: { index: number; text: string; has_html?: boolean; has_svg?: boolean }[];
   rolling_summary: string;
   open_misconceptions: number;
@@ -384,6 +396,11 @@ export const api = {
     fetch(`/api/projects/${enc(id)}/slides/${slideIndex}/redo`, send("POST", { request })).then((r) =>
       json<{ generation_id: string }>(r),
     ),
+  /** Starts making an extra slide after deck slide ``afterIndex`` in the background; poll generationStatus. */
+  createExtra: (id: string, afterIndex: number, request: string) =>
+    fetch(`/api/projects/${enc(id)}/extras`, send("POST", { after_index: afterIndex, request })).then((r) =>
+      json<{ generation_id: string }>(r),
+    ),
   /** Per-slide build records and their summary (empty for uploaded decks). */
   slideQuality: (id: string) => fetch(`/api/projects/${enc(id)}/quality`).then((r) => json<DeckQuality>(r)),
   saveSlideNotes: (id: string, slideIndex: number, bullets: string[]) =>
@@ -395,6 +412,8 @@ export const api = {
       json<{ notes_mode: "auto" | "manual" }>(r),
     ),
   usage: (id: string) => fetch(`/api/projects/${enc(id)}/usage`).then((r) => json<ProjectUsage>(r)),
+  extraSlideUrl: (projectId: string, extraId: string) =>
+    `/api/projects/${enc(projectId)}/extras/${enc(extraId)}.png`,
   slideUrl: (projectId: string, index: number, download = false) =>
     `/api/projects/${enc(projectId)}/slides/${index}.png${download ? "?download=1" : ""}`,
   slideHtmlUrl: (projectId: string, index: number, download = false) =>

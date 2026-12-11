@@ -31,7 +31,8 @@ DIRECTIVES: dict[str, str] = {
         "Teach your current slide directly in first person in 2 or 3 crisp spoken sentences with one brief concrete example (under 55 words).\n"
         "Use annotate_slide to circle, box, highlight, or point directly at key terms/equations on the slide as you explain.\n"
         "If a claim on the slide looks outdated or wrong, call fact_check_slide and keep teaching.\n"
-        "If a picture would help, call draw_diagram. You may close with one short check question."
+        "If a picture would help, call draw_diagram. If the student asks to see something the deck doesn't show, call make_slide and keep teaching.\n"
+        "You may close with one short check question."
     ),
     "SOCRATIC_PROBE": (
         "[DIRECTIVE: SOCRATIC_PROBE]\n"

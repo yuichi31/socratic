@@ -20,9 +20,10 @@ degrades to text instead of stopping. If a model call fails before anything
 was said, the error carries ``retry_text`` so the browser can offer "Try again".
 
 Background work (Phase 3), through ``services.jobs``:
-  * the Teacher's async tools (draw_diagram, fact_check_slide) run while it talks;
-    this session is the jobs' browser channel (``request_render`` / ``show_diagram``)
-    and forwards every status change as a ``job`` message;
+  * the Teacher's async tools (draw_diagram, fact_check_slide, make_slide) run while it talks;
+    this session is the jobs' browser channel (``request_render`` / ``show_diagram`` /
+    ``show_extra_slide``) and forwards every status change as a ``job`` message. While the student
+    has an extra slide open, a turn is about that slide: its PNG and context replace the deck slide's;
   * the Scribe takes notes every few turns and on chapter changes, and writes
     the rolling summary when the session closes.
 
@@ -50,7 +51,7 @@ from backend.llm.router import ModelCallError
 from backend.services import Services
 from backend.speech.base import SpeechError
 from backend.speech.cadence import VALID_VOICES, style_for_cadence
-from backend.state.models import Diagram, NotesMode, ProjectState, SessionState, TutorMode
+from backend.state.models import Diagram, ExtraSlide, NotesMode, ProjectState, SessionState, TutorMode
 from backend.telemetry import TurnTimings, tag
 from backend.voice import protocol as p
 from backend.voice.timeline import SpokenTimeline
@@ -207,6 +208,7 @@ class VoiceSession:
         previous = self.session.active_chapter_id
         previous_slide = self.session.current_slide_index
         self.session.current_slide_index = index
+        self._sync_viewing_extra()
         chapter = self.project.chapter_for_slide(index)
         self.session.active_chapter_id = chapter.chapter_id if chapter else None
         self.services.state.update_project(
@@ -290,6 +292,21 @@ class VoiceSession:
 
         await self._begin_turn(system_note, announce=False)
 
+    async def on_view_extra(self, extra_id: Optional[str]) -> None:
+        """The student opened (or closed, with None) an extra slide. An extra is only open on the slide it follows."""
+        if extra_id is None:
+            self.session.viewing_extra_id = None
+            return
+        self._refresh_project()
+        extra = next((e for e in self.project.extra_slides if e.extra_id == extra_id), None)
+        if extra is None:
+            await self.send(p.ErrorMessage(message=f"no extra slide {extra_id!r}"))
+            return
+        if extra.after_index != self.session.current_slide_index:
+            await self.send(p.ErrorMessage(message=f"that extra slide follows slide {extra.after_index + 1}"))
+            return
+        self.session.viewing_extra_id = extra_id
+
     async def on_diagram_rendered(self, job_id: str, attempt: int, png: Optional[bytes], error: Optional[str]) -> None:
         future = self._renders.get((job_id, attempt))
         if future is not None and not future.done():
@@ -330,6 +347,9 @@ class VoiceSession:
                            slide_index=diagram.slide_index, format=diagram.format, source=diagram.source,
                            title=diagram.title, caption=diagram.caption)
         )
+
+    async def show_extra_slide(self, extra: ExtraSlide) -> None:
+        await self.send(p.ExtraSlideReady(extra_id=extra.extra_id, after_index=extra.after_index, title=extra.title))
 
     async def _on_job(self, job: Job) -> None:
         await self.send(
@@ -394,7 +414,11 @@ class VoiceSession:
         slide = self.services.slides.get(self.session.user_id, self.session.project_id, idx)
         prev_slide = self.services.slides.get(self.session.user_id, self.session.project_id, idx - 1) if idx > 0 else None
         next_slide = self.services.slides.get(self.session.user_id, self.session.project_id, idx + 1)
-        slide_png = self.services.slides.png(slide) if slide else None
+        extra = self._viewed_extra()
+        if extra is not None:  # the student has an extra slide open: that is what the tutor sees
+            slide_png = self.services.storage.load_bytes(extra.image_key)
+        else:
+            slide_png = self.services.slides.png(slide) if slide else None
         whiteboard, summary = self._whiteboard_png, self._whiteboard_summary
         self._whiteboard_summary = None  # a summary describes one snapshot; send it once
         timings = self._timings
@@ -414,8 +438,9 @@ class VoiceSession:
             try:
                 async for event in self.agent.stream_turn(
                     self.project, self.session, user_text, slide_png, whiteboard, summary,
-                    slide_text=slide.text if slide else None,
-                    teaching_notes=slide.teaching_notes if slide else None,
+                    slide_text=extra.text if extra else (slide.text if slide else None),
+                    teaching_notes=None if extra else (slide.teaching_notes if slide else None),
+                    on_screen_extra=extra,
                     prev_slide_summary=_one_line(prev_slide),
                     next_slide_summary=_one_line(next_slide),
                     deck_outline=deck_outline,
@@ -433,6 +458,7 @@ class VoiceSession:
                     elif isinstance(event, SlideChangeEvent):
                         self._covered_slides.add(event.slide_index)
                         self._refresh_project()
+                        self._sync_viewing_extra()
                         self._prepare_recap(event.slide_index)
                         await self._send_state()
                     else:
@@ -602,6 +628,18 @@ class VoiceSession:
 
     def _refresh_project(self) -> None:
         self.project = self.services.state.get_project(self.session.user_id, self.session.project_id)
+
+    def _viewed_extra(self) -> Optional[ExtraSlide]:
+        """The extra slide the student has open, if it still exists."""
+        if self.session.viewing_extra_id is None:
+            return None
+        return next((e for e in self.project.extra_slides if e.extra_id == self.session.viewing_extra_id), None)
+
+    def _sync_viewing_extra(self) -> None:
+        """Moving to another slide closes an open extra: it only makes sense on the slide it follows."""
+        extra = self._viewed_extra()
+        if self.session.viewing_extra_id is not None and (extra is None or extra.after_index != self.session.current_slide_index):
+            self.session.viewing_extra_id = None
 
     async def _cancel_running(self) -> None:
         if self._task and not self._task.done():

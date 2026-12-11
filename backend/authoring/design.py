@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import html
 import re
+from typing import Optional
 
 SLIDE_W, SLIDE_H = 1600, 900
 FOOTER_H = 44  # the strip the shell reserves for the deck title and slide number
@@ -58,14 +59,19 @@ BASE_CSS = (
 )
 
 
-def page_html(fragment: str, *, deck_title: str, chapter: str, index: int, total: int) -> str:
-    """A complete HTML document for one slide: shell, design system, authored content, footer."""
+def page_html(fragment: str, *, deck_title: str, chapter: str, index: int, total: int,
+              label: Optional[str] = None) -> str:
+    """A complete HTML document for one slide: shell, design system, authored content, footer.
+
+    ``label`` replaces the "n / N" counter, for slides that are not part of the numbered deck
+    (an extra slide reads "Extra · after 5")."""
     left = html.escape(deck_title + (f"  ·  {chapter}" if chapter else ""))
+    counter = html.escape(label) if label is not None else f"{index + 1} / {total}"
     return (
         "<!DOCTYPE html><html><head><meta charset='utf-8'>"
         f"<style>{BASE_CSS}</style></head><body>"
         f"<div class='slide-frame'><div class='slide'>{fragment}</div>"
-        f"<div class='slide-footer'><span>{left}</span><span>{index + 1} / {total}</span></div>"
+        f"<div class='slide-footer'><span>{left}</span><span>{counter}</span></div>"
         "</div></body></html>"
     )
 

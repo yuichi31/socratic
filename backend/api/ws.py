@@ -90,5 +90,7 @@ async def dispatch(voice: VoiceSession, message) -> None:
     elif isinstance(message, p.DiagramRendered):
         png = base64.b64decode(message.png, validate=True) if message.png else None
         await voice.on_diagram_rendered(message.job_id, message.attempt, png, message.error)
+    elif isinstance(message, p.ViewExtra):
+        await voice.on_view_extra(message.extra_id)
     else:  # pragma: no cover - the union is exhaustive
         raise ValueError(f"unhandled message {message!r}")
