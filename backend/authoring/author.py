@@ -8,6 +8,10 @@ design system's tokens, and composes the layout that fits.
 
 ``repair_slide`` sends a rendered slide's audit (overflow, overlaps, small
 text, sparse canvas) back to the author once, with the previous HTML.
+
+When a slide's numbers were computed by running code (``compute.py``), the
+author, repair and review prompts carry them as ``SlideFacts``; the author
+must use them verbatim. Without facts the prompts are unchanged.
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
+from backend.authoring.compute import SlideFacts, facts_brief, facts_only
 from backend.authoring.design import CONTENT_H, SLIDE_W
 from backend.authoring.plan import LecturePlan, PlannedSlide
 from backend.llm.router import ModelRouter
@@ -149,10 +154,17 @@ def _slide_brief(plan: LecturePlan, slide: PlannedSlide) -> str:
     return "\n".join(lines)
 
 
-def author_prompt(plan: LecturePlan, index: int) -> str:
+def _numbers_part(facts: Optional[SlideFacts]) -> list[str]:
+    """The verified numbers as one prompt block, or nothing when the slide was not computed."""
+    brief = facts_brief(facts) if facts is not None else ""
+    return [brief] if brief else []
+
+
+def author_prompt(plan: LecturePlan, index: int, facts: Optional[SlideFacts] = None) -> str:
     return "\n\n".join([
         _deck_context(plan, index),
         _slide_brief(plan, plan.slides[index]),
+        *_numbers_part(facts),
         DESIGN_BRIEF,
         "Return JSON: {\"html\": \"<the slide fragment>\"}.",
     ])
@@ -174,7 +186,7 @@ REVIEW_SCHEMA = {
 REVIEW_ROLE = "qa_vision"
 
 
-def review_prompt(plan: LecturePlan, index: int) -> str:
+def review_prompt(plan: LecturePlan, index: int, facts: Optional[SlideFacts] = None) -> str:
     slide = plan.slides[index]
     calm = slide.role in ("title", "intro", "overview", "section_intro", "summary")
     spacing_note = (
@@ -182,6 +194,13 @@ def review_prompt(plan: LecturePlan, index: int) -> str:
         "flag blank/broken areas, not clean breathing room."
         if calm
         else " Flag large awkward empty blocks only if the slide looks unfinished or unbalanced."
+    )
+    # Only the values are shown here: the reviewer checks the slide's numbers against them, not the plot points.
+    computed = (
+        f"These numbers were computed by code: {facts_only(facts)}. List any number on the slide that contradicts "
+        "them as a problem. "
+        if facts is not None and facts.facts
+        else ""
     )
     return (
         f"This is slide {index + 1} (role: {slide.role}) of a lecture on \"{plan.title}\", rendered exactly as "
@@ -191,33 +210,41 @@ def review_prompt(plan: LecturePlan, index: int) -> str:
         "edge; arrows that point at nothing or the wrong thing; text too small to read; cramped walls of text;"
         + spacing_note
         + " Anything factually or numerically wrong on the slide; or a visual that does not match its label. "
-        "Say exactly where each defect is (which label, which box). "
+        + computed
+        + "Say exactly where each defect is (which label, which box). "
         "pass=true when nothing needs fixing. fix: concrete edits to make, in one paragraph."
     )
 
 
-async def review_slide(router: ModelRouter, plan: LecturePlan, index: int, png: bytes) -> SlideReview:
+async def review_slide(
+    router: ModelRouter, plan: LecturePlan, index: int, png: bytes, facts: Optional[SlideFacts] = None
+) -> SlideReview:
     return await generate_json(
-        router, REVIEW_ROLE, [TextPart(text=review_prompt(plan, index)), ImagePart(data=png, label="rendered slide")],
+        router, REVIEW_ROLE,
+        [TextPart(text=review_prompt(plan, index, facts)), ImagePart(data=png, label="rendered slide")],
         REVIEW_SCHEMA, SlideReview, purpose="deck.review",
     )
 
 
-async def author_slide(router: ModelRouter, plan: LecturePlan, index: int) -> str:
+async def author_slide(
+    router: ModelRouter, plan: LecturePlan, index: int, facts: Optional[SlideFacts] = None
+) -> str:
     result = await generate_json(
-        router, AUTHOR_ROLE, [TextPart(text=author_prompt(plan, index))], AUTHOR_SCHEMA, AuthoredSlide,
+        router, AUTHOR_ROLE, [TextPart(text=author_prompt(plan, index, facts))], AUTHOR_SCHEMA, AuthoredSlide,
         system=AUTHOR_SYSTEM, purpose="deck.author",
     )
     return result.html
 
 
 async def repair_slide(
-    router: ModelRouter, plan: LecturePlan, index: int, html: str, issues: list[str], png: Optional[bytes] = None
+    router: ModelRouter, plan: LecturePlan, index: int, html: str, issues: list[str], png: Optional[bytes] = None,
+    facts: Optional[SlideFacts] = None,
 ) -> str:
     """One revision of a slide whose render failed the layout audit."""
     parts: list = [TextPart(text="\n\n".join([
         _deck_context(plan, index),
         _slide_brief(plan, plan.slides[index]),
+        *_numbers_part(facts),
         DESIGN_BRIEF,
         "Your previous HTML for this slide rendered with these problems (measured in a real browser):",
         "\n".join(f"- {issue}" for issue in issues),
