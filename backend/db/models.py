@@ -55,6 +55,19 @@ class SlideRecord(SQLModel, table=True):
     teaching_notes: str = Field(default="", sa_column=Column(Text, nullable=False, server_default=""))
 
 
+class SlideQualityRecord(SQLModel, table=True):
+    """How one generated slide's build went (``authoring/quality.py``). Replaced when the slide is redone."""
+
+    __tablename__ = "slide_quality"
+
+    user_id: str = Field(default="local", primary_key=True)
+    project_id: str = Field(primary_key=True)
+    slide_index: int = Field(primary_key=True)
+    generation_id: Optional[str] = None  # the generation that built or last redid the slide
+    created_at: str = ""  # ISO-8601 UTC
+    data: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+
+
 class ModelCallRecord(SQLModel, table=True):
     """One model or speech call: who made it, what it cost, how long it took."""
 

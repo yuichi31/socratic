@@ -14,7 +14,7 @@ import re
 from typing import Callable, Optional, Sequence
 
 from backend.authoring.design import BASE_CSS, SLIDE_H, SLIDE_W, TOKENS_CSS, sanitize_fragment
-from backend.authoring.pipeline import MAX_FOOTER_TITLE
+from backend.authoring.slide_build import MAX_FOOTER_TITLE
 from backend.ingestion.slides import Slide
 from backend.state.models import ProjectState
 from backend.storage.base import StorageBackend

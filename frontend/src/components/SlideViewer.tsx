@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { api, type Chapter } from "../api";
 import type { SlideAnnotation } from "../protocol";
+import { withVersion, type RedoDone } from "../slideRedo";
 import {
   IconChevronLeft,
   IconChevronRight,
@@ -12,6 +13,7 @@ import {
   IconPen,
   IconSparkles,
 } from "./Icons";
+import { RedoSlideControl } from "./RedoSlideControl";
 import { SlideAnnotator } from "./SlideAnnotator";
 
 interface Props {
@@ -37,6 +39,8 @@ interface Props {
   onClearProfessorAnnotations?: () => void;
   onToggleFilmstrip?: () => void;
   onToggleFocus?: () => void;
+  /** Called after a redone slide is saved, so the parent can reload the deck's slide metadata. */
+  onSlideRebuilt?: () => void;
 }
 
 /**
@@ -66,6 +70,7 @@ export function SlideViewer({
   onClearProfessorAnnotations,
   onToggleFilmstrip,
   onToggleFocus,
+  onSlideRebuilt,
 }: Props) {
   const imgRef = useRef<HTMLImageElement>(null);
   const prevIndexRef = useRef(index);
@@ -75,10 +80,19 @@ export function SlideViewer({
   const [draggingScrubber, setDraggingScrubber] = useState(false);
   const [hoverInfo, setHoverInfo] = useState<{ idx: number; pct: number } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [rebuilt, setRebuilt] = useState<RedoDone | null>(null);
 
   const slideMeta = slidesMeta.find((s) => s.index === index);
   const slideHasHtml = Boolean(slideMeta?.has_html);
   const slideHasSvg = Boolean(slideMeta?.has_svg);
+
+  /** The slide image, cache-busted once that slide has been redrawn in this viewer. */
+  const imageSrc = (i: number) => withVersion(api.slideUrl(projectId, i), rebuilt?.index === i ? rebuilt.version : 0);
+
+  const handleRedrawn = (i: number) => {
+    setRebuilt((prev) => ({ index: i, version: (prev?.version ?? 0) + 1 }));
+    onSlideRebuilt?.();
+  };
 
   useEffect(() => {
     setExportOpen(false);
@@ -188,7 +202,7 @@ export function SlideViewer({
               ref={imgRef}
               key={`${projectId}:${index}`}
               className={`slide-img dir-${dir}`}
-              src={api.slideUrl(projectId, index)}
+              src={imageSrc(index)}
               alt={`Slide ${index + 1}`}
             />
             {!annotating && total > 1 && (
@@ -259,7 +273,7 @@ export function SlideViewer({
               aria-label={`Jump to slide ${i + 1}`}
               aria-current={i === index ? "page" : undefined}
             >
-              <img src={api.slideUrl(projectId, i)} alt="" loading="lazy" />
+              <img src={imageSrc(i)} alt="" loading="lazy" />
               <span className="filmstrip-num mono">{i + 1}</span>
             </button>
           ))}
@@ -350,6 +364,10 @@ export function SlideViewer({
           <button type="button" className="ghost small narrate-btn" onClick={onNarrate} title="Have the professor explain this slide now">
             <IconSparkles size={14} /> Narrate
           </button>
+        )}
+
+        {slideHasHtml && total > 0 && (
+          <RedoSlideControl projectId={projectId} index={index} onRedrawn={handleRedrawn} />
         )}
 
         {total > 0 && (

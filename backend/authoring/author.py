@@ -12,11 +12,14 @@ text, sparse canvas) back to the author once, with the previous HTML.
 When a slide's numbers were computed by running code (``compute.py``), the
 author, repair and review prompts carry them as ``SlideFacts``; the author
 must use them verbatim. Without facts the prompts are unchanged.
+
+``author_slide`` can also be told which problems a previous version had, so a
+fresh attempt picks a different composition instead of patching the old one.
 """
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Sequence
 
 from pydantic import BaseModel, Field
 
@@ -160,14 +163,19 @@ def _numbers_part(facts: Optional[SlideFacts]) -> list[str]:
     return [brief] if brief else []
 
 
-def author_prompt(plan: LecturePlan, index: int, facts: Optional[SlideFacts] = None) -> str:
-    return "\n\n".join([
-        _deck_context(plan, index),
-        _slide_brief(plan, plan.slides[index]),
-        *_numbers_part(facts),
-        DESIGN_BRIEF,
-        "Return JSON: {\"html\": \"<the slide fragment>\"}.",
-    ])
+def author_prompt(
+    plan: LecturePlan, index: int, facts: Optional[SlideFacts] = None, avoid: Sequence[str] = (), request: str = ""
+) -> str:
+    parts = [_deck_context(plan, index), _slide_brief(plan, plan.slides[index]), *_numbers_part(facts), DESIGN_BRIEF]
+    if avoid:
+        parts.append(
+            f"A previous version of this slide failed review: {'; '.join(avoid)}. "
+            "Choose a DIFFERENT composition; don't patch the old one."
+        )
+    if request.strip():  # a student's redo request, e.g. "simpler" or "use a different example"
+        parts.append(f"The student asked: {request.strip()}")
+    parts.append("Return JSON: {\"html\": \"<the slide fragment>\"}.")
+    return "\n\n".join(parts)
 
 
 class SlideReview(BaseModel):
@@ -227,10 +235,12 @@ async def review_slide(
 
 
 async def author_slide(
-    router: ModelRouter, plan: LecturePlan, index: int, facts: Optional[SlideFacts] = None
+    router: ModelRouter, plan: LecturePlan, index: int, facts: Optional[SlideFacts] = None, *,
+    avoid: Sequence[str] = (), request: str = "",
 ) -> str:
     result = await generate_json(
-        router, AUTHOR_ROLE, [TextPart(text=author_prompt(plan, index, facts))], AUTHOR_SCHEMA, AuthoredSlide,
+        router, AUTHOR_ROLE, [TextPart(text=author_prompt(plan, index, facts, avoid, request))], AUTHOR_SCHEMA,
+        AuthoredSlide,
         system=AUTHOR_SYSTEM, purpose="deck.author",
     )
     return result.html

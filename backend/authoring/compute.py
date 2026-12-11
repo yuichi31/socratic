@@ -180,9 +180,11 @@ def parse_facts(text: str) -> Optional[SlideFacts]:
         payload = json.loads(body)
         if not isinstance(payload, dict):
             return None
-        return SlideFacts.model_validate(_clean(payload))
+        facts = SlideFacts.model_validate(_clean(payload))
     except ValueError:  # json.JSONDecodeError and pydantic's ValidationError are both ValueErrors
         return None
+    # An object with none of the expected keys (e.g. an unrelated JSON reply) carries no numbers.
+    return facts if (facts.facts or facts.series or facts.corrections) else None
 
 
 async def compute_slide_facts(router: ModelRouter, plan: LecturePlan, index: int) -> Optional[SlideFacts]:

@@ -291,3 +291,46 @@ async def test_author_repair_and_review_send_the_facts(settings, numeric_plan, f
     for req in (author_req, repair_req):
         assert "VERIFIED NUMBERS" in req.messages[0].text
     assert "computed by code" in review_req.messages[0].text
+
+
+# --- wired into the slide build ------------------------------------------------------
+
+
+@pytest.mark.anyio
+async def test_build_slide_computes_first_and_hands_the_numbers_to_author_and_review(settings):
+    from backend.authoring.slide_build import _build_slide
+    from tests.test_quality_redo import ScriptedRenderer
+
+    payload = {"facts": [{"label": "Call price", "value": "4.615", "unit": "$"}],
+               "series": [{"name": "C(S)", "x_label": "S", "y_label": "C", "points": [[i, i * i] for i in range(30)]}]}
+
+    def model(req):
+        if req.code_execution:
+            return reply(_json_reply(payload))
+        if req.model == "mock-vision":
+            return reply(json.dumps({"pass": True, "problems": [], "fix": ""}))
+        return reply(json.dumps({"html": "<div><h1>Call price $4.615</h1></div>"}))
+
+    router, mock = _router(settings, *([model] * 4))
+    built = await _build_slide(router, ScriptedRenderer(), _plan(_slide()), 0)
+    compute, author, review = mock.requests
+    assert compute.code_execution and not author.code_execution
+    assert "VERIFIED NUMBERS" in author.messages[0].text and "Call price: 4.615 $" in author.messages[0].text
+    assert "PLOT DATA C(S)" in author.messages[0].text
+    assert "computed by code" in review.messages[0].text
+    assert built.quality.computed and built.quality.clean_first_pass
+
+
+@pytest.mark.anyio
+async def test_build_slide_skips_computing_for_orientation_slides(settings):
+    from backend.authoring.slide_build import _build_slide
+    from tests.test_quality_redo import ScriptedRenderer
+
+    def model(req):
+        if req.model == "mock-vision":
+            return reply(json.dumps({"pass": True, "problems": [], "fix": ""}))
+        return reply(json.dumps({"html": "<div><h1>Welcome</h1></div>"}))
+
+    router, mock = _router(settings, *([model] * 3))
+    built = await _build_slide(router, ScriptedRenderer(), _plan(_slide(role="title", visual="a plot of 3 curves")), 0)
+    assert not any(r.code_execution for r in mock.requests) and not built.quality.computed

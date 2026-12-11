@@ -255,6 +255,15 @@ export function IconArrowUpRight(props: IconProps) {
   );
 }
 
+export function IconRedo(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+      <path d="M20 4v7h-7" />
+    </Svg>
+  );
+}
+
 export function IconUndo(props: IconProps) {
   return (
     <Svg {...props}>

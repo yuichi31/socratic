@@ -127,8 +127,10 @@ async def test_build_deck_plans_writes_checks_and_repairs(settings, mock):
     assert len(chapter_reqs) == 2 and all(r.model == "mock-grader" for r in chapter_reqs)  # one per chapter
     assert ">> 5." in chapter_reqs[1].messages[0].text or ">> 5." in chapter_reqs[0].messages[0].text
     assert deck.plan.slides[5].check_question == "q6?" and deck.plan.slides[3].recap_after
-    authored = [r for r in mock.requests if r.model == "mock-teacher"]
+    authored = [r for r in mock.requests if r.model == "mock-teacher" and not r.code_execution]
     assert len(authored) == 9  # 8 slides + 1 repair (the author role falls back to the teacher's model)
+    computed = [r for r in mock.requests if r.code_execution]  # numeric slides: numbers computed by code first
+    assert len(computed) == 5 and all(r.model == "mock-teacher" and r.response_schema is None for r in computed)
     assert {r.model for r in mock.requests} == {"mock-grader", "mock-teacher", "mock-vision"}
 
     repaired = deck.slides[2]
