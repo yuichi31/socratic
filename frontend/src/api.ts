@@ -124,6 +124,38 @@ export interface Diagram {
   created_at: string;
 }
 
+/** How one generated slide's build went (backend/authoring/quality.py). */
+export interface SlideQuality {
+  index: number;
+  attempts: number;
+  first_issues: string[];
+  review_problems: string[];
+  final_issues: string[];
+  repaired: boolean;
+  fresh_attempt: boolean;
+  fallback: boolean;
+  coverage: number;
+  seconds: number;
+  clean_first_pass: boolean;
+  clean_final: boolean;
+}
+
+export interface QualitySummary {
+  slides: number;
+  clean_first_pass_rate: number;
+  clean_final_rate: number;
+  repaired: number;
+  fresh_attempts: number;
+  fallbacks: number;
+  mean_coverage: number;
+  mean_seconds: number;
+}
+
+export interface DeckQuality {
+  summary: QualitySummary;
+  slides: SlideQuality[];
+}
+
 export interface ProjectDetail extends ProjectSummary {
   slides: { index: number; text: string; has_html?: boolean; has_svg?: boolean }[];
   rolling_summary: string;
@@ -299,6 +331,13 @@ export const api = {
     fetch(`/api/projects/${enc(id)}/assignments/${enc(assignmentId)}/submit`, send("POST", { answers })).then((r) =>
       json<PublicAssignment>(r),
     ),
+  /** Starts redrawing one slide of a saved lecture in the background; poll generationStatus until done or failed. */
+  redoSlide: (id: string, slideIndex: number, request = "") =>
+    fetch(`/api/projects/${enc(id)}/slides/${slideIndex}/redo`, send("POST", { request })).then((r) =>
+      json<{ generation_id: string }>(r),
+    ),
+  /** Per-slide build records and their summary (empty for uploaded decks). */
+  slideQuality: (id: string) => fetch(`/api/projects/${enc(id)}/quality`).then((r) => json<DeckQuality>(r)),
   saveSlideNotes: (id: string, slideIndex: number, bullets: string[]) =>
     fetch(`/api/projects/${enc(id)}/slides/${slideIndex}/notes`, send("PUT", { bullets })).then((r) =>
       json<{ slide_index: number; bullets: string[]; slide_notes: Record<string, string[]> }>(r),

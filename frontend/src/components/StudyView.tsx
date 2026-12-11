@@ -700,6 +700,7 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
             onClearProfessorAnnotations={() => session.clearProfessorAnnotations(view.slideIndex)}
             onToggleFilmstrip={() => setFilmstripOpen((f) => !f)}
             onToggleFocus={() => setFocusMode((f) => !f)}
+            onSlideRebuilt={() => void refreshCourse().catch(() => undefined)}
           />
           {hideSlide && <div className="slide-cover">Slide hidden: answer from memory.</div>}
           {!hideSlide && (

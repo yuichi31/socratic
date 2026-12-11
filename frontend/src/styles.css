@@ -3527,3 +3527,56 @@ button.on { background: var(--accent-solid); border-color: var(--accent-solid); 
   background: rgba(13, 110, 100, 0.22);
   color: #6ee7d8;
 }
+
+/* Redo slide (RedoSlideControl): the popover opens above the dock, like the Download menu. */
+.redo-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.redo-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  width: min(320px, 80vw);
+  padding: 0.7rem;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+  display: grid;
+  gap: 0.5rem;
+  z-index: 40;
+}
+
+.redo-label {
+  font-size: 0.8rem;
+  color: var(--ink);
+}
+
+.redo-input {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  font-size: 0.85rem;
+  border-radius: 8px;
+}
+
+.redo-error {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--rose);
+}
+
+.redo-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.redo-status {
+  font-size: 0.75rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
