@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { api, type Health, type ItemSubmission, type ProjectSummary, type PublicAssignment } from "../api";
+import {
+  api, type ExtraSlideInfo, type Health, type ItemSubmission, type ProjectSummary, type PublicAssignment,
+} from "../api";
 import type { NotesMode } from "../protocol";
 import { useProject } from "../session/useProject";
 import { useTutorSession, VOICE_OPTIONS } from "../session/useTutorSession";
@@ -240,6 +242,35 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
   useEffect(() => {
     if (view.turnsCompleted > 0 || view.jobsFinished > 0) refresh().catch(() => undefined);
   }, [view.turnsCompleted, view.jobsFinished, refresh]);
+
+  // --- extra slides: the one the student has open (it belongs to a deck slide and closes when they move) ---
+  const [openExtraId, setOpenExtraId] = useState<string | null>(null);
+  const openExtra = course.project?.extra_slides?.find((e) => e.extra_id === openExtraId) ?? null;
+  useEffect(() => {
+    if (openExtra && openExtra.after_index !== view.slideIndex) setOpenExtraId(null);
+  }, [openExtra, view.slideIndex]);
+  const openExtraSlide = useCallback((extraId: string) => {
+    setOpenExtraId(extraId);
+    session.viewExtra(extraId);
+  }, [session]);
+  const closeExtraSlide = useCallback(() => {
+    setOpenExtraId(null);
+    session.viewExtra(null);
+  }, [session]);
+  // The tutor's background job made an extra: refresh the deck's list and open it if it follows this slide.
+  const { latestExtra } = view;
+  useEffect(() => {
+    if (!latestExtra) return;
+    void refreshCourse().then(() => {
+      if (latestExtra.afterIndex === view.slideIndex) openExtraSlide(latestExtra.extraId);
+    }).catch(() => undefined);
+    // only react to new announcements, not to later slide moves
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latestExtra]);
+  const extraAdded = useCallback((extra: ExtraSlideInfo | undefined) => {
+    void refreshCourse().catch(() => undefined);
+    if (extra) openExtraSlide(extra.extra_id);
+  }, [openExtraSlide, refreshCourse]);
 
   useEffect(() => {
     setSlideNotesOverride(null);
@@ -701,6 +732,11 @@ export function StudyView({ projectId, health, darkMode, onToggleDark, onBack, o
             onToggleFilmstrip={() => setFilmstripOpen((f) => !f)}
             onToggleFocus={() => setFocusMode((f) => !f)}
             onSlideRebuilt={() => void refreshCourse().catch(() => undefined)}
+            extras={course.project?.extra_slides}
+            openExtra={openExtra}
+            onOpenExtra={(extra) => openExtraSlide(extra.extra_id)}
+            onCloseExtra={closeExtraSlide}
+            onExtraAdded={extraAdded}
           />
           {hideSlide && <div className="slide-cover">Slide hidden: answer from memory.</div>}
           {!hideSlide && (

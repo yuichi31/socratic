@@ -28,6 +28,14 @@ export type { TranscriptEntry } from "./transcript";
 export type MicState = "off" | "starting" | "listening" | "hearing" | "error";
 export type PttState = "idle" | "starting" | "recording";
 
+/** An extra slide the tutor's background job finished: the browser can open it. ``seq`` makes each one distinct. */
+export interface LatestExtra {
+  extraId: string;
+  afterIndex: number;
+  title: string;
+  seq: number;
+}
+
 /** A diagram that passed the vision check, waiting to be placed on the whiteboard. */
 export interface PendingDiagram {
   key: string;
@@ -54,6 +62,7 @@ export interface SessionView {
   retryText: string | null; // what to resend when the last turn failed before the tutor spoke
   pendingDiagrams: PendingDiagram[];
   slideAnnotations: Record<number, SlideAnnotation[]>;
+  latestExtra: LatestExtra | null; // the last extra slide the tutor's background job finished
 }
 
 const INITIAL: SessionView = {
@@ -74,6 +83,7 @@ const INITIAL: SessionView = {
   retryText: null,
   pendingDiagrams: [],
   slideAnnotations: {},
+  latestExtra: null,
 };
 
 const RATE_KEY = "socratic:playbackRate";
@@ -407,6 +417,17 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
         break;
       case "diagram":
         void queueDiagram(msg.job_id, msg.attempt, msg.diagram_id, msg.slide_index, msg.format, msg.source, msg.title, msg.caption);
+        break;
+      case "extra_slide":
+        setView((v) => ({
+          ...v,
+          latestExtra: {
+            extraId: msg.extra_id,
+            afterIndex: msg.after_index,
+            title: msg.title,
+            seq: (v.latestExtra?.seq ?? 0) + 1,
+          },
+        }));
         break;
       case "slide_annotation": {
         const ann = msg.annotation;
@@ -889,6 +910,9 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     send({ type: "whiteboard", png: await blobToBase64(png), summary: summary ?? null });
   }, [cancelAutoFlip, send]);
 
+  /** Tell the server which extra slide the student has open (null: back on the deck). */
+  const viewExtra = useCallback((extraId: string | null) => send({ type: "view_extra", extra_id: extraId }), [send]);
+
   const dismissErrors = useCallback(() => setView((v) => ({ ...v, errors: [], retryText: null })), []);
 
   /** Ask the tutor to go through a graded assignment's mistakes. */
@@ -924,5 +948,6 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     speaking, stopSpeaking, ptt, pttHint, isPttHeld, startPushToTalk, stopPushToTalk, cancelPushToTalk,
     audioBlocked, unlockAudio, narrateCurrentSlide, sendText, toggleMic, goToSlide, setMode, sendWhiteboard,
     dismissErrors, debrief, stopMic, retry, reconnect, showDiagram, diagramsPlaced, clearProfessorAnnotations,
+    viewExtra,
   };
 }

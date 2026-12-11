@@ -22,7 +22,8 @@ export type ClientMessage =
   | { type: "mode"; mode: TutorMode }
   | { type: "preferences"; auto_flip?: boolean; notes_mode?: NotesMode }
   | { type: "debrief"; assignment_id: string }
-  | { type: "diagram_rendered"; job_id: string; attempt: number; png?: string | null; error?: string | null };
+  | { type: "diagram_rendered"; job_id: string; attempt: number; png?: string | null; error?: string | null }
+  | { type: "view_extra"; extra_id: string | null };
 
 // server -> client
 export type ServerMessage =
@@ -59,6 +60,7 @@ export type ServerMessage =
       caption: string;
     }
   | { type: "slide_annotation"; turn_id: string; annotation: SlideAnnotation }
+  | { type: "extra_slide"; extra_id: string; after_index: number; title: string }
   | ({ type: "stats" } & SessionStats);
 
 export type JobStatus = "dispatched" | "completed" | "failed" | "cancelled";
