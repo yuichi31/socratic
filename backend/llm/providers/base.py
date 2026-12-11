@@ -32,6 +32,9 @@ class BaseLLMProvider(ABC):
     ``grounded``: let the model search the web (Gemini: Google Search
     grounding); the response's ``sources`` list what it used. Not combined
     with ``tools``.
+    ``code_execution``: let the model write and run Python to compute its
+    answer (Gemini: the code execution tool); the response's ``code_runs``
+    counts the programs it ran. Not combined with ``tools``; combines with ``grounded``.
 
     ``stream`` yields TextDelta events as text arrives, then one final
     ModelResponse with the complete message. The default implementation
@@ -52,6 +55,7 @@ class BaseLLMProvider(ABC):
         response_schema: Optional[dict[str, Any]] = None,
         thinking_level: Optional[str] = None,
         grounded: bool = False,
+        code_execution: bool = False,
     ) -> ModelResponse: ...
 
     async def warm(self, model: str) -> None:

@@ -244,3 +244,54 @@ def test_build_config_maps_thinking_level():
     assert cfg.thinking_config.thinking_level == types.ThinkingLevel.MEDIUM
     plain = build_config(system=None, tools=None, tool_choice="auto", response_schema=None)
     assert plain.thinking_config is None
+
+
+def test_code_execution_adds_the_code_tool_only_when_asked():
+    cfg = build_config(system=None, tools=None, tool_choice="auto", response_schema=None, code_execution=True)
+    assert len(cfg.tools) == 1 and cfg.tools[0].code_execution is not None
+    assert cfg.tools[0].function_declarations is None
+    plain = build_config(system=None, tools=None, tool_choice="auto", response_schema=None)
+    assert plain.tools is None
+
+
+def test_code_execution_with_function_tools_is_an_error():
+    with pytest.raises(ValueError):
+        build_config(system=None, tools=TOOLS, tool_choice="auto", response_schema=None, code_execution=True)
+
+
+def test_grounded_and_code_execution_send_both_tools():
+    cfg = build_config(
+        system=None, tools=None, tool_choice="auto", response_schema=None, grounded=True, code_execution=True
+    )
+    assert len(cfg.tools) == 2
+    assert cfg.tools[0].google_search is not None and cfg.tools[1].code_execution is not None
+
+
+def test_code_runs_counts_executable_code_and_keeps_it_out_of_the_message():
+    raw = _response(
+        [
+            types.Part(text="Let me compute that."),
+            types.Part(executable_code=types.ExecutableCode(code="print(2 * 3)", language="PYTHON")),
+            types.Part(code_execution_result=types.CodeExecutionResult(outcome="OUTCOME_OK", output="6")),
+            types.Part(executable_code=types.ExecutableCode(code="print(7)", language="PYTHON")),
+            types.Part(text="The answer is 6."),
+        ]
+    )
+    out = from_gemini_response(raw)
+    assert out.code_runs == 2
+    assert out.text == "Let me compute that.The answer is 6."
+
+
+def test_code_runs_is_zero_without_code():
+    assert from_gemini_response(_response([types.Part(text="plain")])).code_runs == 0
+
+
+@pytest.mark.anyio
+async def test_generate_passes_code_execution_to_the_config():
+    models = FakeAioModels(response=_response([types.Part(text="6")]))
+    out = await GeminiProvider(client=FakeClient(models)).generate(
+        model="gemini-x", messages=[CanonicalMessage(role="user", parts=[TextPart(text="compute")])],
+        code_execution=True,
+    )
+    _, _, config = models.calls[0]
+    assert config.tools[0].code_execution is not None and out.code_runs == 0

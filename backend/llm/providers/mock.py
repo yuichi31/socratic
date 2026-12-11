@@ -40,6 +40,7 @@ class RecordedRequest:
     streamed: bool = False
     thinking_level: Optional[str] = None
     grounded: bool = False
+    code_execution: bool = False
 
     @property
     def tool_names(self) -> list[str]:
@@ -67,7 +68,7 @@ class MockProvider(BaseLLMProvider):
     @staticmethod
     def _record(
         model, messages, system, tools, tool_choice, response_schema=None, streamed=False, thinking_level=None,
-        grounded=False,
+        grounded=False, code_execution=False,
     ) -> RecordedRequest:
         return RecordedRequest(
             model=model,
@@ -79,6 +80,7 @@ class MockProvider(BaseLLMProvider):
             streamed=streamed,
             thinking_level=thinking_level,
             grounded=grounded,
+            code_execution=code_execution,
         )
 
     async def generate(
@@ -92,11 +94,12 @@ class MockProvider(BaseLLMProvider):
         response_schema: Optional[dict[str, Any]] = None,
         thinking_level: Optional[str] = None,
         grounded: bool = False,
+        code_execution: bool = False,
     ) -> ModelResponse:
         return self._next(
             self._record(
                 model, messages, system, tools, tool_choice, response_schema,
-                thinking_level=thinking_level, grounded=grounded,
+                thinking_level=thinking_level, grounded=grounded, code_execution=code_execution,
             )
         )
 

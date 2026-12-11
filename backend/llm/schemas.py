@@ -130,6 +130,7 @@ class ModelResponse(BaseModel):
     tokens: Optional[TokenUsage] = None
     sources: list[Source] = Field(default_factory=list)  # set when the call was grounded in web search
     search_queries: list[str] = Field(default_factory=list)
+    code_runs: int = 0  # how many Python programs the model wrote and ran (code_execution calls)
 
     @property
     def text(self) -> str:

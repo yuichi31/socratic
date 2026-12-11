@@ -100,6 +100,7 @@ class ModelRouter:
         tool_choice: ToolChoice = "auto",
         response_schema: Optional[dict[str, Any]] = None,
         grounded: bool = False,
+        code_execution: bool = False,
         purpose: Optional[str] = None,
     ) -> ModelResponse:
         """``purpose`` labels the call in telemetry (e.g. "grading.short_answer")."""
@@ -119,6 +120,7 @@ class ModelRouter:
                         response_schema=response_schema,
                         thinking_level=self.settings.thinking_for(role),
                         grounded=grounded,
+                        code_execution=code_execution,
                     ),
                     timeout,
                 )
