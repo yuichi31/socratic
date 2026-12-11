@@ -8,11 +8,13 @@ design system's tokens, and composes the layout that fits.
 
 ``repair_slide`` sends a rendered slide's audit (overflow, overlaps, small
 text, sparse canvas) back to the author once, with the previous HTML.
+``author_slide`` can also be told which problems a previous version had, so a
+fresh attempt picks a different composition instead of patching the old one.
 """
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Sequence
 
 from pydantic import BaseModel, Field
 
@@ -149,13 +151,17 @@ def _slide_brief(plan: LecturePlan, slide: PlannedSlide) -> str:
     return "\n".join(lines)
 
 
-def author_prompt(plan: LecturePlan, index: int) -> str:
-    return "\n\n".join([
-        _deck_context(plan, index),
-        _slide_brief(plan, plan.slides[index]),
-        DESIGN_BRIEF,
-        "Return JSON: {\"html\": \"<the slide fragment>\"}.",
-    ])
+def author_prompt(plan: LecturePlan, index: int, avoid: Sequence[str] = (), request: str = "") -> str:
+    parts = [_deck_context(plan, index), _slide_brief(plan, plan.slides[index]), DESIGN_BRIEF]
+    if avoid:
+        parts.append(
+            f"A previous version of this slide failed review: {'; '.join(avoid)}. "
+            "Choose a DIFFERENT composition; don't patch the old one."
+        )
+    if request.strip():  # a student's redo request, e.g. "simpler" or "use a different example"
+        parts.append(f"The student asked: {request.strip()}")
+    parts.append("Return JSON: {\"html\": \"<the slide fragment>\"}.")
+    return "\n\n".join(parts)
 
 
 class SlideReview(BaseModel):
@@ -203,9 +209,11 @@ async def review_slide(router: ModelRouter, plan: LecturePlan, index: int, png: 
     )
 
 
-async def author_slide(router: ModelRouter, plan: LecturePlan, index: int) -> str:
+async def author_slide(
+    router: ModelRouter, plan: LecturePlan, index: int, *, avoid: Sequence[str] = (), request: str = ""
+) -> str:
     result = await generate_json(
-        router, AUTHOR_ROLE, [TextPart(text=author_prompt(plan, index))], AUTHOR_SCHEMA, AuthoredSlide,
+        router, AUTHOR_ROLE, [TextPart(text=author_prompt(plan, index, avoid, request))], AUTHOR_SCHEMA, AuthoredSlide,
         system=AUTHOR_SYSTEM, purpose="deck.author",
     )
     return result.html

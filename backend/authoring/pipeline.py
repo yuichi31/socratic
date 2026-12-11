@@ -1,42 +1,29 @@
-"""Build a lecture deck end to end, and save it as a project.
+"""Build a lecture deck end to end, and rebuild single slides of a saved one.
 
   plan_lecture     the professor's plan: why, prerequisites, objectives, chapters, slide plan
-  author_slide     each slide written for its own content (HTML + SVG + MathML), in parallel
-  render           real browser: PNG + layout audit (overflow, overlaps, small text, sparse canvas)
-  review_slide     a vision model reviews the rendered slide like a designer would
-  repair_slide     one revision with every measured and reviewed problem (and the image)
-  save_deck        PNGs, a PDF of the deck, slide text + teaching notes, brief and syllabus
+  _build_slide     each slide written for its own content, then rendered, reviewed, repaired
+                   (and at most one fresh composition): see ``slide_build.py``
+  build_one_slide  the same for one slide of a saved plan, avoiding its previous problems
+  teaching_notes   what the tutor and the course view get out of the plan, per slide
 
+Saving (PNGs, PDF, plan, slide and quality rows) lives in ``persist.py``.
 ``build_deck`` reports progress through a callback so the API can show it.
 """
 
 from __future__ import annotations
 
 import asyncio
-import html as html_lib
-import io
-import logging
-from dataclasses import dataclass, field
-from typing import Callable, Optional
+from dataclasses import dataclass
+from typing import Callable, Optional, Sequence
 
-from PIL import Image
-from sqlmodel import Session, select
-
-from backend.authoring.author import author_slide, repair_slide, review_slide
-from backend.authoring.design import page_html, sanitize_fragment
 from backend.authoring.plan import LectureLength, LecturePlan, plan_lecture
-from backend.authoring.render import Anchor, RendererUnavailable, SlideRenderer
+from backend.authoring.render import SlideRenderer
+from backend.authoring.slide_build import BuiltSlide, _build_slide, footer_title  # footer_title: re-exported
 from backend.curriculum.progress import sync_chapter_concepts
-from backend.db.models import ProjectRecord, SlideRecord
-from backend.ingestion.pdf import deck_key, slide_key
 from backend.llm.router import ModelRouter
 from backend.state.models import CourseBrief, Depth, Prerequisite, SyllabusNode
-from backend.storage.base import StorageBackend
-
-log = logging.getLogger(__name__)
 
 AUTHOR_PARALLEL = 5
-MAX_FOOTER_TITLE = 48
 
 
 @dataclass
@@ -51,69 +38,9 @@ ProgressFn = Callable[[Progress], None]
 
 
 @dataclass
-class BuiltSlide:
-    index: int
-    html: str
-    png: bytes
-    text: str
-    anchors: list[Anchor] = field(default_factory=list)
-    problems: list[str] = field(default_factory=list)  # what was found before the final version
-    repaired: bool = False
-
-
-@dataclass
 class BuiltDeck:
     plan: LecturePlan
     slides: list[BuiltSlide]
-
-
-def footer_title(plan: LecturePlan) -> str:
-    title = (plan.short_title or plan.title).strip()
-    if len(title) <= MAX_FOOTER_TITLE:
-        return title
-    cut = title[:MAX_FOOTER_TITLE].rsplit(" ", 1)[0].rstrip(",:;-")
-    return cut + "…"
-
-
-def slide_page(plan: LecturePlan, index: int, fragment: str) -> str:
-    chapter = plan.chapter_of(plan.slides[index])
-    return page_html(fragment, deck_title=footer_title(plan), chapter=chapter.title if chapter else "",
-                     index=index, total=len(plan.slides))
-
-
-def _fallback_slide_html(plan: LecturePlan, index: int) -> str:
-    """Clean, legible HTML card generated from the planned slide if authoring/rendering fails."""
-    planned = plan.slides[index]
-    chapter = plan.chapter_of(planned)
-    eyebrow = f"{chapter.title} · {planned.role.replace('_', ' ')}" if chapter else planned.role.replace("_", " ")
-    bullets = "".join(
-        f"<li style=\"margin-bottom:14px;\">{html_lib.escape(item)}</li>"
-        for item in planned.content[:6]
-        if item.strip()
-    )
-    key_msg = (
-        f"<p data-anchor=\"key message\" style=\"font-size:24px;color:var(--accent);font-weight:600;margin-top:16px;\">"
-        f"{html_lib.escape(planned.key_message)}</p>"
-        if planned.key_message.strip()
-        else ""
-    )
-    misc = (
-        f"<aside data-anchor=\"pitfall\" style=\"margin-top:auto;padding:18px 22px;border-radius:12px;"
-        f"background:var(--amber-soft);border-left:4px solid var(--amber);font-size:21px;\">"
-        f"<strong>Watch out:</strong> {html_lib.escape(planned.misconception)}</aside>"
-        if planned.misconception.strip()
-        else ""
-    )
-    return sanitize_fragment(
-        "<div style=\"width:1600px;height:856px;padding:56px 72px;display:flex;flex-direction:column;gap:20px;\">"
-        f"<div style=\"font-size:18px;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);\">"
-        f"{html_lib.escape(eyebrow)}</div>"
-        f"<h1 data-anchor=\"headline\">{html_lib.escape(planned.headline)}</h1>"
-        f"{key_msg}"
-        f"<ul data-anchor=\"key points\" style=\"font-size:26px;line-height:1.45;max-width:1360px;\">{bullets}</ul>"
-        f"{misc}"
-        "</div>"
-    )
 
 
 async def build_deck(
@@ -146,54 +73,18 @@ async def build_deck(
     return BuiltDeck(plan=plan, slides=list(slides))
 
 
-async def _build_slide(router: ModelRouter, renderer: SlideRenderer, plan: LecturePlan, index: int) -> BuiltSlide:
-    html = ""
-    last_exc: Optional[Exception] = None
-    for attempt in range(2):
-        try:
-            html = sanitize_fragment(await author_slide(router, plan, index))
-            break
-        except Exception as exc:
-            last_exc = exc
-            log.warning("slide %d author attempt %d failed: %s", index + 1, attempt + 1, exc)
-    else:
-        fallback = _fallback_slide_html(plan, index)
-        rendered = await renderer.render(slide_page(plan, index, fallback))
-        return BuiltSlide(index, fallback, rendered.png, rendered.text, rendered.anchors,
-                          problems=[f"author failed: {last_exc}"])
-
-    try:
-        first = await renderer.render(slide_page(plan, index, html))
-    except RendererUnavailable:
-        raise
-    except Exception as exc:
-        log.warning("slide %d initial render failed (%s); rendering fallback card", index + 1, exc)
-        fallback = _fallback_slide_html(plan, index)
-        rendered = await renderer.render(slide_page(plan, index, fallback))
-        return BuiltSlide(index, fallback, rendered.png, rendered.text, rendered.anchors,
-                          problems=[f"render failed: {exc}"])
-
-    problems = list(first.issues)
-    fix = ""
-    try:
-        review = await review_slide(router, plan, index, first.png)
-        if not review.passed:
-            problems += review.problems
-            fix = review.fix
-    except Exception as exc:  # the review is a second opinion; the measured audit still applies
-        log.warning("slide %d review failed: %s", index + 1, exc)
-    if not problems:
-        return BuiltSlide(index, html, first.png, first.text, first.anchors)
-    notes = problems + ([f"Suggested fix: {fix}"] if fix else [])
-    try:
-        fixed = sanitize_fragment(await repair_slide(router, plan, index, html, notes, first.png))
-        second = await renderer.render(slide_page(plan, index, fixed))
-    except Exception as exc:
-        log.warning("slide %d repair failed: %s", index + 1, exc)
-        return BuiltSlide(index, html, first.png, first.text, first.anchors, problems)
-    if len(second.issues) > len(first.issues):  # the measured layout got worse: keep the first version
-        return BuiltSlide(index, html, first.png, first.text, first.anchors, problems)
-    return BuiltSlide(index, fixed, second.png, second.text, second.anchors, problems, repaired=True)
+async def build_one_slide(
+    router: ModelRouter,
+    renderer: SlideRenderer,
+    plan: LecturePlan,
+    index: int,
+    *,
+    avoid: Optional[Sequence[str]] = None,
+    request: str = "",
+) -> BuiltSlide:
+    """Rebuild one slide of a saved plan. ``avoid`` are the problems its current version had, so the
+    author takes a different composition; ``request`` is the student's own words (e.g. "simpler")."""
+    return await _build_slide(router, renderer, plan, index, avoid=tuple(avoid or ()), request=request.strip())
 
 
 # what the tutor and the course view get out of the plan
@@ -246,33 +137,3 @@ def chapters_from_plan(plan: LecturePlan, depth: Depth) -> list[SyllabusNode]:
         nodes.append(node)
         start = index
     return nodes
-
-
-def html_key(user_id: str, project_id: str, index: int) -> str:
-    return f"{user_id}/projects/{project_id}/slides/{index:04d}.html"
-
-
-def save_deck(user_id: str, project_id: str, deck: BuiltDeck, storage: StorageBackend, db: Session) -> None:
-    """Store PNGs, the authored HTML (for later edits), a PDF of the deck, and the slide rows."""
-    images = []
-    for slide in deck.slides:
-        storage.save_bytes(html_key(user_id, project_id, slide.index), slide.html.encode("utf-8"))
-        images.append(Image.open(io.BytesIO(slide.png)).convert("RGB"))
-    if images:
-        pdf = io.BytesIO()
-        images[0].save(pdf, format="PDF", resolution=144.0, save_all=True, append_images=images[1:])
-        storage.save_bytes(deck_key(user_id, project_id), pdf.getvalue())
-    for row in db.exec(select(SlideRecord).where(SlideRecord.user_id == user_id, SlideRecord.project_id == project_id)).all():
-        db.delete(row)
-    db.flush()
-    for slide in deck.slides:
-        key = storage.save_bytes(slide_key(user_id, project_id, slide.index), slide.png)
-        db.add(SlideRecord(user_id=user_id, project_id=project_id, slide_index=slide.index,
-                           text_content=slide.text.strip(), image_asset_key=key,
-                           teaching_notes=teaching_notes(deck.plan, slide)))
-    project = db.get(ProjectRecord, (user_id, project_id))
-    if project is not None:
-        project.deck_asset_key = deck_key(user_id, project_id)
-        project.total_slides = len(deck.slides)
-        db.add(project)
-    db.flush()

@@ -29,7 +29,8 @@ from backend.authoring.export import (
     safe_download_filename,
     sync_local_notes,
 )
-from backend.authoring.pipeline import Progress, brief_from_plan, build_deck, chapters_from_plan, html_key, save_deck
+from backend.authoring.persist import delete_quality_rows, html_key, plan_key, save_deck
+from backend.authoring.pipeline import Progress, brief_from_plan, build_deck, chapters_from_plan
 from backend.authoring.plan import LectureLength
 from backend.authoring.render import RendererUnavailable
 from backend.ingestion import IngestionError, LibreOfficeNotFound, convert_pptx_to_pdf, ingest_pdf, merge_pdfs
@@ -346,7 +347,7 @@ async def generate_project(body: GenerateProjectRequest, request: Request):
                         progress=lambda p: svc.generations.progress(gen.generation_id, p),
                     )
             svc.generations.progress(gen.generation_id, Progress("saving", len(deck.slides), len(deck.slides), "Saving"))
-            await asyncio.to_thread(_store_generated, svc, project_id, deck, body, notes)
+            await asyncio.to_thread(_store_generated, svc, project_id, deck, body, notes, gen.generation_id)
             svc.generations.finish(gen.generation_id, project_id)
         except Exception as exc:  # reported to the UI through the generation status
             log.exception("deck generation %s failed", gen.generation_id)
@@ -364,13 +365,14 @@ def _generation_error(exc: Exception) -> str:
     return f"Generation failed: {exc}"
 
 
-def _store_generated(svc: Services, project_id: str, deck, body: GenerateProjectRequest, notes: str) -> None:
+def _store_generated(svc: Services, project_id: str, deck, body: GenerateProjectRequest, notes: str,
+                     generation_id: str) -> None:
     plan = deck.plan
     title = ((body.title or "").strip() or plan.title)[:80]
     svc.state.create_project(project_id, USER_ID, title=title)
     try:
         with Session(svc.engine) as db:
-            save_deck(USER_ID, project_id, deck, svc.storage, db)
+            save_deck(USER_ID, project_id, deck, svc.storage, db, generation_id=generation_id)
             db.commit()
 
         def apply(p: ProjectState) -> None:
@@ -470,11 +472,18 @@ def _cleanup_failed_upload(svc: Services, project_id: str) -> None:
     try:
         svc.storage.delete(deck_key(USER_ID, project_id))
         svc.storage.delete(notes_key(USER_ID, project_id))
+        svc.storage.delete(plan_key(USER_ID, project_id))
         idx = 0
         while svc.storage.exists(slide_key(USER_ID, project_id, idx)):
             svc.storage.delete(slide_key(USER_ID, project_id, idx))
             svc.storage.delete(html_key(USER_ID, project_id, idx))
             idx += 1
+    except Exception:
+        pass
+    try:
+        with Session(svc.engine) as db:
+            delete_quality_rows(db, USER_ID, project_id)
+            db.commit()
     except Exception:
         pass
     try:
@@ -498,6 +507,10 @@ def delete_project(project_id: str, request: Request):
     if project.deck_asset_key:
         svc.storage.delete(project.deck_asset_key)
     svc.storage.delete(notes_key(USER_ID, project_id))
+    svc.storage.delete(plan_key(USER_ID, project_id))
+    with Session(svc.engine) as db:
+        delete_quality_rows(db, USER_ID, project_id)
+        db.commit()
     for assignment in project.assignments:
         for answer in assignment.answers.values():
             if answer.image_key:

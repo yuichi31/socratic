@@ -1,6 +1,6 @@
 """FastAPI application factory.
 
-  /api/...       REST (projects.py, curriculum.py) and the session WebSocket (ws.py)
+  /api/...       REST (projects.py, authoring.py, curriculum.py) and the session WebSocket (ws.py)
   /              the built frontend (frontend/dist), when it exists
 
 In development, run Vite separately (``npm run dev`` in frontend/); it proxies
@@ -16,7 +16,7 @@ from typing import Optional
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from backend.api import curriculum, projects, ws
+from backend.api import authoring, curriculum, projects, ws
 from backend.config import Settings, get_settings
 from backend.services import Services
 
@@ -36,6 +36,7 @@ def create_app(services: Optional[Services] = None, settings: Optional[Settings]
     app = FastAPI(title="Socratic tutor", version="0.1.0", lifespan=_lifespan)
     app.state.services = services or Services.from_settings(settings or get_settings())
     app.include_router(projects.router)
+    app.include_router(authoring.router)
     app.include_router(curriculum.router)
     app.include_router(ws.router)
     if FRONTEND_DIST.is_dir():
