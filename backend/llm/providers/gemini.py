@@ -201,6 +201,7 @@ def build_config(
     response_schema: Optional[dict[str, Any]],
     thinking_level: Optional[str] = None,
     grounded: bool = False,
+    code_execution: bool = False,
 ) -> types.GenerateContentConfig:
     kwargs: dict[str, Any] = {
         "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True),
@@ -227,6 +228,11 @@ def build_config(
         if tools:
             raise ValueError("grounded calls take no function tools")
         kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
+    if code_execution:
+        if tools:
+            raise ValueError("code execution calls take no function tools")
+        # Appended, not replaced: a grounded call may run code too.
+        kwargs.setdefault("tools", []).append(types.Tool(code_execution=types.ToolCodeExecution()))
     if response_schema is not None:
         kwargs["response_mime_type"] = "application/json"
         kwargs["response_json_schema"] = response_schema
@@ -269,6 +275,13 @@ def from_gemini_content(content: Optional[types.Content]) -> CanonicalMessage:
     return CanonicalMessage(role="assistant", parts=parts)
 
 
+def code_runs_from(content: Optional[types.Content]) -> int:
+    """Count the programs the model wrote and ran. Their code and output are not kept in the message."""
+    if content is None or not content.parts:
+        return 0
+    return sum(1 for p in content.parts if p.executable_code is not None)
+
+
 def from_gemini_response(response: types.GenerateContentResponse) -> ModelResponse:
     if not response.candidates:
         feedback = getattr(response, "prompt_feedback", None)
@@ -280,6 +293,7 @@ def from_gemini_response(response: types.GenerateContentResponse) -> ModelRespon
     return ModelResponse(
         message=from_gemini_content(candidate.content), finish_reason=finish, usage=usage,
         tokens=tokens_from(response.usage_metadata), sources=sources, search_queries=queries,
+        code_runs=code_runs_from(candidate.content),
     )
 
 
@@ -308,6 +322,7 @@ class GeminiProvider(BaseLLMProvider):
         response_schema: Optional[dict[str, Any]] = None,
         thinking_level: Optional[str] = None,
         grounded: bool = False,
+        code_execution: bool = False,
     ) -> ModelResponse:
         config = build_config(
             system=system,
@@ -316,6 +331,7 @@ class GeminiProvider(BaseLLMProvider):
             response_schema=response_schema,
             thinking_level=thinking_level,
             grounded=grounded,
+            code_execution=code_execution,
         )
         try:
             response = await self.client.aio.models.generate_content(
