@@ -43,6 +43,18 @@ uv run --with playwright python scripts/ui_smoke.py  # browser smoke test (serve
 uv run python evals/run_evals.py --mode live       # real Gemini + LLM judge (costs money)
 ```
 
+### Lecture quality suite
+
+`scripts/deck_eval.py` builds the 15 fixed topics in `evals/deck_topics.json` end to end with the real models, then scores each deck (plan checks, clean slides, fallbacks, coverage; time and cost are reported beside the score). Every change to a prompt or model can be compared before and after.
+
+```bash
+uv run python scripts/deck_eval.py --dry-run                       # validate the topics and print the plan (free)
+uv run python scripts/deck_eval.py --topics btree-indexes          # build and score some topics (costs money; needs Chrome or Edge)
+uv run python scripts/deck_eval.py --concurrency 2                 # all 15 topics, two decks at a time
+```
+
+Each run writes `data/deck_eval/<timestamp>/` with `report.md` (table), `report.json` (everything), `index.html` (slide gallery) and the slide PNGs. Not part of the offline checks.
+
 ## Layout
 
 | Path | What it is |
@@ -70,7 +82,7 @@ uv run python evals/run_evals.py --mode live       # real Gemini + LLM judge (co
 | `frontend/src/whiteboard/diagrams.ts` | Renders tutor diagrams (Mermaid → Excalidraw shapes, SVG → data URL image) and PNG snapshots for `qa_vision` |
 | `frontend/src/components/assignment/` | `AssignmentPanel`, one widget per item kind (`ItemWidgets.tsx`), drafts → submission (`draft.ts`) |
 | `evals/` | 7 fixtures (mock structural + live rubric), harness, judge, mutation check |
-| `scripts/` | `start.sh`, `check_all.sh`, `live_check.py` (real-API preflight), `ui_smoke.py` (browser smoke test) |
+| `scripts/` | `start.sh`, `check_all.sh`, `live_check.py` (real-API preflight), `ui_smoke.py` (browser smoke test), `deck_eval.py` (lecture quality suite: 15 fixed topics built with the real models and scored; see below) |
 | `.github/workflows/ci.yml` | Offline checks on every push |
 
 ## Adding things

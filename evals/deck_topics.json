@@ -1,0 +1,93 @@
+[
+  {
+    "id": "black-scholes-delta-hedging",
+    "prompt": "Black-Scholes option pricing and delta hedging: how a trader keeps a short call position market-neutral",
+    "depth": "math",
+    "length": "long"
+  },
+  {
+    "id": "llm-serving-kv-cache",
+    "prompt": "LLM serving: why the KV cache and continuous batching decide throughput and latency",
+    "depth": "implementation",
+    "length": "long"
+  },
+  {
+    "id": "btree-indexes",
+    "prompt": "B-trees: why databases use them for indexes and how lookups, inserts and splits work",
+    "depth": "implementation",
+    "length": "short"
+  },
+  {
+    "id": "dijkstra-vs-astar",
+    "prompt": "Dijkstra's algorithm versus A* search: when a heuristic makes shortest-path search faster",
+    "depth": "implementation",
+    "length": "medium"
+  },
+  {
+    "id": "bayes-medical-testing",
+    "prompt": "Bayes' theorem and base rates in medical testing: why a positive result from an accurate test can still usually be a false alarm",
+    "depth": "intuition",
+    "length": "short"
+  },
+  {
+    "id": "backpropagation",
+    "prompt": "Backpropagation: how the chain rule trains a small neural network, step by step",
+    "depth": "math",
+    "length": "medium"
+  },
+  {
+    "id": "special-relativity-time-dilation",
+    "prompt": "Special relativity: time dilation and why moving clocks run slow, with the Lorentz factor",
+    "depth": "math",
+    "length": "medium"
+  },
+  {
+    "id": "buffer-solutions",
+    "prompt": "Buffer solutions: how a weak acid and its conjugate base resist pH change, using Henderson-Hasselbalch",
+    "depth": "math",
+    "length": "medium"
+  },
+  {
+    "id": "pcr-amplification",
+    "prompt": "PCR (polymerase chain reaction): how one DNA molecule becomes billions of copies",
+    "depth": "intuition",
+    "length": "medium"
+  },
+  {
+    "id": "comparative-advantage",
+    "prompt": "Comparative advantage: why two countries gain from trade even when one is better at making everything",
+    "depth": "intuition",
+    "length": "short"
+  },
+  {
+    "id": "causes-of-wwi",
+    "prompt": "The causes of the First World War: alliances, militarism, nationalism and the July Crisis, weighed against each other",
+    "depth": "intuition",
+    "length": "long"
+  },
+  {
+    "id": "bond-duration",
+    "prompt": "Bond duration and convexity: how much a bond's price moves when interest rates move",
+    "depth": "math",
+    "length": "medium"
+  },
+  {
+    "id": "tcp-congestion-control",
+    "prompt": "TCP congestion control: slow start, AIMD and how a sender learns the network's capacity from packet loss",
+    "depth": "implementation",
+    "length": "medium"
+  },
+  {
+    "id": "kubernetes-pods-services",
+    "prompt": "Kubernetes pods and services: how a pod runs containers and how a service gives pods a stable address",
+    "depth": "implementation",
+    "length": "medium",
+    "notes": "# Kubernetes pods and services (my study notes)\n\n- A pod is the smallest deployable unit: one or more containers that share a network namespace and storage volumes.\n- Pods are ephemeral. Each pod gets its own IP, and that IP changes when the pod is replaced.\n- A Deployment keeps a desired number of identical pods running (ReplicaSet underneath) and rolls out new versions.\n- Readiness probes tell the cluster when a pod can receive traffic; liveness probes restart a pod that is stuck.\n- A Service is a stable virtual IP and DNS name that selects pods by label.\n- ClusterIP is the default: reachable only inside the cluster.\n- NodePort opens the same port on every node; LoadBalancer asks the cloud provider for an external load balancer.\n- kube-proxy programs iptables or IPVS rules on each node so traffic to the service IP is spread across ready pods.\n- Only pods that pass their readiness probe are added to the Service's endpoints.\n- EndpointSlices hold the list of pod IPs behind a Service and update as pods come and go.\n- Labels and selectors are the glue: a Service with the wrong selector silently has no endpoints.\n- Headless services (clusterIP: None) return pod IPs directly, which StatefulSets use for stable peer names.\n- Ingress routes HTTP by host and path to Services; it is not itself a Service.\n- Resource requests drive scheduling; limits cap what a container may use.\n- Common mistake: assuming a pod's IP is stable. Always connect through a Service name."
+  },
+  {
+    "id": "vaccines-immune-training",
+    "prompt": "How vaccines train the immune system, explained for a general audience with no biology background",
+    "depth": "intuition",
+    "length": "medium"
+  }
+]
