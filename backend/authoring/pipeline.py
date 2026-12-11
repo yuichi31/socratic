@@ -7,14 +7,15 @@
   teaching_notes   what the tutor and the course view get out of the plan, per slide
 
 Saving (PNGs, PDF, plan, slide and quality rows) lives in ``persist.py``.
-``build_deck`` reports progress through a callback so the API can show it.
+``build_deck`` reports progress through a callback so the API can show it, and hands each plan and
+finished slide to the caller as soon as it exists (``on_plan``, ``on_slide``) so they can be saved early.
 """
 
 from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import Callable, Optional, Sequence
+from typing import Awaitable, Callable, Optional, Sequence
 
 from backend.authoring.plan import LectureLength, LecturePlan, plan_lecture
 from backend.authoring.render import SlideRenderer
@@ -43,6 +44,10 @@ class BuiltDeck:
     slides: list[BuiltSlide]
 
 
+PlanCallback = Callable[[LecturePlan], Awaitable[None]]
+SlideCallback = Callable[[LecturePlan, BuiltSlide], Awaitable[None]]
+
+
 async def build_deck(
     router: ModelRouter,
     renderer: SlideRenderer,
@@ -52,11 +57,21 @@ async def build_deck(
     depth: Depth = "intuition",
     length: LectureLength = "medium",
     progress: Optional[ProgressFn] = None,
+    on_plan: Optional[PlanCallback] = None,
+    on_slide: Optional[SlideCallback] = None,
 ) -> BuiltDeck:
+    """Plan, then write every slide. ``on_plan`` runs before any slide is built, and ``on_slide`` as each
+    slide finishes, so the caller can save it while the rest are still being drawn.
+
+    Slides START in index order: the semaphore is FIFO and the tasks are created in order. Readiness
+    (the caller's contiguous prefix of saved slides) depends on that, so keep it.
+    """
     report = progress or (lambda _p: None)
     report(Progress("planning", 0, 1, "Designing the lecture: why it matters, what you need to know, objectives"))
     plan = await plan_lecture(router, prompt=prompt, notes=notes, depth=depth, length=length)
     total = len(plan.slides)
+    if on_plan is not None:
+        await on_plan(plan)
     report(Progress("writing", 0, total, f"Writing {total} slides"))
     slots = asyncio.Semaphore(AUTHOR_PARALLEL)
     finished = 0
@@ -65,11 +80,21 @@ async def build_deck(
         nonlocal finished
         async with slots:
             slide = await _build_slide(router, renderer, plan, index)
+        if on_slide is not None:
+            await on_slide(plan, slide)
         finished += 1
         report(Progress("writing", finished, total, f"{finished} of {total} slides written and checked"))
         return slide
 
-    slides = await asyncio.gather(*(build(i) for i in range(total)))
+    tasks = [asyncio.ensure_future(build(i)) for i in range(total)]
+    try:
+        slides = await asyncio.gather(*tasks)
+    except BaseException:
+        # One slide failed: stop the others now, so nothing keeps writing into a generation that has ended.
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
     return BuiltDeck(plan=plan, slides=list(slides))
 
 

@@ -215,6 +215,12 @@ class VoiceSession:
         if previous and previous != self.session.active_chapter_id:
             self._take_notes(previous, slide_index=previous_slide)  # finish the old chapter's notes
         self._prepare_recap(index)
+        if narrate and self.services.slides.get(self.session.user_id, self.session.project_id, index) is None:
+            # A slide the build has not saved yet (or never will, if it failed): there is nothing to teach
+            # from, so say so instead of starting a turn about a picture that is not there.
+            await self._send_state()
+            await self.send(p.ErrorMessage(message=f"Slide {index + 1} is still being drawn; I'll teach it when it's ready."))
+            return
         if narrate:
             self.session.mode = TutorMode.EXPLAIN
             self.session.probe_attempts = 0
