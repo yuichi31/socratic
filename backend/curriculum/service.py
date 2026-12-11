@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import logging
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -18,6 +19,7 @@ from pydantic import BaseModel, Field
 from backend.curriculum import assignments as gen
 from backend.curriculum.grading import grade_assignment
 from backend.curriculum.models import Answer, Assignment
+from backend.curriculum.review import cards_from_graded
 from backend.curriculum.progress import (
     MASTERY_THRESHOLD,
     apply_calibration,
@@ -34,6 +36,8 @@ from backend.curriculum.syllabus import generate_syllabus
 from backend.services import Services
 from backend.state.models import Depth, ProjectState, SyllabusNode
 from backend.telemetry import tag
+
+log = logging.getLogger(__name__)
 
 EXAM_CHAPTER = "final_exam"  # chapter_id that exam misconceptions are filed under
 MAX_SUBMISSION_IMAGE_BYTES = 10 * 1024 * 1024
@@ -209,7 +213,15 @@ class CurriculumService:
             return stored
 
         _, stored = self._update(project_id, store)
+        self._add_miss_cards(project_id, stored)
         return stored
+
+    def _add_miss_cards(self, project_id: str, assignment: Assignment) -> None:
+        """Review cards for what the student missed. Card creation never fails the grading."""
+        try:
+            self.s.reviews.add_cards(self.user_id, cards_from_graded(project_id, assignment), datetime.now(timezone.utc))
+        except Exception:
+            log.exception("review cards for assignment %s were not created", assignment.assignment_id)
 
     async def _collect_answers(
         self, project: ProjectState, assignment: Assignment, submission: Submission

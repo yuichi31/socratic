@@ -53,6 +53,7 @@ uv run python evals/run_evals.py --mode live       # real Gemini + LLM judge (co
 | `backend/voice/` | `session.py` (STT → teacher → cadence-aware per-sentence TTS, barge-in, auto-narration, professor Auto-flip, `slide_index`-aware Scribe dispatch/pause, slide annotations), `timeline.py` (what was heard), `protocol.py` (WS contract including `preferences`) |
 | `backend/speech/` | `STTProvider` / `TTSProvider`, Gemini adapters, `cadence.py` (male/female voice catalog + delivery style cues) |
 | `backend/curriculum/` | Outline, calibration, per-subtopic scoring, mastery & per-slide bullet rules (`progress.py`, `syllabus.py`), checkpoints, recap quizzes at breakpoints (MCQ + open-ended), final exam, grading (`service.py` is the entry point) |
+| `backend/curriculum/review.py`, `spaced.py`, `anki.py` | Spaced-repetition review cards: built from slide checks and graded misses (`review.py`), SM-2 style scheduling (`spaced.py`, pure), Anki TSV export (`anki.py`). The API is `backend/api/review.py` |
 | `backend/agents/teacher.py` | `TeacherAgent`: streams one turn (assessment phase, then reply phase + live `annotate_slide` & `go_to_slide` events) |
 | `backend/agents/policy.py` | Anti-loop circuit breaker and mode switching (pure rules, no I/O) |
 | `backend/agents/context.py` | Professor persona ("on my slide"), system prompt, current-turn message, whiteboard attachment rule |

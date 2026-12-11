@@ -18,6 +18,7 @@ from sqlalchemy.engine import Engine
 from backend.authoring.render import ChromeRenderer, RendererUnavailable, SlideRenderer, find_browser
 from backend.authoring.tracker import GenerationTracker
 from backend.config import Settings
+from backend.curriculum.review import ReviewStore
 from backend.db import init_db, make_engine
 from backend.ingestion.slides import SlideStore
 from backend.jobs.registry import JobRegistry
@@ -45,6 +46,7 @@ class Services:
     jobs: JobRegistry
     router: ModelRouter
     usage: UsageRecorder
+    reviews: ReviewStore
     generations: GenerationTracker = field(default_factory=GenerationTracker)
     _stt: Optional[STTProvider] = field(default=None, repr=False)
     _tts: Optional[TTSProvider] = field(default=None, repr=False)
@@ -77,6 +79,7 @@ class Services:
             jobs=jobs,
             router=router or ModelRouter(settings, recorder=usage),
             usage=usage,
+            reviews=ReviewStore(engine),
             _stt=stt,
             _tts=tts,
             _renderer_factory=renderer_factory,
