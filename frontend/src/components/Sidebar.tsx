@@ -13,6 +13,7 @@ import {
   IconX,
 } from "./Icons";
 import { ReviewSession } from "./ReviewSession";
+import { hasThumbnail } from "../progressive";
 
 interface Props {
   projects: ProjectSummary[] | null;
@@ -223,7 +224,7 @@ export function Sidebar({
                       aria-current={isActive ? "page" : undefined}
                     >
                       <span className="sidebar-thumb">
-                        {p.total_slides > 0 ? (
+                        {hasThumbnail(p) ? (
                           <img src={api.slideUrl(p.project_id, p.last_slide_index)} alt="" loading="lazy" />
                         ) : (
                           <span className="mono tiny">0</span>
@@ -233,6 +234,9 @@ export function Sidebar({
                         <span className="sidebar-item-title">{p.title}</span>
                         <span className="sidebar-item-meta mono">
                           <span>Slide {p.last_slide_index + 1}/{p.total_slides}</span>
+                          {p.building_total != null && (
+                            <span className="mini-score mid">Building {p.building_ready ?? 0}/{p.building_total}</span>
+                          )}
                           {hasOutline && (
                             <span className={score >= 80 ? "mini-score ok" : score > 0 ? "mini-score mid" : "mini-score"}>
                               {score}%

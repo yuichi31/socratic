@@ -31,10 +31,13 @@ from backend.authoring.export import (
     safe_download_filename,
     sync_local_notes,
 )
-from backend.authoring.persist import delete_quality_rows, html_key, plan_key, save_deck
+from backend.authoring.persist import (
+    begin_deck, delete_quality_rows, finish_deck, html_key, load_plan, plan_key, save_built_slide,
+)
 from backend.authoring.pipeline import Progress, brief_from_plan, build_deck, chapters_from_plan
-from backend.authoring.plan import LectureLength
+from backend.authoring.plan import LectureLength, LecturePlan
 from backend.authoring.render import RendererUnavailable
+from backend.authoring.tracker import contiguous_prefix
 from backend.ingestion import IngestionError, LibreOfficeNotFound, convert_pptx_to_pdf, ingest_pdf, merge_pdfs
 from backend.ingestion.pdf import deck_key, slide_key
 from backend.ingestion.pptx import ConversionError
@@ -72,6 +75,9 @@ class ProjectSummary(BaseModel):
     mastery_score: int = 0
     readiness_score: int = 0
     rolling_summary: str = ""
+    # While a deck is still being drawn: how many of its slides are ready, out of how many (else None).
+    building_ready: Optional[int] = None
+    building_total: Optional[int] = None
 
 
 class SlideInfo(BaseModel):
@@ -96,6 +102,9 @@ class ProjectDetail(ProjectSummary):
     diagrams: list[Diagram] = []
     has_pdf: bool = False
     has_html_deck: bool = False
+    pending_slides: list[int] = []  # indices below total_slides that have no slide saved yet
+    building: Optional[dict] = None  # {generation_id, ready_slides, total, stage} while a deck is being drawn
+    build_error: Optional[str] = None  # why slides are missing, once the build has failed
 
 
 class RenameProjectRequest(BaseModel):
@@ -123,6 +132,9 @@ class GenerationStatus(BaseModel):
     project_id: Optional[str] = None
     error: Optional[str] = None
     elapsed_s: float
+    kind: str = "deck"
+    ready: bool = False  # the project can be opened: its first slides are saved
+    ready_slides: int = 0
 
 
 class SlideNotesUpdate(BaseModel):
@@ -243,9 +255,22 @@ def health(request: Request) -> dict:
     }
 
 
+def _building_info(svc: Services, project_id: str) -> Optional[dict]:
+    gen = svc.generations.active_for(project_id)
+    if gen is None:
+        return None
+    return {"generation_id": gen.generation_id, "ready_slides": gen.ready_slides, "total": gen.total, "stage": gen.stage}
+
+
 @router.get("/projects", response_model=list[ProjectSummary])
 def list_projects(request: Request):
-    return [ProjectSummary(**_summary_data(p)) for p in services(request).state.list_projects(USER_ID)]
+    svc = services(request)
+    rows = []
+    for p in svc.state.list_projects(USER_ID):
+        building = _building_info(svc, p.project_id)
+        rows.append(ProjectSummary(**_summary_data(p), building_ready=building["ready_slides"] if building else None,
+                                   building_total=building["total"] if building else None))
+    return rows
 
 
 @router.get("/projects/{project_id}", response_model=ProjectDetail)
@@ -269,8 +294,17 @@ def get_project(project_id: str, request: Request):
         slides.append(SlideInfo(index=s.index, text=s.text, has_html=has_html, has_svg=has_svg))
     has_pdf = bool(project.deck_asset_key and svc.storage.exists(project.deck_asset_key))
     has_html_deck = any(si.has_html for si in slides)
+    saved = {si.index for si in slides}
+    pending = [i for i in range(project.total_slides) if i not in saved]
+    failed = svc.generations.failed_for(project_id)
+    building = _building_info(svc, project_id)
     return ProjectDetail(
         **_summary_data(project),
+        building_ready=building["ready_slides"] if building else None,
+        building_total=building["total"] if building else None,
+        pending_slides=pending,
+        building=building,
+        build_error=failed.error if (failed and pending and building is None) else None,
         slides=slides,
         syllabus=project.syllabus,
         brief=project.brief,
@@ -320,9 +354,10 @@ async def generate_project(body: GenerateProjectRequest, request: Request):
     """Start building a lecture deck in the background; poll GET /api/generations/{id}.
 
     The professor's plan (why, assumed knowledge, objectives, chapters) comes
-    first, then each slide is written for its own content, rendered in a real
-    browser, checked and repaired. That takes a few minutes, so this returns
-    202 at once.
+    first. The project is created right after that, and each slide is saved as
+    soon as it is written, rendered in a real browser, checked and repaired. The
+    status turns ``ready`` once the first slides are saved, so the lecture can
+    open while the rest are still being drawn. This returns 202 at once.
     """
     svc = services(request)
     prompt, notes = body.prompt.strip(), body.notes.strip()
@@ -339,24 +374,71 @@ async def generate_project(body: GenerateProjectRequest, request: Request):
     gen = svc.generations.start()
     seed = (body.title or "").strip() or (prompt or notes).splitlines()[0][:60] or "lecture"
     project_id = _slug(seed)
+    generation_id = gen.generation_id
 
     async def run() -> None:
+        saved: set[int] = set()  # slides whose rows are actually stored
+        writes: set[asyncio.Task] = set()  # database writes in flight; awaited before any cleanup
+        lock = asyncio.Lock()  # one SQLite writer at a time: slides finish in any order
+        state = {"project": False, "total": 0}
+
+        async def tracked(coro) -> None:
+            # A write is its own task, shielded from the slide task that asked for it: if the build is
+            # cancelled, the write still lands and its bookkeeping still happens, so cleanup sees the truth.
+            task = asyncio.ensure_future(coro)
+            writes.add(task)
+            await asyncio.shield(task)
+
+        async def locked(fn, *args) -> None:
+            async with lock:
+                await asyncio.to_thread(fn, *args)
+
+        async def on_plan(plan) -> None:
+            state["total"] = len(plan.slides)
+
+            async def create() -> None:
+                await locked(_open_generated, svc, project_id, plan, body, notes)
+                state["project"] = True
+                svc.generations.open_project(generation_id, project_id)
+
+            await tracked(create())
+
+        async def on_slide(plan, slide) -> None:
+            async def save() -> None:
+                await locked(_save_generated_slide, svc, project_id, plan, slide, generation_id)
+                saved.add(slide.index)
+                svc.generations.slide_ready(generation_id, contiguous_prefix(saved), state["total"])
+
+            await tracked(save())
+
         try:
             with tag(project_id=project_id):
                 async with renderer as r:
                     deck = await build_deck(
                         svc.router, r, prompt=prompt, notes=notes, depth=body.depth, length=body.length,
-                        progress=lambda p: svc.generations.progress(gen.generation_id, p),
+                        progress=lambda p: svc.generations.progress(generation_id, p),
+                        on_plan=on_plan, on_slide=on_slide,
                     )
-            svc.generations.progress(gen.generation_id, Progress("saving", len(deck.slides), len(deck.slides), "Saving"))
-            await asyncio.to_thread(_store_generated, svc, project_id, deck, body, notes, gen.generation_id)
-            svc.generations.finish(gen.generation_id, project_id)
+            svc.generations.progress(generation_id, Progress("saving", len(deck.slides), len(deck.slides), "Saving"))
+            await asyncio.to_thread(_finish_generated, svc, project_id, deck.plan)
+            svc.generations.finish(generation_id, project_id)
         except Exception as exc:  # reported to the UI through the generation status
-            log.exception("deck generation %s failed", gen.generation_id)
-            svc.generations.fail(gen.generation_id, _generation_error(exc))
+            log.exception("deck generation %s failed", generation_id)
+            await asyncio.gather(*writes, return_exceptions=True)
+            total = state["total"]
+            if not state["project"]:
+                svc.generations.fail(generation_id, _generation_error(exc))
+            elif not saved:
+                await asyncio.to_thread(_cleanup_failed_upload, svc, project_id)
+                svc.generations.fail(generation_id, _generation_error(exc), project_gone=True)
+            else:
+                await asyncio.to_thread(_keep_partial_deck, svc, project_id)
+                complete = len(saved) >= total
+                svc.generations.fail(
+                    generation_id, _generation_error(exc) if complete else _partial_error(len(saved), total, exc))
 
     svc.generations.run(run())
-    return GenerationStarted(generation_id=gen.generation_id)
+    return GenerationStarted(generation_id=generation_id)
 
 
 def _generation_error(exc: Exception) -> str:
@@ -367,15 +449,18 @@ def _generation_error(exc: Exception) -> str:
     return f"Generation failed: {exc}"
 
 
-def _store_generated(svc: Services, project_id: str, deck, body: GenerateProjectRequest, notes: str,
-                     generation_id: str) -> None:
-    plan = deck.plan
+def _partial_error(built: int, total: int, exc: Exception) -> str:
+    """The failure message when some slides were saved: the lecture stays, and Redo fills the gaps."""
+    return (f"{built} of {total} slides were built; open the lecture and use Redo slide for the rest. "
+            f"({_generation_error(exc)})")
+
+
+def _open_generated(svc: Services, project_id: str, plan, body: GenerateProjectRequest, notes: str) -> None:
+    """Create the project from the plan: title, brief, syllabus, depth and notes, and the plan file for redos."""
     title = ((body.title or "").strip() or plan.title)[:80]
-    svc.state.create_project(project_id, USER_ID, title=title)
     try:
-        with Session(svc.engine) as db:
-            save_deck(USER_ID, project_id, deck, svc.storage, db, generation_id=generation_id)
-            db.commit()
+        svc.state.create_project(project_id, USER_ID, title=title, total_slides=len(plan.slides))
+        begin_deck(USER_ID, project_id, plan, svc.storage)
 
         def apply(p: ProjectState) -> None:
             p.title = title
@@ -385,12 +470,36 @@ def _store_generated(svc: Services, project_id: str, deck, body: GenerateProject
             if notes:
                 p.notes_markdown = notes[:8000]
 
-        updated, _ = svc.state.update_project(USER_ID, project_id, apply)
-        sync_local_notes(updated, svc.storage, svc.slides.list(USER_ID, project_id))
+        svc.state.update_project(USER_ID, project_id, apply)
     except Exception:
         _cleanup_failed_upload(svc, project_id)
         raise
-    _add_plan_cards(svc, project_id, plan, updated.syllabus)
+
+
+def _save_generated_slide(svc: Services, project_id: str, plan, slide, generation_id: str) -> None:
+    with Session(svc.engine) as db:
+        save_built_slide(USER_ID, project_id, plan, slide, svc.storage, db, generation_id=generation_id)
+        db.commit()
+
+
+def _finish_generated(svc: Services, project_id: str, plan: Optional[LecturePlan]) -> None:
+    """The deck PDF from every saved slide, the speaker notes file and the review cards. Runs once the
+    build is over, whether or not every slide made it."""
+    with Session(svc.engine) as db:
+        finish_deck(USER_ID, project_id, svc.storage, db)
+        db.commit()
+    updated = svc.state.get_project(USER_ID, project_id)
+    sync_local_notes(updated, svc.storage, svc.slides.list(USER_ID, project_id))
+    if plan is not None:
+        _add_plan_cards(svc, project_id, plan, updated.syllabus)
+
+
+def _keep_partial_deck(svc: Services, project_id: str) -> None:
+    """Some slides were saved before the build failed: keep them, and assemble what exists from the saved plan."""
+    try:
+        _finish_generated(svc, project_id, load_plan(svc.storage, USER_ID, project_id))
+    except Exception:
+        log.exception("partial deck %s could not be assembled; its saved slides are kept", project_id)
 
 
 def _add_plan_cards(svc: Services, project_id: str, plan, syllabus) -> None:

@@ -62,7 +62,7 @@ async def redo_slide(project_id: str, index: int, body: RedoSlideRequest, reques
     except RendererUnavailable as exc:
         raise HTTPException(503, str(exc))
 
-    gen = svc.generations.start()
+    gen = svc.generations.start(kind="slide")
     generation_id = gen.generation_id
     request_text = body.request.strip()
 
@@ -84,19 +84,22 @@ async def redo_slide(project_id: str, index: int, body: RedoSlideRequest, reques
 
 
 def _prepare_redo(svc: Services, project_id: str, index: int) -> tuple[LecturePlan, list[str]]:
-    """The saved plan and the problems the slide's current version had. Raises 404 or 409."""
+    """The saved plan and the problems the slide's current version had. Raises 404 or 409.
+
+    A slide that failed to build has no row yet, so the range is the project's slide count, not the rows.
+    """
     try:
-        svc.state.get_project(USER_ID, project_id)
+        project = svc.state.get_project(USER_ID, project_id)
     except ProjectNotFound:
         raise HTTPException(404, f"no project {project_id!r}")
-    if svc.slides.get(USER_ID, project_id, index) is None:
+    if not 0 <= index < project.total_slides:
         raise HTTPException(404, f"slide {index} is out of range")
     plan = load_plan(svc.storage, USER_ID, project_id)
     if plan is None:
         raise HTTPException(409, "Redo works for lectures built after this update")
     with Session(svc.engine) as db:
         row = db.get(SlideQualityRecord, (USER_ID, project_id, index))
-    if row is None:
+    if row is None:  # never built, or built before quality records were kept: nothing to avoid
         return plan, []
     return plan, [*row.data.get("final_issues", []), *row.data.get("review_problems", [])]
 

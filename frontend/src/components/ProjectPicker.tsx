@@ -18,6 +18,7 @@ import {
   IconX,
 } from "./Icons";
 import { Sidebar } from "./Sidebar";
+import { LECTURE_READY_SLIDES } from "../progressive";
 
 interface Props {
   health: Health | null;
@@ -67,7 +68,8 @@ function GenerationProgress({ status }: { status: GenerationStatus | null }) {
       )}
       <p className="tiny muted">
         {status?.message || "Designing the lecture"}
-        {status ? ` · ${Math.round(status.elapsed_s)} s` : ""} · usually 2 to 10 minutes, by length
+        {status ? ` · ${Math.round(status.elapsed_s)} s` : ""} · the lecture opens once its first {LECTURE_READY_SLIDES}{" "}
+        slides are ready, and the rest are drawn while you learn
       </p>
     </div>
   );
@@ -172,7 +174,8 @@ export function ProjectPicker({ health, darkMode, onToggleDark, onOpen }: Props)
         const status = await api.generationStatus(generationId);
         if (!mounted.current) return;
         setGeneration(status);
-        if (status.stage === "done" && status.project_id) {
+        // Open as soon as the first slides are saved; the rest keep being drawn while the student learns.
+        if (status.ready && status.project_id) {
           sessionStorage.removeItem(ACTIVE_GEN_KEY);
           onOpenRef.current(status.project_id);
           return;
