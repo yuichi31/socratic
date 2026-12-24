@@ -24,7 +24,7 @@ document.addEventListener("click", (e) => {
 
 const badge = document.createElement("p");
 badge.className = "demo-badge";
-badge.innerHTML = "<strong>Demo.</strong> Lessons recorded with Gemini. Replies to what you type are live, from Claude. No sound here. ";
+badge.innerHTML = "<strong>Demo.</strong> Recorded lessons. What you type is answered live, by Claude. ";
 const close = document.createElement("button");
 close.type = "button";
 close.textContent = "Hide";

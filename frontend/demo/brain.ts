@@ -31,21 +31,22 @@ export interface Turn {
   slideIndex: number;
   history: { who: "Student" | "Tutor"; text: string }[];
   student: string;
-  kind: "answer" | "message" | "hint" | "explain" | "slide" | "debrief";
+  kind: "answer" | "message" | "hint" | "explain" | "slide" | "debrief" | "guess";
   misses: number;
   style: TutorStyle;
   extra?: string;
 }
 
 const TASK: Record<Turn["kind"], (t: Turn) => string> = {
-  slide: () => "Teach the current slide in 2 or 3 short sentences with one concrete example (under 55 words). Close with one short question that makes them predict or reason.",
-  message: () => "Respond to the student in 2 or 3 short sentences (under 55 words), tied to the current slide. You may close with one short question.",
-  hint: () => "The student asked for a hint on your last question. Give one hint that moves them a single step without stating the answer, then ask the question again in fewer words. Under 45 words.",
-  explain: () => "The student asked you to just explain it. Give the answer clearly in 2 or 3 short sentences. Ask no question.",
-  debrief: () => "Talk through the quiz answer below. Ask how they reasoned before correcting them. Under 50 words.",
+  slide: () => "Teach the current slide in at most 3 short sentences (under 40 words): the one thing to see and one concrete case. Close with one short question that makes them predict or reason.",
+  message: () => "Respond to the student in at most 3 short sentences (under 40 words), tied to the current slide. You may close with one short question.",
+  hint: () => "The student asked for a hint on your last question. Give one hint that moves them a single step without stating the answer, then ask the question again in fewer words. Under 30 words.",
+  explain: () => "The student asked you to just explain it. Give the answer and its reason in at most 3 short sentences (under 40 words). Ask no question.",
+  guess: () => "The student drew the curve before seeing it; the note below compares their line with the real one. Say in one short sentence what their line got right, name the one place it was furthest off and what the curve does there, then ask why. Don't give the reason. Under 35 words.",
+  debrief: () => "Talk through the quiz answer below. Ask how they reasoned before correcting them. Under 40 words.",
   answer: (t) => t.misses + 1 >= t.style.patience
-    ? "Judge their answer. If it is right: confirm in one short sentence with the exact reason, then bridge to the next idea in one sentence. If it is not right: they have now missed this enough times, so stop quizzing and explain the answer in 2 or 3 short sentences without asking anything."
-    : "Judge their answer. If it is right: confirm in one short sentence with the exact reason, then bridge to the next idea in one sentence. If it is not right: say plainly what, if anything, is true, pinpoint the broken assumption with one brief analogy, never state the right answer, and ask one narrower question. Under 55 words.",
+    ? "Judge their answer. If it is right: confirm in one short sentence with the exact reason, then bridge to the next idea in one sentence. If it is not right: they have now missed this enough times, so stop quizzing and explain the answer in at most 3 short sentences without asking anything. Under 40 words."
+    : "Judge their answer. If it is right: confirm in one short sentence with the exact reason, then bridge to the next idea in one sentence. If it is not right: say plainly what, if anything, is true, pinpoint the broken assumption with one brief analogy, never state the right answer, and ask one narrower question. Under 40 words.",
 };
 
 function prompt(t: Turn): string {
@@ -60,7 +61,7 @@ function prompt(t: Turn): string {
     t.style.about && `The student says about themselves: "${t.style.about}". Use it to choose examples.`,
   ].filter(Boolean);
   return [
-    "You are a knowledgeable professor teaching one-on-one from slides you wrote yourself. Speak in the first person, plainly, in short sentences. No markdown, no lists, no preamble. Never praise or agree with something that is wrong.",
+    "You are a knowledgeable professor teaching one-on-one from slides you wrote yourself. Speak in the first person, plainly, in short sentences. Make one point, then stop: shorter is better. Never announce what you are about to do, read the slide out, repeat what the student said, or sum up. No markdown, no lists, no preamble. Never praise or agree with something that is wrong.",
     `TASK: ${TASK[t.kind](t)}`,
     style.length ? `THIS STUDENT:\n${style.join("\n")}` : "",
     `LECTURE: ${t.project.title}\nCHAPTER: ${chapter?.title ?? ""}\nCURRENT SLIDE ${t.slideIndex + 1} of ${t.project.total_slides}:\n${slide?.text.slice(0, 1400) ?? ""}`,
@@ -69,7 +70,7 @@ function prompt(t: Turn): string {
     t.history.length ? `CONVERSATION SO FAR:\n${t.history.slice(-10).map((h) => `${h.who}: ${h.text}`).join("\n")}` : "",
     t.student ? `STUDENT NOW: ${t.student}` : "",
     t.kind === "answer"
-      ? "First line: exactly one of [correct] [partial] [incorrect] [no_idea] [not_an_answer]. Then, on the next line, your spoken reply."
+      ? "Judge it first: a question or a request is [not_an_answer], and then you do what they asked, in at most 2 short sentences, before asking your question again only if it still matters. First line: exactly one of [correct] [partial] [incorrect] [no_idea] [not_an_answer]. Then, on the next line, your spoken reply."
       : "Reply with only what you say.",
   ].filter(Boolean).join("\n\n");
 }

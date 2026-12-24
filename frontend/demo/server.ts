@@ -5,7 +5,7 @@ import type { GenerationStatus, IntakeStep, ProjectDetail, ProjectSummary, Publi
 import type { ClientMessage, ServerMessage, TutorMode, TutorStyle } from "../src/protocol";
 import { splitSentences, splitTutorTurn } from "../src/session/transcript";
 import { getSample, gradeText, intake, quizQuestion, reply, type Turn } from "./brain";
-import { ATTENTION, BOND, LESSONS, loadCards, loadProjects, type RecordedTurn } from "./data";
+import { BOND, LESSONS, loadCards, loadProjects, mapOf, SPECS, type RecordedTurn } from "./data";
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -36,7 +36,7 @@ class HttpError extends Error {
 // --- quiz cards --------------------------------------------------------------------------------------
 
 async function quickCheck(id: string, slide: number, since: number): Promise<PublicAssignment> {
-  const recorded = LESSONS[id]?.checks[String(slide)];
+  const checks = LESSONS[id]?.checks ?? {}, recorded = checks[slide] ?? checks[slide + 1];
   const list = assignmentsOf(id);
   if (recorded && !list.some((a) => a.assignment_id === recorded.open.assignment_id)) {
     await pause(900);
@@ -103,7 +103,7 @@ const BOND_INTAKE: IntakeStep[] = [
   { done: false, question: "You own a bond paying $30 a year. New bonds now pay $50 a year. Someone offers to buy yours: more or less than you paid?", choices: ["The same, it still pays what it promised", "More, because it's older", "Less", "No idea yet"], student: "", plan: "", depth: "intuition", length: "short" },
   { done: true, question: "", choices: [], depth: "intuition", length: "short",
     student: "The student wants to understand bond pricing and duration for work. They correctly recognize that a bond's promised payments do not change after it is issued, but they believe its market price stays the same for that reason, missing how a bond must be repriced to compete with new, higher-yielding bonds.",
-    plan: "We'll skip the basic definitions and start with why a 3% bond has to sell at a discount when 5% bonds appear. By the end you'll be able to explain why prices move opposite to rates." },
+    plan: "We'll skip the definitions and start with your 3% bond on the day a 5% one appears." },
 ];
 const BUILD = { plan: 5, firstSlides: 14, all: 26, slides: 8 }; // seconds; the recorded build took 25, 54 and 134
 
@@ -163,6 +163,12 @@ const ROUTES: [string, RegExp, Handler][] = [
     if (!/bond|yield|interest rate|duration/i.test(body.prompt)) throw new HttpError(503, "Without Claude, the demo only knows the recorded questions about bond prices.");
     await pause(900);
     return BOND_INTAKE[Math.min(body.turns.length, 2)];
+  }],
+  ["GET", /^knowledge$/, () => ({ map: mapOf(db.projects), pending: 0 })],
+  ["GET", /^projects\/([^/]+)\/slides\/(\d+)\.json$/, ([id, i]) => {
+    const spec = SPECS[id]?.[Number(i)];
+    if (!spec) throw new HttpError(404, "That slide isn't in the demo.");
+    return spec;
   }],
   ["GET", /^projects\/([^/]+)$/, ([id]) => project(id)],
   ["PATCH", /^projects\/([^/]+)$/, ([id], _q, body) => Object.assign(project(id), { title: body.title })],
@@ -239,6 +245,8 @@ class DemoSocket {
   private misses = 0;
   private history: Turn["history"] = [];
   private chatAt = 0;
+  private moved: Record<string, number> = {}; // where the student or the tutor left this slide's sliders
+  private news = "";
   private running: AbortController | null = null;
   private style: TutorStyle = { questioning: "balanced", patience: 2, length: "normal", about: "", slide_marks: true, diagrams: true, fact_checks: true };
 
@@ -264,11 +272,18 @@ class DemoSocket {
       this.slide = m.index;
       this.project.last_slide_index = m.index;
       this.misses = 0;
+      this.moved = {};
+      this.news = "";
       this.emitState();
       if (m.narrate) void this.explain();
     }
     if (m.type === "start_lecture") void this.explain();
     if (m.type === "text") void this.say(m.text);
+    if (m.type === "explored") {
+      Object.assign(this.moved, m.values);
+      this.news = `The student moved the figure on the slide. It now reads: ${m.reading}.`;
+    }
+    if (m.type === "guess") void this.live("guess", `I drew my guess. It matched about ${Math.round(m.close * 100)}%.`, `Along the axis: ${m.summary}.`, LESSONS[this.project.project_id]?.chat[0]);
     if (m.type === "help") void this.help(m.kind);
     if (m.type === "interrupt") this.running?.abort();
     if (m.type === "debrief") void this.debrief(m.assignment_id);
@@ -312,6 +327,7 @@ class DemoSocket {
     const { turn, signal } = this.begin(student);
     await pause(700);
     for (const annotation of recorded.marks) if (this.style.slide_marks && !signal.aborted) this.emit({ type: "slide_annotation", turn_id: turn, annotation });
+    for (const value of recorded.values ?? []) if (!signal.aborted) this.emit({ type: "slide_value", turn_id: turn, ...value });
     for (const [seq, text] of recorded.say.entries()) {
       if (signal.aborted) return;
       this.emit({ type: "sentence", turn_id: turn, seq, text });
@@ -330,6 +346,14 @@ class DemoSocket {
     }
     const history = [...this.history];
     const { turn, signal } = this.begin(student || null);
+    const asked = kind === "message" || kind === "answer" ? askedValue(student, this.knobs()) : null;
+    if (asked) {
+      this.moved[asked.id] = asked.to;
+      this.emit({ type: "slide_value", turn_id: turn, ...asked });
+      this.news = `The student asked to see this, so ${asked.label} on the slide has just moved to ${asked.to}. Say what changed and why.`;
+    }
+    extra = [extra, this.news].filter(Boolean).join("\n");
+    this.news = "";
     let shown = 0;
     const show = (text: string, final: boolean) => {
       const sentences = splitSentences(text);
@@ -359,11 +383,14 @@ class DemoSocket {
     return this.live("slide", "");
   }
 
+  private knobs() {
+    return (SPECS[this.project.project_id]?.[this.slide]?.values ?? []).filter((v) => v.min != null && v.max != null)
+      .map((v) => ({ id: v.id, label: v.label ?? v.id, min: v.min!, max: v.max!, value: this.moved[v.id] ?? v.value }));
+  }
+
   /** The recorded conversation, in order, when the student can't be answered live on its slide. */
   private nextRecorded(): RecordedTurn | undefined {
-    const lesson = LESSONS[this.project.project_id];
-    const home = this.project.project_id === ATTENTION ? 10 : 3;
-    return this.slide === home ? lesson?.chat.filter((c) => c.student !== "hint")[this.chatAt++] : undefined;
+    return this.slide === 3 ? LESSONS[this.project.project_id]?.chat[1 + this.chatAt++] : undefined;
   }
 
   private say(text: string) {
@@ -371,9 +398,7 @@ class DemoSocket {
   }
 
   private help(kind: "hint" | "explain") {
-    const recorded = LESSONS[this.project.project_id]?.chat;
-    const fallback = kind === "hint" ? recorded?.find((c) => c.student === "hint") : recorded?.at(-1) && { ...recorded.at(-1)!, assessment: null };
-    return this.live(kind, kind === "hint" ? "Can I have a hint?" : "Just explain it to me.", undefined, fallback);
+    return this.live(kind, kind === "hint" ? "Can I have a hint?" : "Just explain it to me.");
   }
 
   private debrief(assignmentId: string) {
@@ -385,6 +410,16 @@ class DemoSocket {
     const extra = `QUIZ: ${item.prompt}\nOptions: ${item.options?.join(" / ")}\nThey chose: ${item.options?.[given?.choice ?? 0]}\nRight answer: ${item.options?.[item.correct ?? 0]}\nWhy: ${item.explanations?.[item.correct ?? 0]}`;
     return this.live("debrief", "", extra, recorded);
   }
+}
+
+/** "Show me 10%" (backend/agents/policy.py, asked_value). */
+function askedValue(text: string, knobs: { id: string; label: string; min: number; max: number; value: number }[]): { id: string; label: string; to: number } | null {
+  if (!/\b(what (?:if|happens|would happen|about)|show|see|set|move|put|try|change|raise|lower|increase|decrease|drop|make)\b/i.test(text)) return null;
+  const to = Number(text.match(/\d+(?:\.\d+)?/g)?.at(-1) ?? NaN);
+  const fits = knobs.filter((k) => to >= k.min && to <= k.max), said = text.toLowerCase();
+  const named = fits.filter((k) => k.label.toLowerCase().split(/\W+/).some((w) => w.length > 2 && said.includes(w)));
+  const knob = named.length === 1 ? named[0] : knobs.length === 1 ? fits[0] : undefined;
+  return knob && Math.abs(knob.value - to) > 1e-9 ? { id: knob.id, label: knob.label, to } : null;
 }
 
 export function installDemoServer() {
