@@ -101,6 +101,7 @@ def _first_sentence(exc: Exception) -> str:
     """Vendor errors run to a paragraph of links; the student gets the first sentence, the log gets it all."""
     text = " ".join(str(exc).split()) or type(exc).__name__
     head = text.split(". ")[0].rstrip(".")
+    head = head[:1].upper() + head[1:]
     return (head if len(head) <= MAX_NOTICE_CHARS else head[: MAX_NOTICE_CHARS - 1] + "…") + "."
 
 
