@@ -25,6 +25,7 @@ from backend.llm.providers.mock import reply
 from backend.llm.router import ModelRouter
 from backend.llm.schemas import ImagePart, TokenUsage
 from backend.telemetry.recorder import CallOutcome
+from tests.fakes import drawn_text, slide_json
 from evals.deck_report import gallery_html, report_markdown
 from evals.deck_scoring import WEIGHTS, deck_score, plan_checks, suite_summary
 from evals.deck_topics import DEPTHS, Topic, load_topics, parse_topics, select_topics
@@ -311,15 +312,15 @@ def dispatch(req):
         return reply(json.dumps({"pass": True, "problems": [], "fix": ""}))
     n = _current_slide(text)
     if any(isinstance(p, ImagePart) for m in req.messages for p in m.parts):  # the repair pass
-        return reply(json.dumps({"html": f"<div data-anchor='fixed'><h1>Slide {n} repaired</h1></div>"}))
+        return reply(slide_json(f"Slide {n} repaired"))
     bad = " BAD" if n == 3 else ""  # slide 3 has a layout problem on its first render only
-    return reply(json.dumps({"html": f"<div data-anchor='claim'><h1>Slide {n}{bad}</h1></div>"}))
+    return reply(slide_json(f"Slide {n}{bad}"))
 
 
 class FakeRenderer:
     async def render(self, page: str) -> RenderResult:
-        issues = ["text runs past the right edge"] if "BAD" in page else []
-        return RenderResult(_png(), text=re.sub(r"<[^>]+>", " ", page), issues=issues, coverage=0.8,
+        issues = ["text runs past the right edge"] if "BAD" in drawn_text(page) else []
+        return RenderResult(_png(), text=re.sub(r"<[^>]+>", " ", drawn_text(page)), issues=issues, coverage=0.8,
                             anchors=[Anchor("claim", (100, 50, 900, 120))])
 
 

@@ -1,0 +1,8 @@
+/* The fonts of the photographed slide, built into the bundle: that page may load nothing. */
+@font-face { font-family: "Literata Variable"; font-weight: 200 900; src: url("@fontsource-variable/literata/files/literata-latin-opsz-normal.woff2") format("woff2-variations"); }
+@font-face { font-family: "Literata Variable"; font-style: italic; font-weight: 200 900; src: url("@fontsource-variable/literata/files/literata-latin-opsz-italic.woff2") format("woff2-variations"); }
+@font-face { font-family: "Schibsted Grotesk Variable"; font-weight: 400 900; src: url("@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2") format("woff2-variations"); }
+html, body { margin: 0; background: #ffffff; }
+.slide-frame { position: relative; width: 1600px; height: 900px; overflow: hidden; background: #ffffff; }
+.slide { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; }
+.slide-footer { position: absolute; left: 76px; right: 76px; bottom: 0; height: 44px; display: flex; justify-content: space-between; align-items: center; font: 400 17px "Schibsted Grotesk Variable", sans-serif; color: #8b93a3; }

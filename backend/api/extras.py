@@ -13,9 +13,10 @@ import logging
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from backend.api.projects import USER_ID, GenerationStarted, _generation_error, _llm_ready, services
+from backend.api.projects import USER_ID, GenerationStarted, _generation_error, llm_problem, services
 from backend.authoring.extras import MAX_EXTRA_REQUEST_CHARS, MIN_EXTRA_REQUEST_CHARS
 from backend.authoring.extra_slides import create_extra_slide
+from backend.authoring.persist import extra_key
 from backend.authoring.pipeline import Progress
 from backend.authoring.render import RendererUnavailable
 from backend.curriculum.progress import remove_extra_slide
@@ -58,7 +59,7 @@ def _prepare(svc: Services, project_id: str, after_index: int) -> None:
 async def make_extra(project_id: str, body: ExtraSlideRequest, request: Request):
     svc = services(request)
     await asyncio.to_thread(_prepare, svc, project_id, body.after_index)
-    problem = _llm_ready(svc)
+    problem = llm_problem(svc)
     if problem:
         raise HTTPException(503, problem)
     try:
@@ -93,13 +94,24 @@ def extra_png(project_id: str, extra_id: str, request: Request):
                     headers={"Cache-Control": "max-age=3600"})
 
 
+@router.get("/projects/{project_id}/extras/{extra_id}.json")
+def extra_spec(project_id: str, extra_id: str, request: Request):
+    """What the live extra slide is drawn from. 404 for those made before slides were live."""
+    svc = services(request)
+    _find(svc, project_id, extra_id)
+    key = extra_key(USER_ID, project_id, extra_id, "json")
+    if not svc.storage.exists(key):
+        raise HTTPException(404, "this slide is a picture")
+    return Response(svc.storage.load_bytes(key), media_type="application/json")
+
+
 @router.get("/projects/{project_id}/extras/{extra_id}.html")
 def extra_html(project_id: str, extra_id: str, request: Request):
     svc = services(request)
     extra = _find(svc, project_id, extra_id)
     return Response(svc.storage.load_bytes(extra.html_key), media_type="text/html; charset=utf-8",
                     headers={"Cache-Control": "max-age=3600",
-                             "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"})
+                             "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"})
 
 
 @router.delete("/projects/{project_id}/extras/{extra_id}", status_code=204)
@@ -113,4 +125,5 @@ def delete_extra(project_id: str, extra_id: str, request: Request):
         raise HTTPException(404, f"no extra slide {extra_id!r}")
     svc.storage.delete(removed.image_key)
     svc.storage.delete(removed.html_key)
+    svc.storage.delete(extra_key(USER_ID, project_id, removed.extra_id, "json"))
     return Response(status_code=204)

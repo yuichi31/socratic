@@ -1,28 +1,30 @@
-"""The visual language every authored slide shares, and the page it renders in.
+"""The page a slide is drawn in.
 
-This is a design system, not a template: it fixes the canvas (1600x900), the
-type scale, colours and a few element defaults (tables, code, figures, math)
-so a deck looks like one deck. Layout is left entirely to the author of each
-slide: grids, columns, full-bleed diagrams, timelines, whatever the content
-needs.
+A new slide is a spec (``spec.py``): ``spec_page`` puts it in a page with the slide engine, which draws it and is then
+photographed. The engine's script and stylesheet (fonts included) are built from frontend/src/slides into ``engine/``.
 
-``page_html`` wraps one authored slide in this shell; ``sanitize_fragment``
-strips anything active or remote (the renderer also blocks the network).
+A stored slide is HTML: what the engine drew, or, for lectures made before the engine existed, a page the author model
+wrote by hand. ``page_html`` wraps either; ``sanitize_fragment`` strips anything active or remote (the renderer also
+blocks the network).
 """
 
 from __future__ import annotations
 
 import html
+import json
 import re
-from typing import Optional
+from functools import lru_cache
+from pathlib import Path
+from typing import Iterable, Optional
+
+ENGINE = Path(__file__).parent / "engine"
+DRAWN = 's-host'  # the class on HTML the engine drew; it needs the engine's stylesheet
 
 SLIDE_W, SLIDE_H = 1600, 900
 FOOTER_H = 44  # the strip the shell reserves for the deck title and slide number
 CONTENT_H = SLIDE_H - FOOTER_H
 
-# The app's own colours (frontend/src/styles/tokens.css): white paper, near-black ink, pen blue, and a
-# highlighter for the one thing that matters most. The names are older than the values and stay as they are,
-# because the HTML of every saved slide refers to them.
+# For hand-written slides of older lectures: their HTML refers to these names, so the names stay.
 COLORS: dict[str, str] = {
     "--bg": "#ffffff", "--surface": "#f3f4f8", "--line": "#d5d9e2", "--ink": "#15181e", "--muted": "#4c5361",
     "--accent": "#2a45cc", "--accent-soft": "#e8ecfc", "--amber": "#96600a", "--amber-soft": "#fbf0d6",
@@ -66,19 +68,49 @@ BASE_CSS = (
 )
 
 
+@lru_cache(maxsize=2)
+def engine_file(name: str) -> str:
+    return (ENGINE / name).read_text(encoding="utf-8")
+
+
+def styles_for(fragments: Iterable[str]) -> str:
+    """The stylesheet these stored slides need."""
+    return BASE_CSS + (engine_file("slides.css") if any(DRAWN in f for f in fragments) else "")
+
+
+def spec_fragment(spec: dict) -> str:
+    """A spec as inert HTML: what the engine reads, and what is stored if there is no drawing to store."""
+    return ('<script type="application/json" id="slide-spec">'
+            + json.dumps(spec, ensure_ascii=False).replace("<", "\\u003c") + "</script>")
+
+
+def _footer(deck_title: str, chapter: str, index: int, total: int, label: Optional[str]) -> str:
+    left = html.escape(deck_title + (f"  ·  {chapter}" if chapter else ""))
+    counter = html.escape(label) if label is not None else f"{index + 1} / {total}"
+    return f"<div class='slide-footer'><span>{left}</span><span>{counter}</span></div>"
+
+
+def spec_page(spec: dict, *, deck_title: str, chapter: str, index: int, total: int, label: Optional[str] = None) -> str:
+    """The page that is photographed: the engine draws the spec into ``.slide``."""
+    return (
+        "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+        f"<style>{engine_file('slides.css')}</style></head><body><div class='slide-frame'><div class='slide'></div>"
+        f"{_footer(deck_title, chapter, index, total, label)}</div>{spec_fragment(spec)}"
+        f"<script>{engine_file('slides.js')}</script></body></html>"
+    )
+
+
 def page_html(fragment: str, *, deck_title: str, chapter: str, index: int, total: int,
               label: Optional[str] = None) -> str:
-    """A complete HTML document for one slide: shell, design system, authored content, footer.
+    """A complete HTML document for one stored slide: styles, content, footer.
 
     ``label`` replaces the "n / N" counter, for slides that are not part of the numbered deck
     (an extra slide reads "Extra · after 5")."""
-    left = html.escape(deck_title + (f"  ·  {chapter}" if chapter else ""))
-    counter = html.escape(label) if label is not None else f"{index + 1} / {total}"
     return (
         "<!DOCTYPE html><html><head><meta charset='utf-8'>"
-        f"<style>{BASE_CSS}</style></head><body>"
+        f"<style>{styles_for([fragment])}</style></head><body>"
         f"<div class='slide-frame'><div class='slide'>{fragment}</div>"
-        f"<div class='slide-footer'><span>{left}</span><span>{counter}</span></div>"
+        f"{_footer(deck_title, chapter, index, total, label)}"
         "</div></body></html>"
     )
 

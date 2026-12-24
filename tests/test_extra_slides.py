@@ -16,6 +16,7 @@ from sqlmodel import Session
 from backend.agents.tools import MAKE_SLIDE, ToolExecutor, tool_definitions
 from backend.api.projects import ExtraSlideInfo
 from backend.authoring.design import page_html
+from backend.authoring.spec import SlideSpec
 from backend.authoring.extra_slides import create_extra_slide
 from backend.authoring.extras import extra_prompt, insert_extra, plan_extra_slide, plan_from_project
 from backend.authoring.persist import extra_key, load_plan, plan_key, save_deck
@@ -35,9 +36,9 @@ from backend.state.models import CourseBrief, ExtraSlide, Prerequisite, ProjectS
 from backend.voice import protocol as p
 from backend.voice.session import VoiceSession
 from backend.workers.extra_slide import make_slide
-from tests.fakes import FakeSTT, FakeTTS
+from tests.fakes import FakeSTT, FakeTTS, slide_json
 from tests.test_authoring import PLAN, _client, model
-from tests.test_quality_redo import ScriptedRenderer, _generate, _html, _review, _scripted_factory
+from tests.test_quality_redo import ScriptedRenderer, _generate, _review, _slide, _scripted_factory
 
 DECK_SLIDES = len(PLAN["slides"])
 PNG_MAGIC = b"\x89PNG"
@@ -73,7 +74,7 @@ def _extra_script(plan: dict = EXTRA_PLAN) -> list:
     """The three calls one extra slide makes: plan, author, vision review (no repair: the page is clean)."""
     return [
         reply(json.dumps(plan)),
-        reply(json.dumps({"html": "<div data-anchor='claim'><h1>A put</h1></div>"})),
+        reply(slide_json("A put")),
         _review(True),
     ]
 
@@ -149,11 +150,11 @@ def test_extra_prompt_marks_the_parent_slide_and_carries_the_request():
 
 def test_page_label_replaces_the_counter_and_is_escaped():
     plan = LecturePlan.model_validate(PLAN)
-    plain = slide_page(plan, 1, "<p>x</p>")
+    plain = slide_page(plan, 1, SlideSpec(headline="x"))
     assert f"<span>2 / {DECK_SLIDES}</span>" in plain
-    assert slide_page(plan, 1, "<p>x</p>", None) == plain
+    assert slide_page(plan, 1, SlideSpec(headline="x"), None) == plain
 
-    labelled = slide_page(plan, 1, "<p>x</p>", "Extra · after 2")
+    labelled = slide_page(plan, 1, SlideSpec(headline="x"), "Extra · after 2")
     assert "<span>Extra · after 2</span>" in labelled and f"2 / {DECK_SLIDES}" not in labelled
     assert "<span>a&lt;b</span>" in page_html("", deck_title="d", chapter="", index=0, total=1, label="a<b")
 
@@ -161,13 +162,13 @@ def test_page_label_replaces_the_counter_and_is_escaped():
 @pytest.mark.anyio
 async def test_a_built_extra_slide_carries_its_label_into_the_page(settings):
     mock = MockProvider()
-    mock.push(_html("<div>clean</div>"), _review(True))
+    mock.push(_slide("clean"), _review(True))
     renderer = ScriptedRenderer()
     plan = LecturePlan.model_validate(PLAN)
     built = await build_one_slide(ModelRouter(settings, {"mock": mock}), renderer, plan, 0,
                                   page_label="Extra · after 1")
     assert "Extra · after 1" in renderer.pages[-1] and "1 / 8" not in renderer.pages[-1]
-    assert built.html == "<div>clean</div>"
+    assert built.spec["headline"] == "clean" and "clean" in built.html
 
 
 @pytest.mark.anyio

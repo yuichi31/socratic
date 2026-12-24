@@ -131,8 +131,8 @@ def teaching_notes(plan: LecturePlan, slide: BuiltSlide) -> str:
     if planned.misconception:
         lines.append(f"Watch for the misconception: {planned.misconception}")
     if slide.anchors:
-        lines.append("Point at (annotate_slide x,y,x2,y2 corners): " + "; ".join(
-            f"{a.label} [{a.box[0]},{a.box[1]},{a.box[2]},{a.box[3]}]" for a in slide.anchors[:8]))
+        lines.append("Parts you can mark (annotate_slide target): " + "; ".join(
+            f"{a.label} [{a.box[0]},{a.box[1]},{a.box[2]},{a.box[3]}]" for a in slide.anchors[:12]))
     return "\n".join(lines)
 
 

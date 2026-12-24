@@ -42,6 +42,7 @@ from backend.authoring.plan_prompts import (
     chapter_prompt,
     outline_prompt,
 )
+from backend.authoring.spec import FIGURE_KINDS, Value
 from backend.llm.router import ModelRouter
 from backend.llm.schemas import TextPart
 from backend.llm.structured import generate_json
@@ -62,6 +63,7 @@ SlideRole = Literal[
     "summary", "synthesis", "practice",
 ]
 SLIDE_ROLES: tuple[str, ...] = SlideRole.__args__  # type: ignore[attr-defined]
+POINTS_ROLES = frozenset({"summary", "objectives", "prerequisites", "practice", "overview"})  # where a list is the content
 
 
 class PlannedPrerequisite(BaseModel):
@@ -69,6 +71,14 @@ class PlannedPrerequisite(BaseModel):
     why_needed: str = ""  # where this lecture relies on it
     refresher: str = ""  # the one or two sentences a student needs to recall it
     check_question: str = ""  # a quick question that reveals whether they have it
+
+
+class LectureExample(BaseModel):
+    """The one case the lecture keeps coming back to, with its numbers as formulas, so slides agree."""
+
+    story: str = ""
+    values: list[Value] = Field(default_factory=list)
+    formulas: list[str] = Field(default_factory=list)
 
 
 class PlannedChapter(BaseModel):
@@ -85,12 +95,19 @@ class OutlineSlide(BaseModel):
     role: str = "concept"
     headline: str  # an assertion: a full-sentence claim the slide proves
     recap_after: bool = False  # a recap quiz follows this slide (a natural break)
+    figure: str = ""  # which kind of figure carries it (spec.py), "" when the planner didn't say
 
     @field_validator("role")
     @classmethod
     def _known_role(cls, value: str) -> str:
         value = (value or "concept").strip().lower().replace(" ", "_").replace("-", "_")
         return value if value in SLIDE_ROLES else "concept"
+
+    @field_validator("figure")
+    @classmethod
+    def _known_figure(cls, value: str) -> str:
+        value = (value or "").strip().lower()
+        return value if value in FIGURE_KINDS else ""
 
 
 class PlannedSlide(OutlineSlide):
@@ -113,6 +130,7 @@ class _Framing(BaseModel):
     prerequisites: list[PlannedPrerequisite] = Field(default_factory=list)
     objectives: list[str] = Field(default_factory=list)
     chapters: list[PlannedChapter] = Field(default_factory=list)
+    example: Optional[LectureExample] = None
 
 
 class LectureOutline(_Framing):
@@ -164,6 +182,23 @@ OUTLINE_SCHEMA = {
             },
         },
         "objectives": _STRS,
+        "example": {
+            "type": "object",
+            "properties": {
+                "story": _STR,
+                "values": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {"id": _STR, "label": _STR, "value": {"type": "number"}, "format": _STR,
+                                       "min": {"type": "number"}, "max": {"type": "number"}, "step": {"type": "number"}},
+                        "required": ["id", "label", "value"],
+                    },
+                },
+                "formulas": _STRS,
+            },
+            "required": ["story", "values", "formulas"],
+        },
         "chapters": {
             "type": "array",
             "items": {
@@ -183,14 +218,15 @@ OUTLINE_SCHEMA = {
                     "chapter": {"type": "integer"},
                     "role": {"type": "string", "enum": list(SLIDE_ROLES)},
                     "headline": _STR,
+                    "figure": {"type": "string", "enum": list(FIGURE_KINDS)},
                     "recap_after": {"type": "boolean"},
                 },
-                "required": ["chapter", "role", "headline", "recap_after"],
+                "required": ["chapter", "role", "headline", "figure", "recap_after"],
             },
         },
     },
     "required": ["title", "short_title", "audience", "big_idea", "why", "hook", "prerequisites", "objectives",
-                 "chapters", "slides"],
+                 "example", "chapters", "slides"],
 }
 
 CHAPTER_SCHEMA = {
@@ -228,12 +264,27 @@ def fit_length(outline: LectureOutline | LecturePlan, length: LectureLength) -> 
     return outline
 
 
+def _ration(outline: LectureOutline) -> None:
+    """A lecture of lists and two-sided comparisons is easy to plan and dull to sit through: one `versus`, and `points`
+    only where a list is the content. The rest are planned again when their chapter is written."""
+    seen = False
+    for slide in outline.slides:
+        if slide.figure == "versus":
+            slide.figure, seen = ("" if seen else "versus"), True
+        elif slide.figure == "points" and slide.role not in POINTS_ROLES:
+            slide.figure = ""
+
+
 def _tidy(outline: LectureOutline) -> None:
     """Chapters must exist, be in range, and be contiguous and non-decreasing along the slides."""
     if not outline.chapters:
         outline.chapters = [PlannedChapter(title=outline.title)]
     for slide in outline.slides:
         slide.chapter = min(max(slide.chapter, 1), len(outline.chapters))
+    if outline.slides[0].role != "title":
+        outline.slides.insert(0, OutlineSlide(chapter=1, role="title", headline=outline.title))
+    # The lecture's own opening introduces the first chapter; a chapter page right after it says nothing new.
+    outline.slides = [s for s in outline.slides if not (s.role == "section_intro" and s.chapter == 1)] or outline.slides
     for prev, cur in zip(outline.slides, outline.slides[1:]):
         cur.chapter = max(cur.chapter, prev.chapter)
 
@@ -273,6 +324,7 @@ async def plan_lecture(
         raise ValueError("the lecture plan has no slides")
     _tidy(outline)
     fit_length(outline, length)
+    _ration(outline)
     chapters = sorted({s.chapter for s in outline.slides})
     expected = {n: sum(s.chapter == n for s in outline.slides) for n in chapters}
 

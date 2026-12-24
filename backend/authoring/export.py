@@ -13,7 +13,7 @@ import json
 import re
 from typing import Callable, Optional, Sequence
 
-from backend.authoring.design import BASE_CSS, COLORS, SLIDE_H, SLIDE_W, TOKENS_CSS, sanitize_fragment
+from backend.authoring.design import COLORS, DRAWN, SLIDE_H, SLIDE_W, TOKENS_CSS, sanitize_fragment, styles_for
 from backend.authoring.slide_build import MAX_FOOTER_TITLE
 from backend.ingestion.slides import Slide
 from backend.state.models import ProjectState
@@ -43,10 +43,16 @@ def _clip_footer_title(title: str) -> str:
 
 
 def extract_slide_svg(fragment: str) -> Optional[str]:
-    """Extract the primary inline <svg> from an authored slide fragment for standalone export."""
+    """The slide as an SVG: the whole drawing for one the engine drew, the main <svg> of an older hand-written one."""
     clean = sanitize_fragment(fragment)
     if not clean:
         return None
+    if DRAWN in clean:
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {SLIDE_W} {SLIDE_H}">'
+            f"<style><![CDATA[{styles_for([clean])}]]></style>"
+            f'<foreignObject width="{SLIDE_W}" height="{SLIDE_H}">{clean}</foreignObject></svg>'
+        )
 
     candidates: list[str] = []
     depth = 0
@@ -331,7 +337,7 @@ body.deck-viewer {{
     return (
         "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
         f"<title>{esc_title} — Socratic Slides</title>"
-        f"<style>{BASE_CSS}\n{extra_css}</style></head>"
+        f"<style>{styles_for([f for f in fragments if f])}\n{extra_css}</style></head>"
         "<body class='deck-viewer'>"
         "<header class='deck-toolbar'>"
         f"<span class='deck-title'>{esc_title}</span>"

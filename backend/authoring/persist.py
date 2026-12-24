@@ -8,6 +8,7 @@ written is the caller's to commit: these functions only flush the session.
 from __future__ import annotations
 
 import io
+import json
 from datetime import datetime, timezone
 from typing import Optional, Sequence
 
@@ -22,11 +23,23 @@ from backend.db.models import ProjectRecord, SlideQualityRecord, SlideRecord
 from backend.ingestion.pdf import deck_key, slide_key
 from backend.storage.base import StorageBackend
 
-PDF_RESOLUTION_DPI = 144.0  # slides are 1600x900 px; this sizes the PDF page to a 16:9 screen
+PDF_WIDTH_IN = 11.11  # the page is a 16:9 screen, whatever the pixel density of the pictures
 
 
 def html_key(user_id: str, project_id: str, index: int) -> str:
     return f"{user_id}/projects/{project_id}/slides/{index:04d}.html"
+
+
+def spec_key(user_id: str, project_id: str, index: int) -> str:
+    return f"{user_id}/projects/{project_id}/slides/{index:04d}.json"
+
+
+def save_spec(storage: StorageBackend, key: str, spec: Optional[dict]) -> None:
+    """What the live slide is drawn from. A slide without one is shown as its picture, so an old one must not stay."""
+    if spec is None:
+        storage.delete(key)
+    else:
+        storage.save_bytes(key, json.dumps(spec, ensure_ascii=False).encode("utf-8"))
 
 
 def plan_key(user_id: str, project_id: str) -> str:
@@ -34,7 +47,7 @@ def plan_key(user_id: str, project_id: str) -> str:
 
 
 def extra_key(user_id: str, project_id: str, extra_id: str, suffix: str) -> str:
-    """Storage key of an extra slide's PNG (``suffix`` "png") or authored HTML (``suffix`` "html")."""
+    """Storage key of an extra slide's PNG (``suffix`` "png"), drawing ("html") or spec ("json")."""
     return f"{user_id}/projects/{project_id}/extras/{extra_id}.{suffix}"
 
 
@@ -51,7 +64,7 @@ def write_deck_pdf(user_id: str, project_id: str, pngs: Sequence[bytes], storage
     if not images:
         return
     pdf = io.BytesIO()
-    images[0].save(pdf, format="PDF", resolution=PDF_RESOLUTION_DPI, save_all=True, append_images=images[1:])
+    images[0].save(pdf, format="PDF", resolution=images[0].width / PDF_WIDTH_IN, save_all=True, append_images=images[1:])
     storage.save_bytes(deck_key(user_id, project_id), pdf.getvalue())
 
 
@@ -87,6 +100,7 @@ def save_built_slide(user_id: str, project_id: str, plan: LecturePlan, slide: Bu
                      db: Session, generation_id: Optional[str] = None) -> None:
     """Store one finished slide: its HTML, PNG, slide row and quality row. The deck PDF is left to ``finish_deck``."""
     storage.save_bytes(html_key(user_id, project_id, slide.index), slide.html.encode("utf-8"))
+    save_spec(storage, spec_key(user_id, project_id, slide.index), slide.spec)
     key = storage.save_bytes(slide_key(user_id, project_id, slide.index), slide.png)
     row = db.get(SlideRecord, (user_id, project_id, slide.index))
     if row is None:

@@ -19,7 +19,6 @@ from PIL import Image
 
 from backend.api.app import create_app
 from backend.authoring.design import page_html, sanitize_fragment
-from backend.authoring.author import DESIGN_BRIEF, ROLE_IDEAS
 from backend.authoring.pipeline import (
     BuiltSlide, brief_from_plan, build_deck, chapters_from_plan, footer_title, teaching_notes,
 )
@@ -31,7 +30,7 @@ from backend.llm.providers.mock import reply
 from backend.llm.router import ModelRouter
 from backend.llm.schemas import ImagePart
 from backend.services import Services
-from tests.fakes import FakeSTT, FakeTTS
+from tests.fakes import FakeSTT, FakeTTS, drawn_text, slide_json
 
 ROLES = ["title", "why", "prerequisites", "objectives", "concept", "worked_example", "misconception", "synthesis"]
 
@@ -88,9 +87,9 @@ def model(req):
     n = _current_slide(text)
     has_image = any(isinstance(p, ImagePart) for m in req.messages for p in m.parts)
     if has_image:  # repair
-        return reply(json.dumps({"html": f"<div data-anchor='fixed'><h1>Slide {n} repaired</h1></div>"}))
+        return reply(slide_json(f"Slide {n} repaired"))
     bad = " BAD" if n == 3 else ""
-    return reply(json.dumps({"html": f"<div data-anchor='claim'><h1>Slide {n}{bad}</h1><script>x()</script></div>"}))
+    return reply(slide_json(f"Slide {n}{bad}"))
 
 
 class FakeRenderer:
@@ -99,8 +98,8 @@ class FakeRenderer:
 
     async def render(self, page: str) -> RenderResult:
         self.pages.append(page)
-        issues = ["text runs past the right edge"] if "BAD" in page else []
-        return RenderResult(_png(), text=re.sub(r"<[^>]+>", " ", page), issues=issues, coverage=0.8,
+        issues = ["text runs past the right edge"] if "BAD" in drawn_text(page) else []
+        return RenderResult(_png(), text=re.sub(r"<[^>]+>", " ", drawn_text(page)), issues=issues, coverage=0.8,
                             anchors=[Anchor("claim", (100, 50, 900, 120))])
 
 
@@ -136,7 +135,7 @@ async def test_build_deck_plans_writes_checks_and_repairs(settings, mock):
     repaired = deck.slides[2]
     assert repaired.repaired and "repaired" in repaired.html and repaired.problems == ["text runs past the right edge"]
     assert not any(s.repaired for i, s in enumerate(deck.slides) if i != 2)
-    assert all("<script" not in s.html for s in deck.slides)  # sanitized before rendering
+    assert repaired.spec["headline"] == "Slide 3 repaired" and all(s.spec for s in deck.slides)
     assert stages[0] == ("planning", 0) and stages[-1] == ("writing", 8)
     assert "Caching in system design" in renderer.pages[0] and "1 / 8" in renderer.pages[0]
 
@@ -146,7 +145,7 @@ async def test_repair_that_makes_layout_worse_is_discarded(settings):
     class Worse(FakeRenderer):
         async def render(self, page):
             result = await super().render(page)
-            if "repaired" in page:
+            if "repaired" in drawn_text(page):
                 result.issues = ["a", "b"]
             return result
 
@@ -166,7 +165,7 @@ def test_plan_derived_brief_chapters_and_teaching_notes():
     assert chapters[1].misconceptions == ["TTL guarantees freshness"] and chapters[0].depth == "math"
     assert chapters[0].why == "the economics" and chapters[0].concepts
 
-    notes = teaching_notes(plan, BuiltSlide(5, "<div/>", b"", "", [Anchor("claim", (1, 2, 3, 4))]))
+    notes = teaching_notes(plan, BuiltSlide(5, "<div/>", b"", "", anchors=[Anchor("claim", (1, 2, 3, 4))]))
     assert "Role: worked example." in notes and "q6?" in notes and "a6" in notes and "[1,2,3,4]" in notes
 
 
@@ -177,7 +176,7 @@ def test_chapter_prompt_shows_the_whole_outline_and_marks_its_slides():
         {k: sl[k] for k in ("chapter", "role", "headline", "recap_after")} for sl in PLAN["slides"]]))
     text = chapter_prompt(outline, 2, "caching", "", "math", "medium")
     assert "CHAPTER 2: How caches fail" in text and "exactly 4 slides" in text
-    assert ">> 5. [ch 2, concept]" in text and "   1. [ch 1, title]" in text and "TTL guarantees freshness" in text
+    assert ">> 5. [ch 2, concept, figure: you choose" in text and "   1. [ch 1, title, " in text and "TTL guarantees freshness" in text
 
 
 @pytest.mark.anyio
@@ -235,8 +234,9 @@ def test_page_html_wraps_with_footer():
 
 
 def test_parse_audit():
-    issues, coverage, anchors, text = parse_audit(json.dumps(
+    issues, coverage, anchors, text, html = parse_audit(json.dumps(
         {"issues": ["small text"], "coverage": 0.5, "anchors": [{"label": "h", "box": [1, 2, 3, 4]}], "text": "Hi"}))
+    assert html == ""
     assert issues == ["small text"] and coverage == 0.5 and anchors[0].box == (1, 2, 3, 4) and text == "Hi"
 
 
@@ -326,7 +326,7 @@ def test_real_browser_render_audits_layout():
 
     result = asyncio.run(go())
     assert result.png.startswith(b"\x89PNG")
-    assert Image.open(io.BytesIO(result.png)).size == (1600, 900)
+    assert Image.open(io.BytesIO(result.png)).size == (3200, 1800)
     joined = " ".join(result.issues).lower()
     assert "small" in joined and ("outside" in joined or "edge" in joined or "off" in joined)
     assert result.anchors and result.anchors[0].label == "headline"
@@ -377,7 +377,7 @@ async def test_slide_author_failure_retries_and_falls_back_cleanly(settings):
             return reply(json.dumps({"pass": True, "problems": [], "fix": ""}))
         if _current_slide(text) == 2:
             return reply("broken json not matching schema")
-        return reply(json.dumps({"html": "<div data-anchor='claim'><h1>OK</h1></div>"}))
+        return reply(slide_json("OK"))
 
     mock.push(*([handler] * 48))
     deck = await build_deck(
@@ -429,11 +429,25 @@ def test_export_endpoints_vector_slides_and_local_notes_sync(settings):
             return reply(json.dumps({"pass": True, "problems": [], "fix": ""}))
         n = _current_slide(text)
         if n == 1:
-            return reply(json.dumps({"html": "<div><h1>Visual</h1><svg viewBox='0 0 600 300'><rect width='600' height='300' fill='var(--surface)'/><text x='20' y='40'>Curve</text></svg></div>"}))
-        return reply(json.dumps({"html": f"<div><h1>Slide {n}</h1><math><mi>E</mi><mo>=</mo><mi>m</mi></math></div>"}))
+            return reply(slide_json("Visual"))
+        return reply(slide_json(f"Slide {n}"))
+
+    class Drawing(FakeRenderer):
+        """Slide 1 comes back as the engine draws it; the others like the hand-written HTML of older lectures."""
+
+        async def render(self, page):
+            result = await super().render(page)
+            by_engine = "Visual" in drawn_text(page)
+            result.html = ('<div xmlns="http://www.w3.org/1999/xhtml" class="slide s-host"><svg></svg>Visual</div>' if by_engine
+                           else "<div><h1>Plain</h1><math><mi>E</mi></math></div>")
+            return result
+
+    @asynccontextmanager
+    async def drawing():
+        yield Drawing()
 
     mock.push(*([svg_model] * 48))
-    svc, client = _client(settings, mock, _fake_factory())
+    svc, client = _client(settings, mock, drawing)
     with client:
         # provider == "none" is rejected explicitly
         none_cfg = settings.model_copy(update={"llm_provider": "none", "gemini_api_key": "fake-key"})
@@ -460,11 +474,11 @@ def test_export_endpoints_vector_slides_and_local_notes_sync(settings):
 
         r_html = client.get(f"/api/projects/{pid}/slides/0.html")
         assert r_html.status_code == 200 and "text/html" in r_html.headers["content-type"]
-        assert "Curve" in r_html.text and "1 / 8" in r_html.text
+        assert "Visual" in r_html.text and "1 / 8" in r_html.text and "--s-blue" in r_html.text
 
         r_svg = client.get(f"/api/projects/{pid}/slides/0.svg?download=1")
         assert r_svg.status_code == 200 and "image/svg+xml" in r_svg.headers["content-type"]
-        assert "attachment;" in r_svg.headers["content-disposition"] and "--accent" in r_svg.text
+        assert "attachment;" in r_svg.headers["content-disposition"] and "foreignObject" in r_svg.text and "Visual" in r_svg.text
         assert client.get(f"/api/projects/{pid}/slides/1.svg").status_code == 404
 
         r_pdf = client.get(f"/api/projects/{pid}/export/deck.pdf")
@@ -472,7 +486,7 @@ def test_export_endpoints_vector_slides_and_local_notes_sync(settings):
 
         r_deck_html = client.get(f"/api/projects/{pid}/export/slides.html")
         assert r_deck_html.status_code == 200 and "Print / Save Vector PDF" in r_deck_html.text
-        assert "<math>" in r_deck_html.text and "Curve" in r_deck_html.text
+        assert "<math>" in r_deck_html.text and "Visual" in r_deck_html.text and "--s-blue" in r_deck_html.text
 
         # Local offline notes.md saved in StorageBackend and updated on slide note save
         nkey = notes_key("local", pid)
@@ -493,7 +507,6 @@ def test_human_paced_roles_and_8020_prompts():
     for role in new_roles:
         oslide = OutlineSlide.model_validate({"chapter": 1, "role": role, "headline": f"{role} slide", "recap_after": False})
         assert oslide.role == role
-        assert role in ROLE_IDEAS
 
     paced_slides = [
         dict(PLAN["slides"][0], role=role, headline=f"Claim {i + 1}: {role}")
@@ -515,6 +528,5 @@ def test_human_paced_roles_and_8020_prompts():
     ]))
     chap = chapter_prompt(outline, 1, "caching", "", "implementation", "medium").lower()
     assert "toy" in chap or "concrete" in chap or "gradual" in chap
-    assert "pause & think" in DESIGN_BRIEF.lower()
-    assert "socratic" in PACING_AND_DEPTH.lower() or "guiding" in PACING_AND_DEPTH.lower() or "question" in chap
+    assert "predict" in PACING_AND_DEPTH.lower()  # the question comes before the slide that answers it
 

@@ -189,6 +189,8 @@ def parse_facts(text: str) -> Optional[SlideFacts]:
 
 async def compute_slide_facts(router: ModelRouter, plan: LecturePlan, index: int) -> Optional[SlideFacts]:
     slide = plan.slides[index]
+    if plan.example is not None and plan.example.formulas:
+        return None  # the slide engine evaluates the lecture's own formulas: its numbers can't be wrong or disagree
     if not needs_compute(slide):
         return None
     message = CanonicalMessage(role="user", parts=[TextPart(text=compute_prompt(plan, index))])

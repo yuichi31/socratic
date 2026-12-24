@@ -1,6 +1,6 @@
 """Render authored slides to PNG in a real browser, and audit their layout.
 
-Slides are HTML + inline SVG + MathML, so they need a real browser engine.
+Slides are HTML, SVG and MathML, drawn by the slide engine, so they need a real browser.
 ``ChromeRenderer`` starts the student's own Chrome or Edge headless and drives
 it over the DevTools protocol (via ``websockets``, already a dependency), so
 no browser download or extra package is needed. Set SLIDE_BROWSER to a
@@ -31,6 +31,7 @@ from backend.authoring.design import SLIDE_H, SLIDE_W
 
 LAUNCH_TIMEOUT_S = 20
 RENDER_TIMEOUT_S = 30
+PIXEL_RATIO = 2  # slides are looked at full screen on dense displays, and printed
 
 
 class RendererUnavailable(RuntimeError):
@@ -44,6 +45,7 @@ class RenderResult:
     issues: list[str] = field(default_factory=list)
     coverage: float = 1.0
     anchors: list[Anchor] = field(default_factory=list)
+    html: str = ""  # what the slide engine drew, ready to store
 
     @property
     def ok(self) -> bool:
@@ -223,7 +225,7 @@ class ChromeRenderer:
                 await self._send("Network.enable", {}, session)
                 await self._send("Network.setBlockedURLs", {"urls": ["http://*", "https://*", "ws://*", "wss://*"]}, session)
                 await self._send("Emulation.setDeviceMetricsOverride",
-                                 {"width": SLIDE_W, "height": SLIDE_H, "deviceScaleFactor": 1, "mobile": False}, session)
+                                 {"width": SLIDE_W, "height": SLIDE_H, "deviceScaleFactor": PIXEL_RATIO, "mobile": False}, session)
                 await self._send("Page.navigate", {"url": path.as_uri()}, session)
                 await self._evaluate(
                     "new Promise((resolve, reject) => {"
@@ -238,6 +240,7 @@ class ChromeRenderer:
                     session,
                 )
                 await self._evaluate("document.fonts.ready.then(() => true)", session)
+                drawing = await self._evaluate("Promise.resolve(window.slide).then((s) => JSON.stringify(s?.issues ?? []))", session)
                 audit = await self._evaluate(AUDIT_JS, session)
                 shot = await self._send("Page.captureScreenshot", {
                     "format": "png", "clip": {"x": 0, "y": 0, "width": SLIDE_W, "height": SLIDE_H, "scale": 1},
@@ -247,9 +250,9 @@ class ChromeRenderer:
                     await self._send("Target.closeTarget", {"targetId": target})
                 finally:
                     path.unlink(missing_ok=True)
-        issues, coverage, anchors, text = parse_audit(audit)
-        return RenderResult(png=base64.b64decode(shot["data"]), text=text, issues=issues, coverage=coverage,
-                            anchors=anchors)
+        issues, coverage, anchors, text, html = parse_audit(audit)
+        return RenderResult(png=base64.b64decode(shot["data"]), text=text, issues=json.loads(drawing) + issues,
+                            coverage=coverage, anchors=anchors, html=html)
 
     async def _evaluate(self, expression: str, session: str) -> Any:
         result = await self._send("Runtime.evaluate", {"expression": expression, "awaitPromise": True,

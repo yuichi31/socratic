@@ -4,7 +4,7 @@ It measures what a human reviewer would complain about: text outside the
 canvas, content clipped by its box, diagram labels cut off by their SVG, text
 overlapping text, text too small to read from the back of a room, and a canvas
 that is mostly empty. It also collects the ``data-anchor`` boxes the tutor
-points at, in its ``0..1000`` annotation coordinates.
+points at, in its ``0..1000`` annotation coordinates, and the HTML the slide engine drew.
 
 It cannot see shapes crossing text or wrong maths: the vision review covers those.
 """
@@ -77,7 +77,7 @@ AUDIT_JS = r"""
       if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
       const math = a.el.closest('math');
       if (math && math === b.el.closest('math')) continue;  // accents, limits and scripts stack by design
-      const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.left);
+      const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
       const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.top);
       if (w <= 2 || h <= 2) continue;
       const smaller = Math.min(a.r.width * a.r.height, b.r.width * b.r.height);
@@ -101,7 +101,8 @@ AUDIT_JS = r"""
     if (visible(el)) mark(el.getBoundingClientRect(), 0);
   }
   const coverage = grid.reduce((a, b) => a + b, 0) / grid.length;
-  if (coverage < MIN_COVERAGE) issues.push(`the slide is too sparse: only ${Math.round(coverage * 100)}% of the canvas carries content; enlarge the visual or add substance so it fills ${Math.round(MIN_COVERAGE * 100 + 20)}%+ of the space`);
+  // The slide engine composes its own space, so emptiness is only a defect of hand-written pages.
+  if (!window.slide && coverage < MIN_COVERAGE) issues.push(`the slide is too sparse: only ${Math.round(coverage * 100)}% of the canvas carries content; enlarge the visual or add substance so it fills ${Math.round(MIN_COVERAGE * 100 + 20)}%+ of the space`);
 
   // anchors the tutor can point at (data-anchor="label"), in 0..1000 slide coordinates
   const anchors = [];
@@ -111,12 +112,13 @@ AUDIT_JS = r"""
     anchors.push({ label: el.getAttribute('data-anchor').slice(0, 60),
       box: [r.left, r.top, r.right, r.bottom].map((v, k) => Math.max(0, Math.min(1000, Math.round(v / (k % 2 ? H : W) * 1000)))) });
   }
-  return JSON.stringify({ issues: issues.slice(0, 12), coverage, anchors, text: root.innerText });
+  const drawn = root.classList.contains('s-host') ? new XMLSerializer().serializeToString(root) : '';
+  return JSON.stringify({ issues: issues.slice(0, 12), coverage, anchors, text: root.innerText, html: drawn });
 })()
 """.replace("__W__", str(SLIDE_W)).replace("__H__", str(SLIDE_H)).replace("__MIN_COVERAGE__", str(MIN_COVERAGE))
 
 
-def parse_audit(raw: str) -> tuple[list[str], float, list[Anchor], str]:
+def parse_audit(raw: str) -> tuple[list[str], float, list[Anchor], str, str]:
     data = json.loads(raw)
     anchors = [Anchor(a["label"], tuple(a["box"])) for a in data.get("anchors", [])]  # type: ignore[arg-type]
-    return list(data.get("issues", [])), float(data.get("coverage", 0.0)), anchors, data.get("text", "")
+    return list(data.get("issues", [])), float(data.get("coverage", 0.0)), anchors, data.get("text", ""), data.get("html", "")

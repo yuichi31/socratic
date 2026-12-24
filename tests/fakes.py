@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from dataclasses import dataclass, field
 from typing import Optional, Sequence
 
@@ -68,3 +69,15 @@ class FakeTTS(TTSProvider):
             if self.delay:
                 await asyncio.sleep(self.delay)
             yield AudioChunk(b"\x00\x00" * (samples // 2), RATE)
+
+
+def slide_json(headline: str, **rest) -> str:
+    """What a slide author returns: a spec with one plain figure, unless ``rest`` says otherwise."""
+    return json.dumps({"headline": headline, "notes": [], "ask": "",
+                       "figure": {"type": "points", "items": [{"title": "One thing to keep"}]}, **rest})
+
+
+def drawn_text(page: str) -> str:
+    """The part of a slide's page that is about this slide: its footer and its spec, without the engine and its fonts."""
+    head, _, rest = page.partition('<script type="application/json"')
+    return head.rpartition("</style>")[2] + rest.partition("</script>")[0] if rest else page

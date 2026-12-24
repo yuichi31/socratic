@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 import pytest
 from sqlmodel import Session, select
 
-from backend.authoring.author import author_prompt
+from backend.authoring.author import RETURN, author_prompt
 from backend.authoring.persist import html_key, load_plan, plan_key, save_deck
 from backend.authoring.pipeline import build_deck, build_one_slide
 from backend.authoring.plan import LecturePlan
@@ -24,6 +24,7 @@ from backend.llm.providers import MockProvider
 from backend.llm.providers.mock import reply
 from backend.llm.router import ModelRouter
 from backend.llm.schemas import ImagePart
+from tests.fakes import drawn_text, slide_json
 from tests.test_authoring import PLAN, _client, _png, model
 
 BAD_ISSUE = "text runs past the right edge"
@@ -37,7 +38,7 @@ class ScriptedRenderer:
 
     async def render(self, page: str) -> RenderResult:
         self.pages.append(page)
-        issues = [BAD_ISSUE] if "BAD" in page else []
+        issues = [BAD_ISSUE] if "BAD" in drawn_text(page) else []
         return RenderResult(_png((len(page) % 256, 0, 0)), text="slide text", issues=issues, coverage=0.5,
                             anchors=[Anchor("claim", (100, 50, 900, 120))])
 
@@ -49,8 +50,8 @@ def _scripted_factory():
     return factory
 
 
-def _html(body: str):
-    return reply(json.dumps({"html": body}))
+def _slide(headline: str):
+    return reply(slide_json(headline))
 
 
 def _review(passed: bool, problems=()):
@@ -75,7 +76,7 @@ def _router(settings, mock: MockProvider) -> ModelRouter:
 @pytest.mark.anyio
 async def test_clean_first_pass_needs_no_repair(settings):
     mock = MockProvider()
-    mock.push(_html("<div>clean</div>"), _review(True))
+    mock.push(_slide("clean"), _review(True))
     slide = await _build_slide(_router(settings, mock), ScriptedRenderer(), _plan(), 0)
 
     assert len(mock.requests) == 2 and len(_author_requests(mock)) == 1
@@ -91,7 +92,7 @@ async def test_clean_first_pass_needs_no_repair(settings):
 @pytest.mark.anyio
 async def test_measured_issue_repaired_then_no_fresh_attempt(settings):
     mock = MockProvider()
-    mock.push(_html("<div>BAD first</div>"), _review(True), _html("<div>fixed</div>"), _review(True))
+    mock.push(_slide("BAD first"), _review(True), _slide("fixed"), _review(True))
     slide = await _build_slide(_router(settings, mock), ScriptedRenderer(), _plan(), 0)
 
     assert len(_author_requests(mock)) == 2  # author, then repair: no fresh composition
@@ -106,8 +107,8 @@ async def test_measured_issue_repaired_then_no_fresh_attempt(settings):
 @pytest.mark.anyio
 async def test_review_only_problem_is_repaired_and_recorded(settings):
     mock = MockProvider()
-    mock.push(_html("<div>first</div>"), _review(False, ["arrow points at nothing"]),
-              _html("<div>second</div>"), _review(True))
+    mock.push(_slide("first"), _review(False, ["arrow points at nothing"]),
+              _slide("second"), _review(True))
     slide = await _build_slide(_router(settings, mock), ScriptedRenderer(), _plan(), 0)
 
     q = slide.quality
@@ -119,17 +120,17 @@ async def test_review_only_problem_is_repaired_and_recorded(settings):
 async def test_repair_still_bad_triggers_fresh_composition_and_best_is_shipped(settings):
     mock = MockProvider()
     mock.push(
-        _html("<div>BAD first</div>"), _review(True),
-        _html("<div>BAD repaired</div>"), _review(True),
-        _html("<div>fresh layout</div>"), _review(True),
+        _slide("BAD first"), _review(True),
+        _slide("BAD repaired"), _review(True),
+        _slide("fresh layout"), _review(True),
     )
     slide = await _build_slide(_router(settings, mock), ScriptedRenderer(), _plan(), 0)
 
     author_calls = _author_requests(mock)
     assert len(author_calls) == 3
     fresh_prompt = author_calls[2].messages[0].text
-    assert "DIFFERENT composition" in fresh_prompt and BAD_ISSUE in fresh_prompt
-    assert "DIFFERENT composition" not in author_calls[0].messages[0].text
+    assert "DIFFERENT figure" in fresh_prompt and BAD_ISSUE in fresh_prompt
+    assert "DIFFERENT figure" not in author_calls[0].messages[0].text
     assert "fresh layout" in slide.html and not slide.repaired  # the fresh version measured clean
     q = slide.quality
     assert q.fresh_attempt and not q.repaired and q.attempts == 3 and q.clean_final
@@ -140,9 +141,9 @@ async def test_repair_still_bad_triggers_fresh_composition_and_best_is_shipped(s
 async def test_best_version_wins_even_when_it_is_not_the_latest(settings):
     mock = MockProvider()
     mock.push(
-        _html("<div>BAD first</div>"), _review(True),
-        _html("<div>BAD repaired</div>"), _review(True),
-        _html("<div>BAD fresh</div>"), _review(False, ["label collides", "arrow misses", "text too small"]),
+        _slide("BAD first"), _review(True),
+        _slide("BAD repaired"), _review(True),
+        _slide("BAD fresh"), _review(False, ["label collides", "arrow misses", "text too small"]),
     )
     slide = await _build_slide(_router(settings, mock), ScriptedRenderer(), _plan(), 0)
 
@@ -158,8 +159,8 @@ async def test_best_version_wins_even_when_it_is_not_the_latest(settings):
 @pytest.mark.anyio
 async def test_never_more_than_three_author_calls_per_slide(settings):
     mock = MockProvider()
-    script = [_html("<div>BAD one</div>"), _review(True), _html("<div>BAD two</div>"), _review(True),
-              _html("<div>BAD three</div>"), _review(True)]
+    script = [_slide("BAD one"), _review(True), _slide("BAD two"), _review(True),
+              _slide("BAD three"), _review(True)]
     mock.push(*script)
     slide = await _build_slide(_router(settings, mock), ScriptedRenderer(), _plan(), 0)
 
@@ -171,13 +172,13 @@ async def test_never_more_than_three_author_calls_per_slide(settings):
 async def test_unusable_author_output_is_retried_and_counts_toward_the_budget(settings):
     mock = MockProvider()
     # generate_json asks twice for one author call, so one unusable author attempt costs two requests
-    mock.push(reply("not json"), reply("still not json"), _html("<div>BAD v1</div>"), _review(True),
-              _html("<div>BAD repaired</div>"), _review(True))
+    mock.push(reply("not json"), reply("still not json"), _slide("BAD v1"), _review(True),
+              _slide("BAD repaired"), _review(True))
     slide = await _build_slide(_router(settings, mock), ScriptedRenderer(), _plan(), 0)
 
     assert slide.quality.attempts == 3 and not slide.quality.fresh_attempt
     assert len(_author_requests(mock)) == 4  # 2 for the unusable call, then the author and the repair
-    assert not any("DIFFERENT composition" in r.messages[0].text for r in mock.requests)
+    assert not any("DIFFERENT figure" in r.messages[0].text for r in mock.requests)
 
 
 @pytest.mark.anyio
@@ -195,21 +196,21 @@ async def test_author_failure_ships_the_fallback_card(settings):
 @pytest.mark.anyio
 async def test_build_one_slide_passes_the_avoid_list_and_the_student_request(settings):
     mock = MockProvider()
-    mock.push(_html("<div>simpler</div>"), _review(True))
+    mock.push(_slide("simpler"), _review(True))
     slide = await build_one_slide(_router(settings, mock), ScriptedRenderer(), _plan(), 0,
                                   avoid=["labels overlap"], request="  simpler  ")
 
     prompt = _author_requests(mock)[0].messages[0].text
     assert "A previous version of this slide failed review: labels overlap" in prompt
-    assert "DIFFERENT composition" in prompt and "The student asked: simpler" in prompt
+    assert "DIFFERENT figure" in prompt and "The student asked: simpler" in prompt
     assert "simpler" in slide.html
 
 
 def test_author_prompt_only_adds_the_new_sections_when_given():
     plan = _plan()
     plain = author_prompt(plan, 0)
-    assert "DIFFERENT composition" not in plain and "The student asked" not in plain
-    assert plain.rstrip().endswith('Return JSON: {"html": "<the slide fragment>"}.')
+    assert "DIFFERENT figure" not in plain and "The student asked" not in plain
+    assert plain.rstrip().endswith(RETURN)
     assert "The student asked: use a different example" in author_prompt(plan, 0, request="use a different example ")
 
 
@@ -326,8 +327,8 @@ def test_redo_replaces_the_slide_and_its_quality_row(settings):
 
         mock.script[:] = [
             lambda req: reply("No numbers to compute here."),  # slide 6 is a worked example: its numbers come first
-            lambda req: reply(json.dumps({"html": "<div data-anchor='claim'><h1>Redrawn with a new example "
-                                                  "for the student</h1></div>"})),
+            lambda req: reply(slide_json("Redrawn with a new example "
+                                                  "for the student")),
             model,  # the review of the redrawn slide
         ]
         r = _redo(client, pid, 5, "simpler")
@@ -341,7 +342,7 @@ def test_redo_replaces_the_slide_and_its_quality_row(settings):
         assert len(author) == 1 and "The student asked: simpler" in author[0].messages[0].text
         prompt = author[0].messages[0].text
         assert "A previous version of this slide failed review: text runs past the right edge; label collides" in prompt
-        assert "DIFFERENT composition" in prompt
+        assert "DIFFERENT figure" in prompt
 
         after = svc.slides.get("local", pid, 5)
         assert "Redrawn with a new example" in svc.storage.load_bytes(html_key("local", pid, 5)).decode("utf-8")

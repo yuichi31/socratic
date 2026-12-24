@@ -1,0 +1,121 @@
+/* How a slide looks. Used as it is by the page that is photographed, and by the lesson screen, where the colours
+   come from the app's theme (see the end). Sizes are in slide pixels: the canvas is 1600 by 900. */
+
+.s-host {
+  --s-paper: #ffffff;
+  --s-ink: #15181e; --s-muted: #59606e; --s-rule: #a9b0bd; --s-line: #e0e3ea; --s-faint: #f2f4f7; --s-wire: #8b93a3; --s-dot: #d3d7df;
+  --s-blue: #2a45cc; --s-blue-wash: #e3e8fc;
+  --s-green: #17704a; --s-green-wash: #dcf0e5;
+  --s-amber: #9a5b00; --s-amber-wash: #fbecca;
+  --s-red: #bb3a28; --s-red-wash: #fbe2dc;
+  --s-violet: #7a35a8; --s-violet-wash: #efe2f8;
+  --s-grey: #59606e; --s-grey-wash: #eceef2;
+  --s-ink-wash: #eceef2;
+  --s-mark: #ffe45c;
+  --s-sans: "Schibsted Grotesk Variable", "Segoe UI", system-ui, sans-serif;
+  --s-serif: "Literata Variable", Georgia, serif;
+  --s-mono: "Cascadia Code", Consolas, ui-monospace, "SF Mono", "DejaVu Sans Mono", monospace;
+  background: var(--s-paper); color: var(--s-ink); font-family: var(--s-sans); font-size: 26px; line-height: 1.35;
+  font-kerning: normal; text-align: left; letter-spacing: normal;
+}
+.s-host *, .s-host *::before, .s-host *::after { box-sizing: border-box; }
+.s-page, .s-page > * { position: absolute; }
+.s-page { inset: 0; }
+.s-head { left: 76px; top: 58px; width: 1448px; }
+.s-headline { margin: 0; font: 500 56px/1.12 var(--s-serif); letter-spacing: -0.017em; font-optical-sizing: auto; max-width: 1330px; text-wrap: balance; color: var(--s-ink); }
+.s-headline strong { font-weight: 500; color: var(--s-blue); }
+.s-lede { margin: 16px 0 0; font-size: 30px; line-height: 1.38; color: var(--s-muted); max-width: 1120px; text-wrap: pretty; }
+.s-page strong { font-weight: 650; }
+.s-page mark { background: linear-gradient(var(--s-mark), var(--s-mark)) 0 58% / 100% 0.98em no-repeat; color: inherit; padding: 0 0.14em; margin: 0 -0.14em; border-radius: 0.3em 0.12em 0.34em 0.16em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.s-page code { font-family: var(--s-mono); font-size: 0.88em; background: var(--s-faint); border-radius: 6px; padding: 0.08em 0.3em; }
+.s-page math { font-size: 1.06em; }
+
+.s-title .s-headline, .s-section .s-headline { font-size: 88px; line-height: 1.04; letter-spacing: -0.028em; max-width: none; }
+.s-section .s-headline { font-size: 78px; }
+.s-title .s-lede, .s-section .s-lede { font-size: 32px; margin-top: 30px; max-width: 900px; }
+.s-title .s-ask, .s-section .s-ask { margin-top: 44px; font-size: 34px; max-width: 900px; }
+.s-numeral { font: 400 460px/0.86 var(--s-serif); color: var(--s-blue-wash); letter-spacing: -0.06em; }
+
+/* The professor's remarks, and the question left open. */
+.s-side { display: flex; flex-direction: column; gap: 26px; }
+.s-side .s-ask { margin-top: auto; }
+.s-foot { display: grid; gap: 64px; align-items: start; }
+.s-note { font: 400 28px/1.4 var(--s-serif); color: var(--s-muted); text-wrap: pretty; }
+.s-note strong { color: var(--s-ink); }
+.s-ask { position: relative; padding-left: 50px; font: italic 400 31px/1.32 var(--s-serif); color: var(--s-ink); text-wrap: pretty; }
+.s-ask em { font-style: normal; }
+.s-ask::before { content: "?"; position: absolute; left: 0; top: 0; font: italic 500 72px/0.8 var(--s-serif); color: var(--s-blue); }
+.s-ask.big { font-size: 40px; padding-left: 76px; }
+.s-ask.big::before { font-size: 110px; }
+
+/* Figures */
+.s-board { position: relative; transform-origin: 0 0; }
+.s-board > svg:first-child { position: absolute; left: 0; top: 0; overflow: visible; }
+.s-label { position: absolute; width: max-content; line-height: 1.25; }
+.s-label.serif { font-family: var(--s-serif); letter-spacing: -0.015em; text-wrap: balance; }
+.s-label.italic { font-style: italic; }
+.s-label.halo { background: color-mix(in srgb, var(--s-paper) 88%, transparent); border-radius: 6px; padding: 1px 7px; }
+.s-block { position: absolute; }
+.s-drag { cursor: grab; }
+
+.s-table { border-collapse: collapse; line-height: 1.3; }
+.s-table th, .s-table td { padding: var(--pad) 40px var(--pad) 0; text-align: left; vertical-align: top; border-bottom: 1.5px solid var(--s-line); font-weight: 400; text-wrap: pretty; }
+.s-table thead th { font-weight: 600; font-size: 0.86em; color: var(--s-muted); vertical-align: bottom; border-bottom: 2.5px solid var(--s-rule); }
+.s-table tbody th { font-weight: 650; }
+.s-table .num { text-align: right; }
+.s-table tr > :last-child { padding-right: 0; }
+.s-table .focus { background: var(--s-blue-wash); padding-left: 20px; }
+.s-table thead .focus { color: var(--s-blue); }
+.s-table tr.focus > * { background: var(--s-blue-wash); }
+.s-table tbody tr:last-child > * { border-bottom: 0; }
+
+.s-equation { display: flex; align-items: center; justify-content: center; gap: 0.24em; white-space: nowrap; line-height: 1.2; }
+
+.s-steps { display: flex; flex-direction: column; }
+.s-step { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.25fr) auto; gap: 40px; align-items: center; padding: var(--pad) 0; border-bottom: 1.5px solid var(--s-line); }
+.s-step:last-child { border-bottom: 0; }
+.s-step .say { color: var(--s-muted); font-size: 0.86em; line-height: 1.34; text-wrap: pretty; }
+.s-step .sum { font-size: 1.04em; }
+.s-step .sum math { display: math; width: max-content; margin: 0; }
+.s-step .out { font-weight: 650; font-size: 1.1em; text-align: right; min-width: 130px; }
+.s-step.last .out span:not(:empty) { background: linear-gradient(var(--s-mark), var(--s-mark)) 0 55% / 100% 1.12em no-repeat; border-radius: 0.3em 0.12em 0.34em 0.16em; padding: 0.02em 0.2em; }
+
+.s-code { margin: 0; font-family: var(--s-mono); white-space: pre; color: var(--s-ink); tab-size: 4; }
+.s-code span { display: block; }
+.s-code i { font-style: normal; }
+.s-code .note { color: var(--s-muted); font-style: italic; }
+.s-code .text { color: var(--s-green); }
+
+.s-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.05em 80px; }
+.s-points.two { grid-template-columns: 1fr 1fr; }
+.s-points li { position: relative; border-top: 1.5px solid var(--s-line); padding-top: 0.62em; }
+.s-points b { display: block; font: 500 1em/1.24 var(--s-serif); letter-spacing: -0.012em; text-wrap: pretty; }
+.s-points p { margin: 0.36em 0 0; font-size: 28px; line-height: 1.42; color: var(--s-muted); text-wrap: pretty; max-width: 1050px; }
+ol.s-points { counter-reset: point; }
+ol.s-points li { padding-left: 1.75em; counter-increment: point; }
+ol.s-points li::before { content: counter(point); position: absolute; left: 0; top: 0.46em; font: 400 1.5em/1 var(--s-serif); color: var(--s-blue); }
+
+.s-drawing { position: absolute; top: 0; font-family: var(--s-sans); }
+
+/* Entrance: lines are drawn, bars grow, the rest arrives in turn. Only the first time, only in the app. */
+.s-enter .b-in { animation: s-in 0.7s var(--ease, ease-out) both; animation-delay: calc(var(--at) * var(--beat, 120ms) + 260ms); }
+.s-enter .b-draw { stroke-dasharray: 1; animation: s-draw 1.1s cubic-bezier(0.5, 0, 0.2, 1) both; animation-delay: calc(var(--at) * var(--beat, 120ms) + 260ms); }
+.s-enter .b-grow { transform-box: fill-box; transform-origin: 0 50%; animation-name: s-grow; animation-duration: 0.95s; }
+.s-enter .s-note, .s-enter .s-ask, .s-enter .s-lede { animation: s-in 0.8s var(--ease, ease-out) both 0.5s; }
+.s-enter .s-ask { animation-delay: 1.1s; }
+@keyframes s-in { from { opacity: 0; translate: 0 9px; } }
+@keyframes s-draw { from { stroke-dashoffset: 1; opacity: 0; } 4% { opacity: 1; } to { stroke-dashoffset: 0; } }
+@keyframes s-grow { from { transform: scaleX(0); } }
+
+.s-guessing { cursor: crosshair; touch-action: none; }
+.s-holding, .s-holding .s-drag { cursor: grabbing; }
+
+/* In the app the slide is printed on the student's paper, in their ink. */
+:root[data-theme] .s-live {
+  --s-blue: var(--pen); --s-blue-wash: var(--pen-wash); --s-mark: var(--marker-ink);
+}
+:root[data-theme="dark"] .s-live {
+  --s-paper: #1c2028; --s-ink: #e9ebf1; --s-muted: #a9b0bf; --s-rule: #5b6374; --s-line: #323844; --s-faint: #262b35; --s-wire: #7f889a; --s-dot: #3f4654;
+  --s-green: #7dd3a8; --s-green-wash: #1b3a2c; --s-amber: #e8bf6a; --s-amber-wash: #3d341c; --s-red: #ff9d8c; --s-red-wash: #452723;
+  --s-violet: #d3a5f2; --s-violet-wash: #3a2649; --s-grey: #a9b0bf; --s-grey-wash: #2b313c; --s-ink-wash: #2b313c;
+}

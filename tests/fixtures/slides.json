@@ -1,0 +1,788 @@
+[
+ {
+  "kind": "title",
+  "headline": "Why bond prices fall when rates rise",
+  "lede": "A fixed promise meets a moving market.",
+  "figure": {
+   "type": "plot",
+   "x": {
+    "label": "Market rate",
+    "min": 1,
+    "max": 12,
+    "format": "%"
+   },
+   "y": {
+    "label": "Price",
+    "format": "$"
+   },
+   "curves": [
+    {
+     "f": "price(x)"
+    }
+   ]
+  },
+  "values": [
+   {
+    "id": "r",
+    "label": "Market rate",
+    "value": 7,
+    "min": 1,
+    "max": 12,
+    "step": 0.25,
+    "format": "2%"
+   },
+   {
+    "id": "c",
+    "label": "Coupon",
+    "value": 5,
+    "min": 0,
+    "max": 10,
+    "step": 0.5,
+    "format": "1%"
+   },
+   {
+    "id": "n",
+    "value": 10
+   }
+  ],
+  "formulas": [
+   "price(r) = sum(t,1,n, c*10/(1+r/100)^t) + 1000/(1+r/100)^n"
+  ]
+ },
+ {
+  "headline": "Raise the market rate and the price has to fall",
+  "figure": {
+   "type": "plot",
+   "x": {
+    "label": "Market rate",
+    "min": 1,
+    "max": 12,
+    "format": "%"
+   },
+   "y": {
+    "label": "Price of a 10-year, 5% bond",
+    "format": "$"
+   },
+   "curves": [
+    {
+     "f": "price(x)",
+     "name": "Price",
+     "tone": "blue"
+    }
+   ],
+   "points": [
+    {
+     "x": 5,
+     "label": "<<c|0%>> market: <<price(5)|$0>>",
+     "tone": "green",
+     "drop": true
+    },
+    {
+     "x": "r",
+     "label": "<<r|1%>> market: <<price(r)|$0>>",
+     "tone": "red",
+     "drop": true
+    }
+   ]
+  },
+  "notes": [
+   "The coupon never changes. **Only the price can move**, so it does all the work.",
+   "Drag the red point: at <<r|1%>> a buyer pays ==<<price(r)|$0>>==."
+  ],
+  "ask": "The curve is steeper on the left. Why would low rates make prices jumpier?",
+  "values": [
+   {
+    "id": "r",
+    "label": "Market rate",
+    "value": 7,
+    "min": 1,
+    "max": 12,
+    "step": 0.25,
+    "format": "2%"
+   },
+   {
+    "id": "c",
+    "label": "Coupon",
+    "value": 5,
+    "min": 0,
+    "max": 10,
+    "step": 0.5,
+    "format": "1%"
+   },
+   {
+    "id": "n",
+    "value": 10
+   }
+  ],
+  "formulas": [
+   "price(r) = sum(t,1,n, c*10/(1+r/100)^t) + 1000/(1+r/100)^n"
+  ]
+ },
+ {
+  "headline": "Price is every payment, shrunk by how long you wait",
+  "figure": {
+   "type": "equation",
+   "parts": [
+    {
+     "tex": "P"
+    },
+    {
+     "tex": "="
+    },
+    {
+     "tex": "\\sum_{t=1}^{n}",
+     "note": "Add up every year"
+    },
+    {
+     "tex": "\\frac{C}{(1+r)^t}",
+     "note": "A coupon, worth less the later it comes"
+    },
+    {
+     "tex": "+"
+    },
+    {
+     "tex": "\\frac{1000}{(1+r)^n}",
+     "note": "The face value, paid once at the end"
+    }
+   ]
+  },
+  "notes": [
+   "$r$ is the market rate, not the bond's own. That is the only thing that changes after issue."
+  ],
+  "ask": "Which term shrinks fastest when $r$ rises?"
+ },
+ {
+  "headline": "A two-year bond, priced by hand at 7%",
+  "figure": {
+   "type": "steps",
+   "steps": [
+    {
+     "say": "Coupon after one year",
+     "tex": "\\frac{50}{1.07}",
+     "out": "<<50/1.07|$2>>"
+    },
+    {
+     "say": "Coupon after two years",
+     "tex": "\\frac{50}{1.07^2}",
+     "out": "<<50/1.07^2|$2>>"
+    },
+    {
+     "say": "Face value after two years",
+     "tex": "\\frac{1000}{1.07^2}",
+     "out": "<<1000/1.07^2|$2>>"
+    },
+    {
+     "say": "Fair price today",
+     "tex": "46.73 + 43.67 + 873.44",
+     "out": "<<50/1.07+1050/1.07^2|$2>>"
+    }
+   ]
+  },
+  "notes": [
+   "Below $1,000, because 5% has to compete with 7%."
+  ],
+  "ask": "What would the price be if the market paid exactly 5%?"
+ },
+ {
+  "headline": "Of 59 positive tests, only 9 people are sick",
+  "figure": {
+   "type": "dots",
+   "groups": [
+    {
+     "label": "sick, and the test says so",
+     "count": "N*p/100*sens/100",
+     "tone": "red"
+    },
+    {
+     "label": "healthy, but the test says sick",
+     "count": "N*(1-p/100)*fp/100",
+     "tone": "amber"
+    },
+    {
+     "label": "everyone else",
+     "count": "N - N*p/100*sens/100 - N*(1-p/100)*fp/100",
+     "tone": "grey"
+    }
+   ]
+  },
+  "notes": [
+   "Chance of being sick after a positive test: ==<<100*p*sens/(p*sens+(100-p)*fp)|0%>>=="
+  ],
+  "ask": "What happens to that number if the disease is ten times as common?",
+  "values": [
+   {
+    "id": "N",
+    "value": 1000
+   },
+   {
+    "id": "p",
+    "label": "How common",
+    "value": 1,
+    "min": 0.5,
+    "max": 20,
+    "step": 0.5,
+    "format": "1%"
+   },
+   {
+    "id": "sens",
+    "value": 90
+   },
+   {
+    "id": "fp",
+    "label": "False alarms",
+    "value": 5,
+    "min": 1,
+    "max": 20,
+    "step": 1,
+    "format": "0%"
+   }
+  ]
+ },
+ {
+  "headline": "A cache answers most reads without touching the database",
+  "figure": {
+   "type": "flow",
+   "nodes": [
+    {
+     "id": "a",
+     "label": "App"
+    },
+    {
+     "id": "c",
+     "label": "Cache",
+     "sub": "Redis, ~1 ms",
+     "tone": "green",
+     "shape": "store"
+    },
+    {
+     "id": "q",
+     "label": "Hit?",
+     "shape": "choice"
+    },
+    {
+     "id": "d",
+     "label": "Database",
+     "sub": "Postgres, ~50 ms",
+     "tone": "amber",
+     "shape": "store"
+    },
+    {
+     "id": "u",
+     "label": "User",
+     "shape": "round",
+     "tone": "blue"
+    }
+   ],
+   "edges": [
+    {
+     "from": "a",
+     "to": "c",
+     "label": "GET key"
+    },
+    {
+     "from": "c",
+     "to": "q"
+    },
+    {
+     "from": "q",
+     "to": "u",
+     "label": "yes, 95%",
+     "tone": "green"
+    },
+    {
+     "from": "q",
+     "to": "d",
+     "label": "no, 5%",
+     "tone": "amber"
+    },
+    {
+     "from": "d",
+     "to": "u",
+     "label": "rows"
+    },
+    {
+     "from": "d",
+     "to": "c",
+     "label": "save a copy",
+     "dashed": true
+    }
+   ]
+  },
+  "notes": [
+   "Average read: <<0.95*1 + 0.05*51|1 ms>> instead of 50 ms."
+  ],
+  "ask": "Which arrow makes the cache go stale?"
+ },
+ {
+  "headline": "Write-through keeps both copies in step",
+  "figure": {
+   "type": "sequence",
+   "actors": [
+    "App",
+    "Cache",
+    "Database"
+   ],
+   "messages": [
+    {
+     "from": 0,
+     "to": 1,
+     "label": "SET user:42"
+    },
+    {
+     "from": 1,
+     "to": 2,
+     "label": "UPDATE users"
+    },
+    {
+     "from": 2,
+     "to": 1,
+     "label": "done",
+     "dashed": true,
+     "tone": "green"
+    },
+    {
+     "from": 1,
+     "to": 1,
+     "label": "mark key fresh"
+    },
+    {
+     "from": 1,
+     "to": 0,
+     "label": "done, after both",
+     "dashed": true,
+     "tone": "green"
+    }
+   ]
+  },
+  "notes": [
+   "The app waits for the slower of the two, so writes cost about 50 ms."
+  ],
+  "ask": "When would you rather not wait?"
+ },
+ {
+  "headline": "Three ways to keep a cache honest",
+  "figure": {
+   "type": "table",
+   "cols": [
+    "Strategy",
+    "Write cost",
+    "Stale reads",
+    "Use it when"
+   ],
+   "rows": [
+    [
+     "Cache-aside",
+     "50 ms",
+     "until the key expires",
+     "reads dominate"
+    ],
+    [
+     "Write-through",
+     "51 ms",
+     "never",
+     "stale data costs money"
+    ],
+    [
+     "Write-back",
+     "1 ms",
+     "never, but a crash loses writes",
+     "bursts of small writes"
+    ]
+   ],
+   "focus_row": 1
+  },
+  "ask": "Your bank balance: which row, and why?"
+ },
+ {
+  "headline": "Each word looks back at the ones that matter",
+  "figure": {
+   "type": "cells",
+   "cells": [
+    {
+     "label": "The"
+    },
+    {
+     "label": "cat"
+    },
+    {
+     "label": "sat"
+    },
+    {
+     "label": "because"
+    },
+    {
+     "label": "it"
+    },
+    {
+     "label": "was"
+    },
+    {
+     "label": "tired",
+     "tone": "blue"
+    }
+   ],
+   "arcs": [
+    {
+     "from": 4,
+     "to": 1,
+     "label": "0.71",
+     "weight": 0.71
+    },
+    {
+     "from": 4,
+     "to": 0,
+     "weight": 0.1
+    },
+    {
+     "from": 4,
+     "to": 2,
+     "weight": 0.15,
+     "tone": "amber"
+    }
+   ]
+  },
+  "notes": [
+   "Line thickness is attention: how much **it** borrows from each earlier word."
+  ],
+  "ask": "Which word would *it* point to in “the cat ignored the dog because it barked”?"
+ },
+ {
+  "headline": "The mask turns every future score into zero",
+  "figure": {
+   "type": "grid",
+   "rows": [
+    "The",
+    "cat",
+    "sat"
+   ],
+   "cols": [
+    "The",
+    "cat",
+    "sat"
+   ],
+   "cells": [
+    [
+     1,
+     "–",
+     "–"
+    ],
+    [
+     0.12,
+     0.88,
+     "–"
+    ],
+    [
+     0.09,
+     0.24,
+     0.67
+    ]
+   ],
+   "row_title": "Reading",
+   "col_title": "Looking at",
+   "format": "2",
+   "focus": [
+    [
+     2,
+     2
+    ]
+   ]
+  },
+  "notes": [
+   "Every row adds up to 1. Blank cells are words that have not been said yet."
+  ],
+  "ask": "Why must the first row be exactly 1?"
+ },
+ {
+  "headline": "Learning rate decides whether you arrive",
+  "figure": {
+   "type": "plot",
+   "x": {
+    "label": "Step",
+    "min": 0,
+    "max": 30
+   },
+   "y": {
+    "label": "Loss"
+   },
+   "curves": [
+    {
+     "f": "4*exp(-x/40)+0.4",
+     "name": "0.001, too slow",
+     "tone": "grey"
+    },
+    {
+     "f": "4*exp(-x/6)+0.3",
+     "name": "0.01, right",
+     "tone": "green"
+    },
+    {
+     "f": "1.6+1.4*sin(x*1.1)*exp(x/45)+0.6",
+     "name": "0.1, bouncing",
+     "tone": "red"
+    }
+   ]
+  },
+  "notes": [
+   "Too small wastes steps. Too large jumps over the valley and climbs the other side."
+  ]
+ },
+ {
+  "headline": "You believe the payment sets the price",
+  "figure": {
+   "type": "versus",
+   "myth": true,
+   "left": {
+    "title": "The coupon is fixed, so the price is fixed",
+    "lines": [
+     "It feels safe: the bond keeps paying $50 whatever happens.",
+     "But nobody has to buy it from you at $1,000."
+    ]
+   },
+   "right": {
+    "title": "The price moves until the yield matches",
+    "lines": [
+     "A new bond pays $70 for the same $1,000.",
+     "Yours sells only once $50 a year is a 7% deal: about <<price(7)|$0>>."
+    ]
+   }
+  },
+  "ask": "Who loses if you hold to the end?",
+  "values": [
+   {
+    "id": "r",
+    "label": "Market rate",
+    "value": 7,
+    "min": 1,
+    "max": 12,
+    "step": 0.25,
+    "format": "2%"
+   },
+   {
+    "id": "c",
+    "label": "Coupon",
+    "value": 5,
+    "min": 0,
+    "max": 10,
+    "step": 0.5,
+    "format": "1%"
+   },
+   {
+    "id": "n",
+    "value": 10
+   }
+  ],
+  "formulas": [
+   "price(r) = sum(t,1,n, c*10/(1+r/100)^t) + 1000/(1+r/100)^n"
+  ]
+ },
+ {
+  "kind": "section",
+  "number": 2,
+  "headline": "Putting a number on the fall",
+  "lede": "We know the direction. Now we work out how far.",
+  "ask": "If rates go from 5% to 7%, does the price fall by 2%, by more, or by less?"
+ },
+ {
+  "headline": "Where we are going",
+  "figure": {
+   "type": "route",
+   "here": 0,
+   "stops": [
+    {
+     "title": "A promise that never changes",
+     "text": "What a bond really is"
+    },
+    {
+     "title": "A market that does",
+     "text": "Why buyers compare"
+    },
+    {
+     "title": "The price that joins them",
+     "text": "Discounting, by hand"
+    },
+    {
+     "title": "How far it falls",
+     "text": "Duration"
+    }
+   ]
+  }
+ },
+ {
+  "headline": "Three things to keep",
+  "figure": {
+   "type": "points",
+   "numbered": true,
+   "items": [
+    {
+     "title": "The payments are fixed, so the price has to move",
+     "text": "It moves until the bond pays what the market pays."
+    },
+    {
+     "title": "Later money shrinks more",
+     "text": "A 30-year bond swings far more than a 2-year one."
+    },
+    {
+     "title": "Hold to the end and you still get every payment"
+    }
+   ]
+  }
+ },
+ {
+  "headline": "Where a request spends its 200 milliseconds",
+  "figure": {
+   "type": "bars",
+   "format": " ms",
+   "bars": [
+    {
+     "label": "Database",
+     "value": 120,
+     "tone": "red",
+     "note": "three queries, one without an index"
+    },
+    {
+     "label": "Network",
+     "value": 45
+    },
+    {
+     "label": "Rendering",
+     "value": 25
+    },
+    {
+     "label": "Your code",
+     "value": 10
+    }
+   ]
+  },
+  "notes": [
+   "Making your code twice as fast saves 5 ms. An index saves about 100."
+  ],
+  "ask": "Which bar would you attack first?"
+ },
+ {
+  "headline": "From lab trick to every phone in ten years",
+  "figure": {
+   "type": "timeline",
+   "events": [
+    {
+     "at": "2012",
+     "title": "AlexNet",
+     "text": "GPUs make deep networks practical"
+    },
+    {
+     "at": "2014",
+     "title": "Seq2seq",
+     "text": "One network reads, another writes"
+    },
+    {
+     "at": "2017",
+     "title": "Attention is all you need",
+     "text": "Reading in parallel"
+    },
+    {
+     "at": "2020",
+     "title": "GPT-3",
+     "text": "175 billion weights"
+    },
+    {
+     "at": "2022",
+     "title": "ChatGPT",
+     "text": "A chat box on top"
+    },
+    {
+     "at": "2024",
+     "title": "On-device models"
+    }
+   ]
+  }
+ },
+ {
+  "headline": "Binary search throws away half each time",
+  "figure": {
+   "type": "code",
+   "code": "def find(items, target):\n    lo, hi = 0, len(items) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if items[mid] == target:\n            return mid\n        if items[mid] < target:\n            lo = mid + 1   # drop the left half\n        else:\n            hi = mid - 1\n    return -1",
+   "notes": [
+    {
+     "line": 4,
+     "text": "Look in the middle"
+    },
+    {
+     "line": 7,
+     "to": 10,
+     "text": "One comparison removes half of what is left"
+    },
+    {
+     "line": 3,
+     "text": "Stop when nothing is left",
+     "tone": "amber"
+    }
+   ]
+  },
+  "ask": "How many looks for a million items?"
+ },
+ {
+  "headline": "A positive test splits into two very different groups",
+  "figure": {
+   "type": "tree",
+   "nodes": [
+    {
+     "id": "r",
+     "label": "1,000 people"
+    },
+    {
+     "id": "s",
+     "label": "10 sick",
+     "parent": "r",
+     "edge": "1%",
+     "tone": "red"
+    },
+    {
+     "id": "h",
+     "label": "990 healthy",
+     "parent": "r",
+     "edge": "99%"
+    },
+    {
+     "id": "sp",
+     "label": "9 positive",
+     "parent": "s",
+     "edge": "90%",
+     "tone": "red"
+    },
+    {
+     "id": "sn",
+     "label": "1 missed",
+     "parent": "s",
+     "edge": "10%"
+    },
+    {
+     "id": "hp",
+     "label": "50 positive",
+     "parent": "h",
+     "edge": "5%",
+     "tone": "amber"
+    },
+    {
+     "id": "hn",
+     "label": "940 cleared",
+     "parent": "h",
+     "edge": "95%"
+    }
+   ]
+  },
+  "notes": [
+   "Positive tests: 9 + 50 = 59.",
+   "Only 9 of them are sick: ==15%=="
+  ],
+  "ask": "Which branch would a better test shrink?"
+ },
+ {
+  "headline": "One point of rate costs about eight points of price",
+  "figure": {
+   "type": "number",
+   "value": "−8%",
+   "before": "A 10-year bond, when rates rise by 1%",
+   "caption": "That sensitivity has a name: **duration**. Ten years of payments, about eight years of waiting."
+  },
+  "ask": "What would it be for a 30-year bond?"
+ }
+]

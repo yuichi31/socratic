@@ -12,11 +12,12 @@ import uuid
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
+from backend.authoring.design import page_html
 from backend.authoring.extras import insert_extra, plan_extra_slide, plan_from_project
-from backend.authoring.persist import extra_key, load_plan
+from backend.authoring.persist import extra_key, load_plan, save_spec
 from backend.authoring.pipeline import build_one_slide, teaching_notes
 from backend.authoring.render import SlideRenderer
-from backend.authoring.slide_build import slide_page
+from backend.authoring.slide_build import footer_title
 from backend.curriculum.progress import record_extra_slide
 from backend.state.models import ExtraSlide
 
@@ -47,9 +48,12 @@ async def create_extra_slide(
                                   page_label=label)
 
     # The stored HTML is the full page that was checked (footer label included), so the viewer can open it as is.
-    page = slide_page(extended, after_index + 1, built.html, label)
+    chapter = extended.chapter_of(extended.slides[after_index + 1])
+    page = page_html(built.html, deck_title=footer_title(extended), chapter=chapter.title if chapter else "",
+                     index=after_index + 1, total=len(extended.slides), label=label)
     extra_id = f"extra_{uuid.uuid4().hex[:10]}"
     html_key = svc.storage.save_bytes(extra_key(user_id, project_id, extra_id, "html"), page.encode("utf-8"))
+    save_spec(svc.storage, extra_key(user_id, project_id, extra_id, "json"), built.spec)
     image_key = svc.storage.save_bytes(extra_key(user_id, project_id, extra_id, "png"), built.png)
     extra = ExtraSlide(
         extra_id=extra_id,

@@ -6,7 +6,9 @@ import json
 
 import pytest
 
-from backend.authoring.author import author_prompt, author_slide, DESIGN_BRIEF, repair_slide, review_prompt, review_slide
+from backend.authoring.author import author_prompt, author_slide, RETURN, repair_slide, review_prompt, review_slide
+from tests.fakes import slide_json
+from backend.authoring.spec import SlideSpec
 from backend.authoring.compute import (
     MAX_FACTS,
     MAX_POINTS_PER_SERIES,
@@ -265,7 +267,7 @@ def test_author_prompt_has_verified_numbers_only_when_given(numeric_plan, facts)
     assert "VERIFIED NUMBERS" not in author_prompt(numeric_plan, 0)
     with_facts = author_prompt(numeric_plan, 0, facts)
     assert "VERIFIED NUMBERS" in with_facts and "- slope: 3 m/s" in with_facts
-    assert with_facts.index("VERIFIED NUMBERS") < with_facts.index(DESIGN_BRIEF)
+    assert with_facts.index("VERIFIED NUMBERS") < with_facts.index(RETURN)
 
 
 def test_review_prompt_mentions_the_computed_values_but_not_the_plot(numeric_plan, facts):
@@ -279,12 +281,12 @@ def test_review_prompt_mentions_the_computed_values_but_not_the_plot(numeric_pla
 @pytest.mark.anyio
 async def test_author_repair_and_review_send_the_facts(settings, numeric_plan, facts):
     mock = MockProvider()
-    mock.push(reply(json.dumps({"html": "<div>written</div>"})), reply(json.dumps({"html": "<div>fixed</div>"})),
+    mock.push(reply(slide_json("written")), reply(slide_json("fixed")),
               reply(json.dumps({"pass": True, "problems": [], "fix": ""})))
     router = ModelRouter(settings, {"mock": mock})
 
-    assert await author_slide(router, numeric_plan, 0, facts) == "<div>written</div>"
-    assert await repair_slide(router, numeric_plan, 0, "<div/>", ["overflow"], facts=facts) == "<div>fixed</div>"
+    assert (await author_slide(router, numeric_plan, 0, facts)).headline == "written"
+    assert (await repair_slide(router, numeric_plan, 0, SlideSpec(headline="first"), ["overflow"], facts=facts)).headline == "fixed"
     await review_slide(router, numeric_plan, 0, b"\x89PNG", facts=facts)
 
     author_req, repair_req, review_req = mock.requests
@@ -309,7 +311,7 @@ async def test_build_slide_computes_first_and_hands_the_numbers_to_author_and_re
             return reply(_json_reply(payload))
         if req.model == "mock-vision":
             return reply(json.dumps({"pass": True, "problems": [], "fix": ""}))
-        return reply(json.dumps({"html": "<div><h1>Call price $4.615</h1></div>"}))
+        return reply(slide_json("Call price $4.615"))
 
     router, mock = _router(settings, *([model] * 4))
     built = await _build_slide(router, ScriptedRenderer(), _plan(_slide()), 0)
@@ -329,7 +331,7 @@ async def test_build_slide_skips_computing_for_orientation_slides(settings):
     def model(req):
         if req.model == "mock-vision":
             return reply(json.dumps({"pass": True, "problems": [], "fix": ""}))
-        return reply(json.dumps({"html": "<div><h1>Welcome</h1></div>"}))
+        return reply(slide_json("Welcome"))
 
     router, mock = _router(settings, *([model] * 3))
     built = await _build_slide(router, ScriptedRenderer(), _plan(_slide(role="title", visual="a plot of 3 curves")), 0)

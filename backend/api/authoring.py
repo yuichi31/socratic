@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from backend.api.projects import USER_ID, GenerationStarted, _generation_error, _llm_ready, services
+from backend.api.projects import USER_ID, GenerationStarted, _generation_error, llm_problem, services
 from backend.authoring.persist import load_plan, quality_rows, save_one_slide
 from backend.authoring.pipeline import Progress, build_one_slide
 from backend.authoring.plan import LecturePlan
@@ -54,7 +54,7 @@ def deck_quality(project_id: str, request: Request) -> dict:
 async def redo_slide(project_id: str, index: int, body: RedoSlideRequest, request: Request):
     svc = services(request)
     plan, avoid = await asyncio.to_thread(_prepare_redo, svc, project_id, index)
-    problem = _llm_ready(svc)
+    problem = llm_problem(svc)
     if problem:
         raise HTTPException(503, problem)
     try:

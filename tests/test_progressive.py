@@ -46,7 +46,7 @@ class Controlled(FakeRenderer):
         self.control = control
 
     async def render(self, page: str):
-        index = int(re.search(r"<h1>Slide (\d+)", page).group(1)) - 1
+        index = int(re.search(r'"headline": "Slide (\d+)', page).group(1)) - 1
         if index in self.control["fail_at"]:
             if self.control.get("fail_wait"):
                 await self.control["fail_gate"].wait()
