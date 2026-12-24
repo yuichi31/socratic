@@ -1,4 +1,4 @@
-.study { height: 100dvh; display: flex; flex-direction: column; background: var(--desk); overflow: hidden; }
+.study { height: 100dvh; display: flex; flex-direction: column; background: var(--desk); overflow: clip; } /* clip, not hidden: nothing may scroll it */
 .study-head { flex: none; position: relative; z-index: 40; display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.75rem; min-height: 3.25rem; background: var(--paper); border-bottom: 1px solid var(--rule); }
 .study-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.6rem; }
 .study-title .menu-anchor { min-width: 0; }
