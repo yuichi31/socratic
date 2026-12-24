@@ -1,6 +1,7 @@
 // Holds the settings, saves every change, and applies the look to the document.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { moveTo } from "../ui/motion";
 import { DEFAULTS, load, merge, save, type Settings, type SettingsPatch } from "./schema";
 
 interface SettingsApi {
@@ -52,19 +53,22 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const { theme, ink, reading, textSize, calm } = settings.look;
   const dark = theme === "dark" || (theme === "system" && systemDark);
 
-  const replace = useCallback((next: Settings) => {
+  // A new layout or theme is shown as one move; every other setting just changes.
+  const latest = useRef(settings);
+  const apply = useCallback((next: Settings) => {
+    const was = latest.current;
+    latest.current = next;
     writeStore(next);
-    setSettings(next);
+    const change = () => setSettings(next);
+    if (was.onboarded !== next.onboarded) moveTo("home", change);
+    else if (was.layout !== next.layout) moveTo("layout", change);
+    else if (was.look.theme !== next.look.theme || was.look.ink !== next.look.ink) moveTo("look", change);
+    else change();
   }, []);
-  const update = useCallback((patch: SettingsPatch) => {
-    setSettings((current) => {
-      const next = merge(current, patch);
-      writeStore(next);
-      return next;
-    });
-  }, []);
+  const replace = apply;
+  const update = useCallback((patch: SettingsPatch) => apply(merge(latest.current, patch)), [apply]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = dark ? "dark" : "light";
     root.dataset.ink = ink;

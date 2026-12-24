@@ -23,6 +23,7 @@ import { useProject } from "../session/useProject";
 import { useTutorSession } from "../session/useTutorSession";
 import { useSettings } from "../settings/SettingsContext";
 import { Dialog, Sheet } from "../ui/controls";
+import { Leaving } from "../ui/Leaving";
 import { Caption } from "./Caption";
 import { CommandPalette } from "./CommandPalette";
 import { shortcutKeys, studyCommands, type Modal, type Panel } from "./commands";
@@ -53,9 +54,11 @@ interface Props {
   settingsOpen: boolean;
   onOpenSettings: (open: boolean) => void;
   onLeave: () => void;
+  /** The topic in the address doesn't exist. */
+  onMissing: () => void;
 }
 
-export function StudyView({ projectId, health, settingsOpen, onOpenSettings, onLeave }: Props) {
+export function StudyView({ projectId, health, settingsOpen, onOpenSettings, onLeave, onMissing }: Props) {
   const { settings, update, dark } = useSettings();
   const { layout, tools, voice, quizzes, tutor } = settings;
   const canAsk = Boolean(health?.llm_configured);
@@ -79,6 +82,10 @@ export function StudyView({ projectId, health, settingsOpen, onOpenSettings, onL
   const course = useProject(projectId);
   const { project, refresh, assignments } = course;
   const chapters = project?.syllabus ?? [];
+  useEffect(() => {
+    if (course.missing) onMissing();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it turns out to be missing
+  }, [course.missing]);
 
   // --- the live session ---------------------------------------------------------------------------------
 
@@ -93,7 +100,7 @@ export function StudyView({ projectId, health, settingsOpen, onOpenSettings, onL
   });
   const { view, goToSlide, setMode, stopMic } = session;
   const { slideIndex, totalSlides, transcript } = view;
-  const talking = view.thinking || session.speaking;
+  const talking = view.thinking || view.replying || session.speaking;
   const question = openQuestion(transcript);
   const title = topicTitle(renamed ?? view.title);
   const chapter = chapterAt(chapters, slideIndex);
@@ -385,7 +392,7 @@ export function StudyView({ projectId, health, settingsOpen, onOpenSettings, onL
   return (
     <div className={`study layout-${layout}`} style={{ "--split": `${split.pct}%` } as CSSProperties}>
       <StudyHeader
-        title={title} chapter={chapter?.title ?? null} connected={view.connected} offline={!view.connected && Boolean(view.title)} stats={view.stats}
+        title={title} chapter={chapter?.title ?? null} connected={view.connected} offline={view.lost} stats={view.stats}
         layout={layout} tools={tools} panel={panel} boardOpen={boardOpen} settingsOpen={settingsOpen}
         onLeave={onLeave} onOpen={setModal} onFinish={() => void finish()} onReconnect={session.reconnect} onLayout={(next) => update({ layout: next })}
         onPanel={togglePanel} onBoard={drawing.toggleBoard} onSettings={() => onOpenSettings(!settingsOpen)}
@@ -427,7 +434,7 @@ export function StudyView({ projectId, health, settingsOpen, onOpenSettings, onL
         )}
       </main>
 
-      {status && <p className="status-line" role="status"><span className="spinner" /> {status}</p>}
+      {status && <Leaving className="status-line" role="status"><span className="spinner" /> {status}</Leaving>}
 
       {panel === "outline" && project && !settingsOpen && (
         <Sheet title="Outline" onClose={() => setPanel(null)}>
@@ -494,7 +501,7 @@ export function StudyView({ projectId, health, settingsOpen, onOpenSettings, onL
       )}
       {modal === "finish" && (
         <WrapUp
-          title={title} onClose={() => setModal(null)} onLeave={onLeave} onReview={tools.reviewCards ? () => setModal("review") : undefined}
+          onClose={() => setModal(null)} onLeave={onLeave} onReview={tools.reviewCards ? () => setModal("review") : undefined}
           onWorkOnGap={canAsk ? (g) => { setModal(null); ask(`Help me fix this misconception on "${g.concept}": ${g.description}. Quiz me on it step by step.`, g.logged_at_slide ?? undefined); } : undefined}
           sitting={{
             minutes: Math.round((Date.now() - startedAt.current) / 60_000), slides: visited.current.size, questions: answeredQuestions(transcript),
@@ -505,14 +512,14 @@ export function StudyView({ projectId, health, settingsOpen, onOpenSettings, onL
       )}
 
       {session.audioBlocked && voice.speak && (
-        <div className="toast"><span>Your browser is holding the tutor's voice back.</span><button type="button" className="btn compact" onClick={() => void session.unlockAudio()}>Turn sound on</button></div>
+        <Leaving className="toast"><span>Your browser is holding the tutor's voice back.</span><button type="button" className="btn compact" onClick={() => void session.unlockAudio()}>Turn sound on</button></Leaving>
       )}
       {error && (
-        <div className="toast" role="alert">
+        <Leaving className="toast" role="alert">
           <span>{error}</span>
           {view.retryText && <button type="button" className="btn compact" onClick={() => void session.retry()}>Try again</button>}
           <button type="button" className="icon-btn" aria-label="Dismiss" onClick={dismissError}><IconX size={16} /></button>
-        </div>
+        </Leaving>
       )}
     </div>
   );

@@ -21,6 +21,11 @@ interface Props {
 type Load = { status: "loading" } | { status: "ready"; cards: ReviewCard[]; dueCount: number } | { status: "error"; message: string };
 
 /** Card flip review: front, Show answer, back, then rate. Space reveals; 1-4 rate; Escape closes. */
+/** Older cards start with the name of the idea, which is already shown above them. */
+export function frontText({ front, concept }: Pick<ReviewCard, "front" | "concept">): string {
+  return concept && front.startsWith(`${concept}: `) ? front.slice(concept.length + 2) : front;
+}
+
 export function ReviewSession({ projectId, title, onClose, onChanged }: Props) {
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [position, setPosition] = useState(0);
@@ -114,7 +119,7 @@ export function ReviewSession({ projectId, title, onClose, onChanged }: Props) {
           <span className="tabular">{progressLabel(position, queue.length)}</span>
         </div>
         <div className="review-face">
-          <p className="review-front"><RichText text={card.front} /></p>
+          <p className="review-front"><RichText text={frontText(card)} /></p>
           {revealed && <p className="review-back"><RichText text={card.back} /></p>}
         </div>
         {revealed ? (

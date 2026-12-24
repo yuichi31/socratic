@@ -2,8 +2,8 @@
    ink colour. One highlighter, used for a single thing: the question that is open right now. */
 
 :root {
-  --desk: #e9ecf1; /* behind slides */
-  --page: #f5f6f9; /* app background */
+  --desk: color-mix(in oklab, var(--pen) 4.5%, #eceef1); /* behind slides: takes a little of the student's ink */
+  --page: color-mix(in oklab, var(--pen) 2%, #f6f7f9); /* app background */
   --paper: #ffffff; /* reading surfaces, sheets, controls */
   --ink: #15181e;
   --ink-2: #4c5361;
@@ -19,6 +19,7 @@
 
   --mark: #ffe45c;
   --on-mark: #15181e;
+  --marker-ink: var(--mark);
 
   --right: #17704a;
   --right-wash: #e3f3ea;
@@ -27,18 +28,34 @@
   --wrong: #b3302a;
   --wrong-wash: #fbe9e7;
 
-  --float: 0 1px 2px rgba(21, 24, 30, 0.08), 0 12px 32px rgba(21, 24, 30, 0.16);
-  --slide-shadow: 0 1px 2px rgba(21, 24, 30, 0.12), 0 8px 28px rgba(21, 24, 30, 0.12);
+  /* Light falls from above: a hard edge where things touch, a wide soft one where they float. */
+  --shade: color-mix(in oklab, var(--pen) 35%, #0c0e14);
+  --rest: 0 0 0 1px color-mix(in oklab, var(--shade) 9%, transparent), 0 1px 1px color-mix(in oklab, var(--shade) 5%, transparent);
+  --lift: 0 0 0 1px color-mix(in oklab, var(--shade) 10%, transparent), 0 2px 4px color-mix(in oklab, var(--shade) 5%, transparent), 0 10px 24px -6px color-mix(in oklab, var(--shade) 16%, transparent);
+  --float: 0 0 0 1px color-mix(in oklab, var(--shade) 9%, transparent), 0 2px 6px color-mix(in oklab, var(--shade) 6%, transparent), 0 24px 56px -12px color-mix(in oklab, var(--shade) 28%, transparent);
+  --slide-shadow: 0 0 0 1px color-mix(in oklab, var(--shade) 7%, transparent), 0 2px 3px color-mix(in oklab, var(--shade) 7%, transparent), 0 12px 22px -8px color-mix(in oklab, var(--shade) 16%, transparent), 0 36px 60px -24px color-mix(in oklab, var(--shade) 26%, transparent);
 
   --sans: "Schibsted Grotesk Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Three voices: the tutor (serif), the student (sans, in ink), and stage directions (serif italic). */
   --serif: "Literata Variable", Georgia, "Times New Roman", serif;
   --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
   --reading: var(--serif);
   --reading-size: 1.0938rem;
+  --aside: italic 400 0.9375em/1.4 var(--serif);
 
   --r-control: 8px;
-  --r-surface: 14px;
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --r-surface: 16px;
+
+  /* Motion. Unhurried: things ease in over most of a second and settle, and only a touch answers at once. */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); /* arriving */
+  --ease-travel: cubic-bezier(0.62, 0.02, 0.12, 1); /* going from one place to another */
+  --ease-leave: cubic-bezier(0.4, 0, 0.7, 0.2);
+  --spring: linear(0, 0.012, 0.05 3%, 0.2 7%, 0.72 18%, 0.92 24%, 1.035 32%, 1.06 38%, 1.05 45%, 1.012 60%, 0.997 72%, 1);
+  --t-touch: 0.24s;
+  --t-small: 0.42s;
+  --t-enter: 0.7s;
+  --t-travel: 0.85s;
+  --t-leave: 0.32s;
 
   color-scheme: light;
 }
@@ -48,8 +65,9 @@
 :root[data-ink="graphite"] { --pen: #353c4a; --pen-wash: #e6e8ed; }
 
 :root[data-theme="dark"] {
-  --desk: #101217;
-  --page: #15181e;
+  --shade: #04050a;
+  --desk: color-mix(in oklab, var(--pen) 4%, #0f1116);
+  --page: color-mix(in oklab, var(--pen) 2%, #14171c);
   --paper: #1c2028;
   --ink: #e9ebf1;
   --ink-2: #b2b8c6;
@@ -64,6 +82,7 @@
   --on-pen: #12151c;
 
   --mark: #f0d44e;
+  --marker-ink: color-mix(in oklab, var(--mark) 30%, transparent); /* light text stays readable on it */
   --on-mark: #15181e;
 
   --right: #7dd3a8;
@@ -73,8 +92,10 @@
   --wrong: #ff9d94;
   --wrong-wash: #3d2423;
 
-  --float: 0 1px 2px rgba(0, 0, 0, 0.5), 0 16px 40px rgba(0, 0, 0, 0.55);
-  --slide-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 10px 32px rgba(0, 0, 0, 0.45);
+  --rest: 0 0 0 1px var(--rule);
+  --lift: 0 0 0 1px var(--rule-strong), 0 10px 24px -6px rgba(0, 0, 0, 0.6);
+  --float: 0 0 0 1px var(--rule), 0 2px 6px rgba(0, 0, 0, 0.4), 0 28px 60px -12px rgba(0, 0, 0, 0.75);
+  --slide-shadow: 0 2px 4px rgba(0, 0, 0, 0.5), 0 30px 60px -20px rgba(0, 0, 0, 0.7);
   color-scheme: dark;
 }
 
@@ -82,6 +103,7 @@
 :root[data-theme="dark"][data-ink="plum"] { --pen: #eaa6db; --pen-wash: #3d2438; }
 :root[data-theme="dark"][data-ink="graphite"] { --pen: #c3cad9; --pen-wash: #2b313d; }
 
+:root[data-reading="sans"], :root[data-reading="legible"] { --aside: 400 0.9375em/1.4 var(--sans); }
 :root[data-reading="sans"] { --reading: var(--sans); }
 :root[data-reading="legible"] {
   --reading: "Atkinson Hyperlegible Next Variable", var(--sans);

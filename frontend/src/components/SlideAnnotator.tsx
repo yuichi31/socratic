@@ -490,7 +490,7 @@ export function SlideAnnotator({
                 return (
                   <ellipse
                     key={ann.annotation_id}
-                    className="prof-ann-stroke"
+                    pathLength={1} className="prof-ann-stroke"
                     cx={geom.cx}
                     cy={geom.cy}
                     rx={geom.rx}
@@ -506,7 +506,7 @@ export function SlideAnnotator({
                 return (
                   <rect
                     key={ann.annotation_id}
-                    className="prof-ann-stroke"
+                    pathLength={1} className="prof-ann-stroke"
                     x={geom.rx}
                     y={geom.ry}
                     width={geom.rw}
@@ -542,7 +542,7 @@ export function SlideAnnotator({
                 return (
                   <line
                     key={ann.annotation_id}
-                    className="prof-ann-stroke"
+                    pathLength={1} className="prof-ann-stroke"
                     x1={geom.rx}
                     y1={geom.ry}
                     x2={geom.rw}

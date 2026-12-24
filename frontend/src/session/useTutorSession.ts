@@ -24,6 +24,7 @@ import type {
 import { serverPreferences, type Settings, type SettingsPatch } from "../settings/schema";
 import { renderDiagram, type RenderedDiagram } from "../whiteboard/diagrams";
 import { upsertJob, type JobView } from "./jobs";
+import { COUNTDOWN_S, stayMs } from "./pacing";
 import { appendTutorText, enterSlide, markInterrupted, markOutcome, type TranscriptEntry } from "./transcript";
 
 export type { TranscriptEntry } from "./transcript";
@@ -49,12 +50,14 @@ export interface PendingDiagram {
 
 export interface SessionView {
   connected: boolean;
+  lost: boolean; // it was connected, or tried to, and the server went away; it keeps trying
   title: string;
   totalSlides: number;
   slideIndex: number;
   mode: TutorMode;
   probeAttempts: number;
   thinking: boolean; // a turn is running and no tutor text has arrived yet
+  replying: boolean; // the reply is arriving; it may go on after what is on the page (there may be no sound)
   transcript: TranscriptEntry[];
   errors: string[];
   mic: MicState;
@@ -71,12 +74,14 @@ export interface SessionView {
 
 const INITIAL: SessionView = {
   connected: false,
+  lost: false,
   title: "",
   totalSlides: 0,
   slideIndex: 0,
   mode: "CALIBRATE",
   probeAttempts: 0,
   thinking: false,
+  replying: false,
   transcript: [],
   errors: [],
   mic: "off",
@@ -120,6 +125,8 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
   const pttStartedAt = useRef(0);
   const pttHintTimer = useRef<number | null>(null);
   const viewMicRef = useRef<MicState>(INITIAL.mic);
+  const moved = useRef<number | null>(null); // the slide turned to while the server was away
+  const heardTurn = useRef<string | null>(null); // the last turn that had sound
   const activeTurn = useRef<string | null>(null); // latest turn (for routing audio)
   const interruptedTurn = useRef<string | null>(null);
   const generating = useRef(false); // server still producing the active turn
@@ -232,8 +239,13 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
         cancelAutoFlip();
         send({ type: "preferences", ...preferencesRef.current });
         if (msg.voice !== voiceRef.current) send({ type: "voice", voice: voiceRef.current });
-        setView((v) => ({ ...v, connected: true, title: msg.title, totalSlides: msg.total_slides,
-          slideIndex: msg.slide_index, mode: msg.mode, transcript: enterSlide(v.transcript, msg.slide_index) }));
+        setView((v) => {
+          // Back after a dropped connection: stay on the slide the student went to meanwhile.
+          const at = v.lost && v.totalSlides === msg.total_slides ? v.slideIndex : msg.slide_index;
+          return { ...v, connected: true, lost: false, title: msg.title, totalSlides: msg.total_slides, slideIndex: at, mode: msg.mode, transcript: enterSlide(v.transcript, at) };
+        });
+        if (moved.current !== null && moved.current !== msg.slide_index && moved.current < msg.total_slides) send({ type: "slide", index: moved.current, narrate: false });
+        moved.current = null;
         break;
       case "state":
         cancelAutoFlip();
@@ -259,12 +271,13 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
           activeTurn.current = msg.turn_id;
           generating.current = true;
         }
-        setView((v) => ({ ...v, thinking: false, transcript: appendTutorText(v.transcript, msg.turn_id, msg.text) }));
+        setView((v) => ({ ...v, thinking: false, replying: true, transcript: appendTutorText(v.transcript, msg.turn_id, msg.text) }));
         break;
       case "audio":
         if (msg.turn_id === interruptedTurn.current) break;
         if (msg.turn_id === activeTurn.current) {
           lastSampleRate.current = msg.sample_rate;
+          heardTurn.current = msg.turn_id;
           player.current.enqueue(msg.turn_id, msg.data, msg.sample_rate);
         }
         break;
@@ -278,7 +291,7 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
         if (isCurrent && msg.mode === "EXPLAIN" && !usedGoToSlide) {
           autoFlipEligibleRef.current = true;
         }
-        setView((v) => ({ ...v, thinking: false, mode: msg.mode, probeAttempts: msg.probe_attempts,
+        setView((v) => ({ ...v, thinking: false, replying: false, mode: msg.mode, probeAttempts: msg.probe_attempts,
           turnsCompleted: v.turnsCompleted + 1, taughtSlide: v.slideIndex,
           transcript: msg.assessment ? markOutcome(v.transcript, msg.turn_id, msg.assessment) : v.transcript }));
         break;
@@ -286,7 +299,7 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
       case "interrupted":
         generating.current = false;
         cancelAutoFlip();
-        setView((v) => ({ ...v, transcript: markInterrupted(v.transcript, msg.turn_id, msg.heard_text) }));
+        setView((v) => ({ ...v, replying: false, transcript: markInterrupted(v.transcript, msg.turn_id, msg.heard_text) }));
         break;
       case "error":
         if (msg.fatal) fatalClosed.current = true;
@@ -295,6 +308,7 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
         setView((v) => ({
           ...v,
           thinking: false,
+          replying: false,
           retryText: msg.turn_id ? (msg.retry_text ?? null) : v.retryText,
         }));
         pushError(msg.message);
@@ -417,7 +431,7 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
         if (ws.current !== socket) return;
         ws.current = null;
         generating.current = false;
-        setView((v) => ({ ...v, connected: false, thinking: false }));
+        setView((v) => ({ ...v, connected: false, lost: !disposed, thinking: false, replying: false }));
         if (!disposed && !fatalClosed.current) {
           const delay = BACKOFF_MS[Math.min(reconnectAttempt.current, BACKOFF_MS.length - 1)];
           reconnectAttempt.current += 1;
@@ -425,8 +439,7 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
         }
       };
       socket.onerror = () => {
-        if (ws.current !== socket || disposed) return;
-        pushError("Lost connection to the tutor server.");
+        /* the close event follows, and the header says it is reconnecting */
       };
     };
 
@@ -704,6 +717,10 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
     }
     cancelAutoFlip();
     setView((v) => ({ ...v, slideIndex: index, transcript: enterSlide(v.transcript, index) }));
+    if (!view.connected) {
+      moved.current = index; // told to the server when it's back
+      return;
+    }
     send({ type: "slide", index, narrate: false });
     interruptTutor();
     clearSlideTimer();
@@ -715,7 +732,7 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
         send({ type: "slide", index, narrate: true });
       }, 350);
     }
-  }, [autoNarrate, cancelAutoFlip, clearSlideTimer, interruptTutor, send, view.slideIndex, view.totalSlides]);
+  }, [autoNarrate, cancelAutoFlip, clearSlideTimer, interruptTutor, send, view.connected, view.slideIndex, view.totalSlides]);
 
   const advanceNow = useCallback(() => {
     const next = view.slideIndex + 1;
@@ -728,8 +745,8 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
 
   useEffect(() => () => clearAutoFlipTimers(), [clearAutoFlipTimers]);
 
-  // Professor-led Auto-Flip: after an EXPLAIN turn finishes speaking cleanly,
-  // show a short cancellable 2 -> 1 countdown before moving to the next slide.
+  // Professor-led Auto-Flip: after an EXPLAIN turn finishes speaking cleanly (or, without sound, once there
+  // was time to read it), show a short cancellable countdown before moving to the next slide.
   useEffect(() => {
     const stillSpeaking = view.thinking || speaking || generating.current || player.current.busy;
     const hardBlocked =
@@ -766,11 +783,13 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
     autoFlipEligibleRef.current = false;
     if (holdForwardRef.current?.(view.slideIndex)) return; // a recap is due before the next slide
     const targetSlide = view.slideIndex + 1;
-    setAutoFlipCountdown(2);
-    autoFlipTickTimer.current = window.setTimeout(() => {
-      autoFlipTickTimer.current = null;
-      setAutoFlipCountdown(1);
-    }, 900);
+    const said = view.transcript.filter((e) => e.id.startsWith(`${activeTurn.current}:tutor`)).map((e) => e.text).join(" ");
+    const stay = stayMs(said, heardTurn.current === activeTurn.current);
+    const tick = (left: number) => {
+      setAutoFlipCountdown(left);
+      autoFlipTickTimer.current = left > 1 ? window.setTimeout(() => tick(left - 1), 1000) : null;
+    };
+    autoFlipTickTimer.current = window.setTimeout(() => tick(COUNTDOWN_S), stay - COUNTDOWN_S * 1000);
     autoFlipAdvanceTimer.current = window.setTimeout(() => {
       autoFlipAdvanceTimer.current = null;
       clearAutoFlipTimers();
@@ -779,7 +798,7 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
         transcript: enterSlide(v.transcript, targetSlide) }));
       void player.current.unlock();
       send({ type: "slide", index: targetSlide, narrate: Boolean(llmConfiguredRef.current) });
-    }, 1800);
+    }, stay);
   }, [
     autoFlip,
     autoFlipCountdown,
@@ -796,6 +815,7 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
     view.slideIndex,
     view.thinking,
     view.totalSlides,
+    view.transcript,
     view.turnsCompleted,
   ]);
 

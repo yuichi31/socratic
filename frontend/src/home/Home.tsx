@@ -10,6 +10,7 @@ import { hasThumbnail } from "../progressive";
 import { useSettings } from "../settings/SettingsContext";
 import { plural, topicTitle } from "../study/text";
 import { Choice, Dialog, Menu } from "../ui/controls";
+import { moveTo } from "../ui/motion";
 import { DEPTH_OPTIONS, Intake, LENGTHS, type Topic } from "./Intake";
 import { useLectureBuild } from "./useLectureBuild";
 
@@ -27,11 +28,13 @@ interface Props {
   settingsOpen: boolean;
   onOpenSettings: (open: boolean) => void;
   onOpen: (projectId: string) => void;
+  /** Something to say on arrival. */
+  notice: string | null;
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-export function Home({ health, settingsOpen, onOpenSettings, onOpen }: Props) {
+export function Home({ health, settingsOpen, onOpenSettings, onOpen, notice }: Props) {
   const { settings, update } = useSettings();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [due, setDue] = useState(0);
@@ -92,13 +95,13 @@ export function Home({ health, settingsOpen, onOpenSettings, onOpen }: Props) {
   };
 
   const ready = Boolean(prompt.trim() || notes?.trim()) && canBuild && !uploading;
-  const begin = () => ready && setTopic({ prompt: prompt.trim(), notes: notes?.trim() ?? "", title: noteTitle.trim() });
+  const begin = () => ready && moveTo("step", () => setTopic({ prompt: prompt.trim(), notes: notes?.trim() ?? "", title: noteTitle.trim() }));
 
   if (topic || build.running) {
     return (
       <Intake
         topic={topic ?? { prompt: "", notes: "", title: build.plan?.title ?? "Your lecture" }} ask={topic !== null && settings.tutor.askFirst} build={build}
-        onBack={() => { setTopic(null); build.reset(); void loadProjects(); }} onOpen={onOpen}
+        onBack={() => { moveTo("home", () => { setTopic(null); build.reset(); }); void loadProjects(); }} onOpen={onOpen}
       />
     );
   }
@@ -153,10 +156,12 @@ export function Home({ health, settingsOpen, onOpenSettings, onOpen }: Props) {
                 </>
               )}
             </Menu>
-            <Menu label="Length and depth" icon={<span>{lengthLabel} length, {depthLabel}</span>} text={<IconChevronDown size={14} />} align="start" className="btn quiet">
+            <Menu plain label="Length and depth" icon={<span>{lengthLabel} length, {depthLabel}</span>} text={<IconChevronDown size={14} />} align="start" className="btn quiet">
               {() => (
                 <div className="ask-options">
+                  <strong>Length</strong>
                   <Choice fill label="Length" value={settings.lecture.length} onChange={(length) => update({ lecture: { length } })} options={LENGTHS} />
+                  <strong>Teach it through</strong>
                   <Choice fill label="Depth" value={settings.lecture.depth} onChange={(depth) => update({ lecture: { depth } })} options={DEPTH_OPTIONS} />
                   <p className="muted small">{LENGTHS.find((l) => l.id === settings.lecture.length)?.title}.{settings.tutor.askFirst && " The opening questions may suggest something else."}</p>
                 </div>
@@ -169,12 +174,12 @@ export function Home({ health, settingsOpen, onOpenSettings, onOpen }: Props) {
         </form>
 
         {uploading && <p className="muted" role="status">Reading your slides</p>}
-        {error && <p className="error-text" role="alert">{error}</p>}
+        {(error ?? notice) && <p className="error-text" role="alert">{error ?? notice}</p>}
         {!canBuild && <p className="key-notice">New lectures need a Gemini key: add <code>GEMINI_API_KEY</code> to <code>.env</code> and restart. You can open slides of your own without one.</p>}
 
         {projects?.length === 0 && (
           <div className="examples">
-            {EXAMPLES.map((x) => <button key={x} type="button" className="link" onClick={() => setPrompt(x)}>{x}</button>)}
+            {EXAMPLES.map((x) => <button key={x} type="button" className="link" onClick={(e) => { setPrompt(x); e.currentTarget.closest("main")?.querySelector<HTMLTextAreaElement>(".ask textarea")?.focus(); }}>{x}</button>)}
           </div>
         )}
 
@@ -223,7 +228,7 @@ function TopicRow({ project: p, onOpen, onRename, onDelete }: { project: Project
   if (p.chapters_mastered) facts.push(`${p.chapters_mastered} of ${p.chapters_total} chapters mastered`);
   if (p.open_misconceptions) facts.push(`${plural(p.open_misconceptions, "thing")} to fix`);
   return (
-    <li className="topic">
+    <li className="topic" data-topic={p.project_id}>
       <button type="button" className="topic-main" onClick={onOpen}>
         <span className="topic-thumb">{hasThumbnail(p) && <img src={api.slideUrl(p.project_id, p.last_slide_index)} alt="" loading="lazy" />}</span>
         <span className="topic-copy">

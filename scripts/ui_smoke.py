@@ -10,7 +10,8 @@ It uses your installed Chrome (or --chrome PATH) with a fake microphone and chec
   4. holding the microphone button records; hands-free starts (VAD model + ONNX WASM load from /vad/)
   5. the sketchpad opens (mode -> WHITEBOARD_CRITIQUE), a drawn box is sent as a PNG, closing returns to EXPLAIN
   6. a tool turned off in settings leaves the screen, and stays off after a reload
-  7. the outline builds chapters (without a key: a clear error); the notes open
+  7. the outline builds chapters (without a key: a clear error); notes open, and what is written is kept
+  8. browser Back, and a link to a topic that was deleted
 Screenshots go to --out. Exit code 0 = all passed.
 """
 
@@ -94,7 +95,9 @@ async def run(url: str, out: Path, chrome: str | None) -> list[tuple[str, bool, 
         check("arrow key moves to slide 2", await page.locator("text=2 of 3").count() == 1)
         for key, layout in (("2", "chat"), ("3", "slides"), ("1", "split")):
             await page.keyboard.press(key)
-            check(f"key {key} switches to the {layout} layout", await page.locator(f".layout-{layout}").count() == 1)
+            await page.wait_for_selector(f".layout-{layout}", timeout=5000)
+            check(f"key {key} switches to the {layout} layout", True)
+            await page.wait_for_timeout(1000)  # the slide travels to its new place
 
         await page.fill("textarea[aria-label='Message the tutor']", "Why is decode memory bound?")
         await page.keyboard.press("Enter")
@@ -162,7 +165,24 @@ async def run(url: str, out: Path, chrome: str | None) -> list[tuple[str, bool, 
         await page.click("button[aria-label=Notes]")
         await page.wait_for_selector(".sheet:has-text('Notes')", timeout=20000)
         check("the notes open", True)
+        await page.fill(".sheet input, .sheet textarea", "Keys and values are kept")
+        await page.keyboard.press("Enter")
+        await page.wait_for_selector(".sheet .note-text:has-text('Keys and values are kept')", timeout=5000)
+        await page.reload()
+        await page.wait_for_selector(".slide-frame img", timeout=20000)
+        await page.click("button[aria-label=Notes]")
+        await page.wait_for_selector(".sheet .note-text:has-text('Keys and values are kept')", timeout=10000)
+        check("a note survives a reload", True)
         await page.screenshot(path=out / "4_notes.png")
+        await page.click("button[aria-label='All topics']")
+        await page.wait_for_selector(".topic", timeout=10000)
+        await page.go_back()
+        await page.wait_for_selector(".study", timeout=10000)
+        check("the browser's Back button returns to the lesson", True)
+        await page.goto(f"{url}/#no-such-topic")
+        await page.reload()
+        await page.wait_for_selector("text=isn't here any more", timeout=10000)
+        check("a dead link leads home and says why", True)
         check("no uncaught page errors", not page_errors, "; ".join(page_errors))
         await browser.close()
     return results

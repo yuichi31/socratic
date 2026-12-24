@@ -1,5 +1,6 @@
 *, *::before, *::after { box-sizing: border-box; }
 html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+html { background: var(--paper); interpolate-size: allow-keywords; scrollbar-color: var(--rule-strong) transparent; }
 body {
   margin: 0;
   background: var(--page);
@@ -25,7 +26,8 @@ kbd {
   padding: 0.2rem 0.36rem;
   white-space: nowrap;
 }
-:focus-visible { outline: 2px solid var(--pen); outline-offset: 2px; }
+@media (hover: none) { kbd { display: none; } }
+:focus-visible { outline: 2px solid var(--pen); outline-offset: 2px; transition: outline-offset var(--t-touch) var(--ease); }
 ::selection { background: var(--mark); color: var(--on-mark); }
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
@@ -35,18 +37,4 @@ kbd {
 .tabular { font-variant-numeric: tabular-nums; }
 .error-text { color: var(--wrong); }
 
-@keyframes appear { from { opacity: 0; } }
-@keyframes slide-in { from { transform: translateX(24px); opacity: 0; } }
-@keyframes rise { from { transform: translateY(8px); opacity: 0; } }
-@keyframes spin { to { transform: rotate(1turn); } }
-@keyframes breathe { 50% { opacity: 0.35; } }
-
-:root[data-calm] *, :root[data-calm] *::before, :root[data-calm] *::after {
-  animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important;
-}
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important;
-    scroll-behavior: auto !important;
-  }
-}
+.markable { position: relative; isolation: isolate; }

@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ItemSubmission } from "../api";
-import { IconAlertCircle, IconCheck, IconX } from "../components/Icons";
+import { IconAlertCircle } from "../components/Icons";
 import { RichText } from "../text/RichText";
 import { isTyping } from "../ui/controls";
+import { PenMark, PenRing } from "../components/PenMarks";
+import { useSmoothHeight } from "../ui/motion";
 import type { CheckCard } from "./useQuickChecks";
 
 interface Props {
@@ -36,6 +38,8 @@ export function QuizCard({ card, active, onContinue, onSubmit, onSkip, onRetry, 
     ? choice === null ? null : { choice }
     : text.trim() ? { text: text.trim() } : null;
 
+  const box = useRef<HTMLElement>(null);
+  useSmoothHeight(box, `${card.status}:${grade?.verdict ?? ""}`);
   const latest = useRef({ answer, onSubmit });
   latest.current = { answer, onSubmit };
   useEffect(() => {
@@ -64,14 +68,14 @@ export function QuizCard({ card, active, onContinue, onSubmit, onSkip, onRetry, 
   }
   if (card.status === "writing") {
     return (
-      <section className="quiz" aria-busy="true" aria-label="Quiz question">
+      <section ref={box} className="quiz" aria-busy="true" aria-label="Quiz question">
         <p className="quiz-writing" role="status"><span className="spinner" /> Writing you a question</p>
       </section>
     );
   }
   if (card.status === "failed" || !item) {
     return (
-      <section className="quiz" aria-label="Quiz question">
+      <section ref={box} className="quiz" aria-label="Quiz question">
         <p className="error-text">That question couldn't be written. {card.error}</p>
         <div className="quiz-actions">
           <button type="button" className="btn compact" onClick={onRetry}>Try again</button>
@@ -83,7 +87,7 @@ export function QuizCard({ card, active, onContinue, onSubmit, onSkip, onRetry, 
 
   const chosen = grade ? given?.choice ?? null : choice;
   return (
-    <section className={grade ? `quiz done ${grade.verdict}` : "quiz"} aria-label="Quiz question">
+    <section ref={box} data-from-top={open && active ? "" : undefined} className={grade ? `quiz done ${grade.verdict}` : "quiz"} aria-label="Quiz question">
       <p className="quiz-prompt"><RichText text={item.prompt} /></p>
 
       {item.kind === "mcq" ? (
@@ -99,11 +103,12 @@ export function QuizCard({ card, active, onContinue, onSubmit, onSkip, onRetry, 
                 onClick={() => setChoice(i)}
               >
                 <span className="quiz-mark" aria-hidden="true">
-                  {right ? <IconCheck size={14} strokeWidth={2.6} /> : wrong ? <IconX size={14} strokeWidth={2.6} /> : i + 1}
+                  {right ? <PenMark kind="tick" size={22} /> : wrong ? <PenMark kind="cross" size={20} /> : i + 1}
+                  {chosen === i && !right && !wrong && <PenRing />}
                 </span>
                 <span>
                   <RichText text={option} />
-                  {why && <span className="quiz-why"><RichText text={why} /></span>}
+                  {why && <span className="quiz-why"><span><RichText text={why} /></span></span>}
                 </span>
               </button>
             );

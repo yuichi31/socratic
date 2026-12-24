@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { segments } from "./segments";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { segments, type Segment } from "./segments";
+import { delays, markShown, pieces, queue, wordsShown } from "./words";
 
 type ToMathML = (tex: string) => string;
 let renderer: ToMathML | null = null;
@@ -26,15 +27,33 @@ function MathText({ tex }: { tex: string }) {
   return html ? <span dangerouslySetInnerHTML={{ __html: html }} /> : <code>{tex}</code>;
 }
 
+function draw(kind: Segment["kind"], text: string): ReactNode {
+  if (kind === "code") return <code>{text}</code>;
+  if (kind === "bold") return <strong>{text}</strong>;
+  if (kind === "math") return <MathText tex={text} />;
+  return text;
+}
+
 /** One line of text with `code`, **bold** and $math$. */
 export function RichText({ text }: { text: string }) {
+  return <>{segments(text).map((s, i) => <Fragment key={i}>{draw(s.kind, s.text)}</Fragment>)}</>;
+}
+
+/** The same, for a reply that is still being said: each new word soaks in after the one before it.
+ *  `id` names the reply and `from` is how many of its words come before this text. */
+export function InkText({ text, id, from = 0 }: { text: string; id: string; from?: number }) {
+  const when = useRef(new Map<number, number>()); // decided once per word, so nothing starts over
+  const parts = pieces(text);
+  const total = from + parts.filter((p) => p.word !== null).length;
+  const seen = Math.max(from, wordsShown(id), ...[...when.current.keys()].map((n) => n + 1));
+  for (const [word, ms] of queue(id, delays(total, seen), performance.now())) when.current.set(word, ms);
+  useEffect(() => markShown(id, total), [id, total]);
   return (
     <>
-      {segments(text).map((s, i) => {
-        if (s.kind === "code") return <code key={i}>{s.text}</code>;
-        if (s.kind === "bold") return <strong key={i}>{s.text}</strong>;
-        if (s.kind === "math") return <MathText key={i} tex={s.text} />;
-        return s.text;
+      {parts.map((p, i) => {
+        if (p.kind === "space") return p.text;
+        const ms = when.current.get(from + p.word!);
+        return <span key={i} className={ms === undefined ? undefined : "ink-in"} style={ms ? { animationDelay: `${ms}ms` } : undefined}>{draw(p.kind, p.text)}</span>;
       })}
     </>
   );

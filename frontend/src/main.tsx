@@ -1,7 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/schibsted-grotesk/index.css";
-import "@fontsource-variable/literata/index.css";
+import "@fontsource-variable/literata/opsz.css";
+import "@fontsource-variable/literata/opsz-italic.css";
 import "@fontsource-variable/atkinson-hyperlegible-next/index.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
@@ -12,6 +13,7 @@ import "./styles/study.css";
 import "./styles/thread.css";
 import "./styles/panels.css";
 import "./styles/drawing.css";
+import "./styles/motion.css";
 import { App } from "./App";
 
 createRoot(document.getElementById("root")!).render(

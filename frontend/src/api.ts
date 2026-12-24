@@ -345,6 +345,27 @@ const send = (method: string, body?: unknown): RequestInit => ({
   body: body === undefined ? undefined : JSON.stringify(body),
 });
 
+/** An error with the server's answer. `missing`: the thing asked for no longer exists. */
+export class ApiError extends Error {
+  constructor(readonly status: number, detail: unknown) {
+    super(plain(detail));
+  }
+  get missing() {
+    return this.status === 404;
+  }
+}
+
+/** A server error as a sentence for the student: no status codes, no validation dumps. */
+export function plain(detail: unknown): string {
+  const text = typeof detail === "string" && detail.trim() ? detail.trim() : "The app couldn't do that";
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+const ask: typeof window.fetch = (input, init) =>
+  window.fetch(input, init).catch(() => {
+    throw new Error("The app isn't answering. Check that it's still running, then try again.");
+  });
+
 async function json<T>(response: Response): Promise<T> {
   if (!response.ok) {
     let detail = response.statusText;
@@ -353,7 +374,7 @@ async function json<T>(response: Response): Promise<T> {
     } catch {
       /* not JSON */
     }
-    throw new Error(`${response.status}: ${detail}`);
+    throw new ApiError(response.status, detail);
   }
   return response.json() as Promise<T>;
 }
@@ -361,8 +382,8 @@ async function json<T>(response: Response): Promise<T> {
 const enc = encodeURIComponent;
 
 export const api = {
-  health: () => fetch("/api/health").then((r) => json<Health>(r)),
-  listProjects: () => fetch("/api/projects").then((r) => json<ProjectSummary[]>(r)),
+  health: () => ask("/api/health").then((r) => json<Health>(r)),
+  listProjects: () => ask("/api/projects").then((r) => json<ProjectSummary[]>(r)),
   uploadProject: (files: File | File[], title?: string) => {
     const form = new FormData();
     const list = Array.isArray(files) ? files : [files];
@@ -372,20 +393,20 @@ export const api = {
       for (const f of list) form.append("files", f);
     }
     if (title?.trim()) form.append("title", title.trim());
-    return fetch("/api/projects", { method: "POST", body: form }).then((r) => json<ProjectSummary>(r));
+    return ask("/api/projects", { method: "POST", body: form }).then((r) => json<ProjectSummary>(r));
   },
   /** Starts building a lecture deck in the background; poll generationStatus until done or failed. */
   generateProject: (payload: GenerateRequest) =>
-    fetch("/api/projects/generate", send("POST", payload)).then((r) => json<{ generation_id: string }>(r)),
+    ask("/api/projects/generate", send("POST", payload)).then((r) => json<{ generation_id: string }>(r)),
   /** The next question of the opening conversation, or its result. */
   intake: (prompt: string, notes: string, turns: IntakeTurn[]) =>
-    fetch("/api/intake", send("POST", { prompt, notes, turns })).then((r) => json<IntakeStep>(r)),
+    ask("/api/intake", send("POST", { prompt, notes, turns })).then((r) => json<IntakeStep>(r)),
   generationStatus: (id: string) =>
-    fetch(`/api/generations/${enc(id)}`).then((r) => json<GenerationStatus>(r)),
+    ask(`/api/generations/${enc(id)}`).then((r) => json<GenerationStatus>(r)),
   renameProject: (id: string, title: string) =>
-    fetch(`/api/projects/${enc(id)}`, send("PATCH", { title })).then((r) => json<ProjectSummary>(r)),
+    ask(`/api/projects/${enc(id)}`, send("PATCH", { title })).then((r) => json<ProjectSummary>(r)),
   deleteProject: async (id: string): Promise<void> => {
-    const r = await fetch(`/api/projects/${enc(id)}`, send("DELETE"));
+    const r = await ask(`/api/projects/${enc(id)}`, send("DELETE"));
     if (!r.ok) {
       let detail = r.statusText;
       try {
@@ -393,57 +414,57 @@ export const api = {
       } catch {
         /* not JSON */
       }
-      throw new Error(`${r.status}: ${detail}`);
+      throw new ApiError(r.status, detail);
     }
   },
-  getProject: (id: string) => fetch(`/api/projects/${enc(id)}`).then((r) => json<ProjectDetail>(r)),
-  buildSyllabus: (id: string) => fetch(`/api/projects/${enc(id)}/syllabus`, send("POST")).then((r) => json<Chapter[]>(r)),
+  getProject: (id: string) => ask(`/api/projects/${enc(id)}`).then((r) => json<ProjectDetail>(r)),
+  buildSyllabus: (id: string) => ask(`/api/projects/${enc(id)}/syllabus`, send("POST")).then((r) => json<Chapter[]>(r)),
   calibrate: (id: string, target_depth: Depth, baseline = "") =>
-    fetch(`/api/projects/${enc(id)}/calibration`, send("PUT", { target_depth, baseline })).then((r) => json<unknown>(r)),
+    ask(`/api/projects/${enc(id)}/calibration`, send("PUT", { target_depth, baseline })).then((r) => json<unknown>(r)),
   setDepth: (id: string, chapterId: string, depth: Depth) =>
-    fetch(`/api/projects/${enc(id)}/chapters/${enc(chapterId)}/depth`, send("PUT", { depth })).then((r) => json<Chapter>(r)),
+    ask(`/api/projects/${enc(id)}/chapters/${enc(chapterId)}/depth`, send("PUT", { depth })).then((r) => json<Chapter>(r)),
   resolveMisconception: (id: string, misconceptionId: string, resolved = true) =>
-    fetch(`/api/projects/${enc(id)}/misconceptions/${enc(misconceptionId)}/resolve`, send("POST", { resolved })).then((r) =>
+    ask(`/api/projects/${enc(id)}/misconceptions/${enc(misconceptionId)}/resolve`, send("POST", { resolved })).then((r) =>
       json<{ misconceptions: Misconception[]; open_misconceptions: number; readiness: ReadinessSummary }>(r),
     ),
-  listAssignments: (id: string) => fetch(`/api/projects/${enc(id)}/assignments`).then((r) => json<PublicAssignment[]>(r)),
+  listAssignments: (id: string) => ask(`/api/projects/${enc(id)}/assignments`).then((r) => json<PublicAssignment[]>(r)),
   createCheckpoint: (id: string, chapterId: string) =>
-    fetch(`/api/projects/${enc(id)}/chapters/${enc(chapterId)}/checkpoint`, send("POST")).then((r) => json<PublicAssignment>(r)),
+    ask(`/api/projects/${enc(id)}/chapters/${enc(chapterId)}/checkpoint`, send("POST")).then((r) => json<PublicAssignment>(r)),
   /** The recap quiz for the span of slides containing ``slide`` (the existing one if already written). */
   createRecap: (id: string, slide: number) =>
-    fetch(`/api/projects/${enc(id)}/recap?slide=${slide}`, send("POST")).then((r) => json<PublicAssignment>(r)),
+    ask(`/api/projects/${enc(id)}/recap?slide=${slide}`, send("POST")).then((r) => json<PublicAssignment>(r)),
   /** One question on slides ``since..slide``: the existing one if already written, or with ``fresh``, another
    *  once that one is answered. */
   createQuickCheck: (id: string, slide: number, since: number, kind: "mcq" | "short_answer", fresh = false) =>
-    fetch(`/api/projects/${enc(id)}/quick-check?slide=${slide}&since=${since}&kind=${kind}&fresh=${fresh}`, send("POST")).then((r) =>
+    ask(`/api/projects/${enc(id)}/quick-check?slide=${slide}&since=${since}&kind=${kind}&fresh=${fresh}`, send("POST")).then((r) =>
       json<PublicAssignment>(r)),
   createExam: (id: string, force = false) =>
-    fetch(`/api/projects/${enc(id)}/exam${force ? "?force=true" : ""}`, send("POST")).then((r) => json<PublicAssignment>(r)),
+    ask(`/api/projects/${enc(id)}/exam${force ? "?force=true" : ""}`, send("POST")).then((r) => json<PublicAssignment>(r)),
   submit: (id: string, assignmentId: string, answers: Record<string, ItemSubmission>) =>
-    fetch(`/api/projects/${enc(id)}/assignments/${enc(assignmentId)}/submit`, send("POST", { answers })).then((r) =>
+    ask(`/api/projects/${enc(id)}/assignments/${enc(assignmentId)}/submit`, send("POST", { answers })).then((r) =>
       json<PublicAssignment>(r),
     ),
   /** Starts redrawing one slide of a saved lecture in the background; poll generationStatus until done or failed. */
   redoSlide: (id: string, slideIndex: number, request = "") =>
-    fetch(`/api/projects/${enc(id)}/slides/${slideIndex}/redo`, send("POST", { request })).then((r) =>
+    ask(`/api/projects/${enc(id)}/slides/${slideIndex}/redo`, send("POST", { request })).then((r) =>
       json<{ generation_id: string }>(r),
     ),
   /** Starts making an extra slide after deck slide ``afterIndex`` in the background; poll generationStatus. */
   createExtra: (id: string, afterIndex: number, request: string) =>
-    fetch(`/api/projects/${enc(id)}/extras`, send("POST", { after_index: afterIndex, request })).then((r) =>
+    ask(`/api/projects/${enc(id)}/extras`, send("POST", { after_index: afterIndex, request })).then((r) =>
       json<{ generation_id: string }>(r),
     ),
   /** Per-slide build records and their summary (empty for uploaded decks). */
-  slideQuality: (id: string) => fetch(`/api/projects/${enc(id)}/quality`).then((r) => json<DeckQuality>(r)),
+  slideQuality: (id: string) => ask(`/api/projects/${enc(id)}/quality`).then((r) => json<DeckQuality>(r)),
   saveSlideNotes: (id: string, slideIndex: number, bullets: string[]) =>
-    fetch(`/api/projects/${enc(id)}/slides/${slideIndex}/notes`, send("PUT", { bullets })).then((r) =>
+    ask(`/api/projects/${enc(id)}/slides/${slideIndex}/notes`, send("PUT", { bullets })).then((r) =>
       json<{ slide_index: number; bullets: string[]; slide_notes: Record<string, string[]> }>(r),
     ),
   setNotesMode: (id: string, notesMode: "auto" | "manual") =>
-    fetch(`/api/projects/${enc(id)}/notes/settings`, send("PUT", { notes_mode: notesMode })).then((r) =>
+    ask(`/api/projects/${enc(id)}/notes/settings`, send("PUT", { notes_mode: notesMode })).then((r) =>
       json<{ notes_mode: "auto" | "manual" }>(r),
     ),
-  usage: (id: string) => fetch(`/api/projects/${enc(id)}/usage`).then((r) => json<ProjectUsage>(r)),
+  usage: (id: string) => ask(`/api/projects/${enc(id)}/usage`).then((r) => json<ProjectUsage>(r)),
   extraSlideUrl: (projectId: string, extraId: string) =>
     assetUrl(`/api/projects/${enc(projectId)}/extras/${enc(extraId)}.png`),
   slideUrl: (projectId: string, index: number, download = false) =>
@@ -461,11 +482,11 @@ export const api = {
   reviewDue: (projectId?: string | null, limit = 20) => {
     const params = new URLSearchParams({ limit: String(limit) });
     if (projectId) params.set("project_id", projectId);
-    return fetch(`/api/review/due?${params}`).then((r) => json<ReviewDue>(r));
+    return ask(`/api/review/due?${params}`).then((r) => json<ReviewDue>(r));
   },
   gradeCard: (cardId: string, rating: Rating) =>
-    fetch(`/api/review/cards/${enc(cardId)}/grade`, send("POST", { rating })).then((r) => json<ReviewCard>(r)),
-  reviewSummary: () => fetch("/api/review/summary").then((r) => json<ReviewSummary>(r)),
+    ask(`/api/review/cards/${enc(cardId)}/grade`, send("POST", { rating })).then((r) => json<ReviewCard>(r)),
+  reviewSummary: () => ask("/api/review/summary").then((r) => json<ReviewSummary>(r)),
   ankiUrl: (projectId: string) => `/api/projects/${enc(projectId)}/export/anki.tsv`,
   sessionUrl: (projectId: string) => {
     const scheme = location.protocol === "https:" ? "wss" : "ws";

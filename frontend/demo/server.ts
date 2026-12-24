@@ -17,7 +17,7 @@ const db = {
   reviewed: new Set<string>(),
   assignments: {} as Record<string, PublicAssignment[]>,
   secrets: {} as Record<string, PublicAssignment>, // graded copies, by assignment id
-  builds: {} as Record<string, { startedAt: number; bond: boolean }>,
+  builds: {} as Record<string, { startedAt: number; bond: boolean; opened?: boolean }>,
 };
 
 const project = (id: string): ProjectDetail => {
@@ -107,6 +107,16 @@ const BOND_INTAKE: IntakeStep[] = [
 ];
 const BUILD = { plan: 5, firstSlides: 14, all: 26, slides: 8 }; // seconds; the recorded build took 25, 54 and 134
 
+/** A lecture that was just built: first slide, nothing said or learned yet. */
+function startOver(p: ProjectDetail) {
+  Object.assign(p, { last_slide_index: 0, rolling_summary: "", misconceptions: [], open_misconceptions: 0, chapters_mastered: 0, mastery_score: 0, slide_notes: {}, notes_markdown: "" });
+  for (const c of p.syllabus) {
+    c.mastery_status = "not_started";
+    for (const idea of c.concepts ?? []) Object.assign(idea, { score: 0, attempts: 0 });
+  }
+  db.assignments[p.project_id] = [];
+}
+
 function buildStatus(id: string): GenerationStatus {
   const build = db.builds[id];
   if (!build) throw new HttpError(404, "Unknown build.");
@@ -118,6 +128,10 @@ function buildStatus(id: string): GenerationStatus {
   if (t < BUILD.plan) return { ...base, stage: "planning", done: 0, total: 1, project_id: null };
   const done = Math.min(BUILD.slides, Math.floor(((t - BUILD.plan) / (BUILD.all - BUILD.plan)) * BUILD.slides));
   const ready = t >= BUILD.firstSlides;
+  if (ready && !build.opened) {
+    build.opened = true;
+    startOver(project(BOND));
+  }
   return { ...base, stage: "writing", done, total: BUILD.slides, project_id: BOND, ready, ready_slides: ready ? Math.max(3, done) : Math.min(2, done) };
 }
 

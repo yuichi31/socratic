@@ -18,7 +18,7 @@ export function useShortcuts(shortcuts: Shortcuts) {
   latest.current = shortcuts;
 
   useEffect(() => {
-    const inDialog = () => document.querySelector(".scrim") !== null;
+    const inDialog = () => document.querySelector(".scrim:not(.leaving)") !== null;
     const isSpace = (e: KeyboardEvent) => e.code === "Space" || e.key === " ";
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -34,7 +34,9 @@ export function useShortcuts(shortcuts: Shortcuts) {
         else s.onEscape();
         return;
       }
-      if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey || s.blocked) return;
+      // An empty message box has no use for the arrow keys, so they still turn slides.
+      const idleBox = e.target instanceof HTMLTextAreaElement && e.target.value === "" && (e.key === "ArrowLeft" || e.key === "ArrowRight");
+      if ((isTyping(e.target) && !idleBox) || e.metaKey || e.ctrlKey || e.altKey || s.blocked) return;
       if (isSpace(e)) {
         if (!s.talk) return;
         e.preventDefault(); // also keeps Space from pressing a focused button

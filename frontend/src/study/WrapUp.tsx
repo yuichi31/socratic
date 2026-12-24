@@ -25,8 +25,8 @@ export function summaryLine(s: Sitting): string {
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}.`;
 }
 
-export function WrapUp({ sitting: s, title, onReview, onWorkOnGap, onLeave, onClose }: {
-  sitting: Sitting; title: string; onReview?: () => void; onWorkOnGap?: (gap: Misconception) => void; onLeave: () => void; onClose: () => void;
+export function WrapUp({ sitting: s, onReview, onWorkOnGap, onLeave, onClose }: {
+  sitting: Sitting; onReview?: () => void; onWorkOnGap?: (gap: Misconception) => void; onLeave: () => void; onClose: () => void;
 }) {
   const right = [
     ...s.questions.filter((q) => q.outcome === "correct").map((q) => q.question),
@@ -42,7 +42,7 @@ export function WrapUp({ sitting: s, title, onReview, onWorkOnGap, onLeave, onCl
           {right.length > MAX_SHOWN && <p className="muted small">and {right.length - MAX_SHOWN} more</p>}
         </section>
       ) : (
-        <p className="muted">You didn't answer a question this time. Even one is worth more than another read-through of {title}.</p>
+        <p className="muted">No questions answered yet. Answering even one makes it stick better than reading it again.</p>
       )}
       {s.gaps.length > 0 && (
         <section className="panel-section">

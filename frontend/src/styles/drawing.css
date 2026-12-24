@@ -1,22 +1,26 @@
 /* What the tutor and the student draw: marks on the slide, and the sketchpad. */
 .slide-annotator-canvas { position: absolute; z-index: 6; border-radius: 6px; touch-action: none; }
 .slide-annotator-canvas.interactive { cursor: crosshair; } .slide-annotator-canvas.passive { pointer-events: none; }
-.annotator-bar { position: absolute; z-index: 12; top: 0.6rem; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.15rem; width: max-content; max-width: calc(100% - 1rem); padding: 0.3rem; border-radius: 12px; background: var(--paper); box-shadow: var(--float); }
+/* Over the footer of the slide, not its title, and out of the way while the pen is down. */
+.annotator-bar { transition: opacity var(--t-small); } .slide-annotator-canvas.interactive:active ~ .annotator-bar { opacity: 0.12; }
+.annotator-bar { position: absolute; z-index: 12; bottom: 0.6rem; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.15rem; width: max-content; max-width: calc(100% - 1rem); padding: 0.3rem; border-radius: 12px; background: var(--paper); box-shadow: var(--float); }
 .annotator-bar > div { display: flex; align-items: center; gap: 0.1rem; }
 .annotator-bar .icon-btn { width: 2rem; height: 2rem; } .annotator-colors { gap: 0.35rem !important; padding: 0 0.5rem; }
 .annotator-status { padding: 0 0.5rem; font-size: 0.8438rem; color: var(--ink-2); }
 .color-dot { width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--rule-strong); }
 .color-dot.selected { box-shadow: 0 0 0 2px var(--ink); }
 .prof-annotations-svg, .prof-labels-layer { position: absolute; pointer-events: none; z-index: 6; overflow: visible; }
-.prof-ann-stroke, .prof-ann-highlight { animation: appear 0.35s; } .prof-ann-spotlight { animation: breathe 1.8s ease-in-out infinite; }
 .prof-ann-label { position: absolute; transform: translate(-50%, -100%); padding: 0.15rem 0.5rem; border-radius: 5px; font-size: 0.75rem; font-weight: 600; color: #fff; white-space: nowrap; }
 .prof-ann-label.color-red { background: #b3302a; } .prof-ann-label.color-teal { background: #0d6e64; } .prof-ann-label.color-amber { background: #96600a; } .prof-ann-label.color-blue { background: #2a45cc; }
+/* Pointing at the slide shows what is under a label, and the way to wipe the marks. */
+.prof-ann-label { transition: opacity var(--t-small); } .slide-frame:hover .prof-ann-label { opacity: 0.12; }
+@media (hover: hover) { .prof-ann-clear { opacity: 0; } .slide-frame:hover .prof-ann-clear, .prof-ann-clear:focus-visible { opacity: 1; } }
 .prof-ann-clear { position: absolute; z-index: 9; right: 0.6rem; bottom: 0.6rem; box-shadow: var(--float); }
 
-.whiteboard { position: absolute; z-index: 25; inset: 0; width: var(--split); display: flex; flex-direction: column; background: var(--paper); border-right: 1px solid var(--rule); visibility: hidden; opacity: 0; transition: opacity 0.16s, visibility 0.16s; }
+.whiteboard { position: absolute; z-index: 25; inset: 0; width: var(--split); display: flex; flex-direction: column; background: var(--paper); border-right: 1px solid var(--rule); visibility: hidden; opacity: 0; transform: translateY(1.5rem); transition: opacity var(--t-small), transform var(--t-enter) var(--ease), visibility var(--t-small); }
 .layout-chat .whiteboard, .layout-slides .whiteboard { width: 100%; }
-.whiteboard.open { visibility: visible; opacity: 1; } .whiteboard.open.translucent { opacity: 0.8; }
+.whiteboard.open { visibility: visible; opacity: 1; transform: none; } .whiteboard.open.translucent { opacity: 0.8; }
 .whiteboard header { display: flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.8rem; border-bottom: 1px solid var(--rule); }
-.whiteboard header strong { font-weight: 650; }
+.whiteboard header strong { font: 550 1.1875rem/1.3 var(--serif); letter-spacing: -0.012em; }
 .whiteboard .canvas { flex: 1; min-height: 0; position: relative; } .whiteboard-canvas { width: 100%; height: 100%; }
 @media (max-width: 860px) { .whiteboard { width: 100%; } .annotator-bar { position: fixed; top: auto; bottom: 1rem; z-index: 45; } }

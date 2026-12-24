@@ -1,10 +1,43 @@
 // Small accessible controls shared by every screen. Styling is in styles/ui.css.
 
 import {
-  useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode,
+  useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { IconX } from "../components/Icons";
+import { useLeaving } from "./motion";
+
+/** Slides the raised thumb under the chosen button. */
+function useThumb(box: React.RefObject<HTMLDivElement | null>, value: unknown) {
+  const thumb = useRef<HTMLElement>(null);
+  const place = useCallback((glide: boolean) => {
+    const chosen = box.current?.querySelector<HTMLElement>('[aria-checked="true"]');
+    const el = thumb.current;
+    if (!el) return;
+    el.hidden = !chosen;
+    if (!chosen) return;
+    el.style.transition = glide ? "" : "none";
+    el.style.width = `${chosen.offsetWidth}px`;
+    el.style.transform = `translateX(${chosen.offsetLeft}px)`;
+  }, [box]);
+  const placed = useRef(false);
+  useLayoutEffect(() => {
+    place(placed.current);
+    placed.current = true;
+  }, [place, value]);
+  useEffect(() => {
+    if (!box.current) return;
+    let first = true; // the observer reports once on its own
+    const observer = new ResizeObserver(() => {
+      if (!first) place(false);
+      first = false;
+    });
+    observer.observe(box.current);
+    for (const b of box.current.querySelectorAll("button")) observer.observe(b);
+    return () => observer.disconnect();
+  }, [box, place]);
+  return thumb;
+}
 
 /** Pick one of a few options. Arrow keys move between them, as in a native radio group. */
 export function Choice<T extends string | number>({
@@ -18,6 +51,7 @@ export function Choice<T extends string | number>({
   disabled?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const thumb = useThumb(ref, value);
   const onKey = (e: KeyboardEvent) => {
     const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
     if (!step) return;
@@ -30,6 +64,7 @@ export function Choice<T extends string | number>({
   };
   return (
     <div ref={ref} className={fill ? "choice fill" : "choice"} role="radiogroup" aria-label={label} onKeyDown={onKey}>
+      <i ref={thumb} className="choice-thumb" aria-hidden="true" />
       {options.map((o) => (
         <button
           key={String(o.id)}
@@ -84,13 +119,15 @@ export function useDismiss(open: boolean, close: () => void, ref: React.RefObjec
 }
 
 /** A button that opens a short list of actions. Children call `close` when they act. */
-export function Menu({ label, icon, text, side = "down", align = "end", className = "icon-btn", children }: {
+export function Menu({ label, icon, text, side = "down", align = "end", className = "icon-btn", plain = false, children }: {
   label: string;
   icon: ReactNode;
   text?: ReactNode;
   side?: "up" | "down";
   align?: "start" | "end";
   className?: string;
+  /** Holds controls instead of a list of actions. */
+  plain?: boolean;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -115,14 +152,31 @@ export function Menu({ label, icon, text, side = "down", align = "end", classNam
     <div className="menu-anchor" ref={ref} onKeyDown={onKey}>
       <button
         type="button" className={className} aria-label={text ? undefined : label} title={text ? undefined : label}
-        aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        aria-haspopup={plain ? "dialog" : "menu"} aria-expanded={open} onClick={() => setOpen((o) => !o)}
       >
         {icon}
         {text}
       </button>
-      {open && <div className={`menu ${side} ${align}`} role="menu" aria-label={label}>{children(close)}</div>}
+      {open && <MenuList role={plain ? "dialog" : "menu"} className={`menu ${side} ${align}`} label={label}>{children(close)}</MenuList>}
     </div>
   );
+}
+
+const EDGE_PX = 10;
+
+function MenuList({ role, className, label, children }: { role: "menu" | "dialog"; className: string; label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLeaving(ref);
+  // Near an edge (a phone, a narrow window) it moves over instead of running off the screen.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const left = el.offsetParent ? el.offsetParent.getBoundingClientRect().left + el.offsetLeft : 0;
+    const over = left + el.offsetWidth + EDGE_PX - document.documentElement.clientWidth;
+    const shift = over > 0 ? -over : left < EDGE_PX ? EDGE_PX - left : 0;
+    if (shift) el.style.translate = `${Math.round(shift)}px 0`;
+  }, []);
+  return <div ref={ref} className={className} role={role} aria-label={label}>{children}</div>;
 }
 
 /** A panel on the right. The rest of the screen stays visible and usable. */
@@ -130,17 +184,19 @@ export function Sheet({ title, onClose, actions, children }: {
   title: string; onClose: () => void; actions?: ReactNode; children: ReactNode;
 }) {
   const id = useId();
+  const ref = useRef<HTMLElement>(null);
+  useLeaving(ref);
   return (
-    <aside className="sheet" role="dialog" aria-labelledby={id}>
-      <header className="sheet-head">
+    <section ref={ref} className="sheet" role="dialog" aria-labelledby={id}>
+      <div className="sheet-head">
         <h2 id={id}>{title}</h2>
         {actions}
         <button type="button" className="icon-btn" aria-label={`Close ${title.toLowerCase()}`} onClick={onClose}>
           <IconX size={18} />
         </button>
-      </header>
+      </div>
       <div className="sheet-body">{children}</div>
-    </aside>
+    </section>
   );
 }
 
@@ -150,6 +206,8 @@ export function Dialog({ title, onClose, wide = false, children }: {
 }) {
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
+  const scrim = useRef<HTMLDivElement>(null);
+  useLeaving(scrim);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
@@ -185,14 +243,14 @@ export function Dialog({ title, onClose, wide = false, children }: {
   }, []);
 
   return createPortal(
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={scrim} className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} className={wide ? "dialog wide" : "dialog"} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
-        <header className="dialog-head">
+        <div className="dialog-head">
           <h2 id={id}>{title}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
             <IconX size={18} />
           </button>
-        </header>
+        </div>
         {children}
       </div>
     </div>,

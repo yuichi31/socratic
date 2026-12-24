@@ -1,12 +1,17 @@
 // The lesson thread. The tutor's words are set in the reading face, the student's in their ink colour; there
 // are no bubbles. The question that is open right now is the only highlighted thing on the page.
 
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Assessment } from "../protocol";
-import { IconArrowDown, IconCheck, IconCopy, IconX } from "../components/Icons";
+import { IconArrowDown, IconCheck, IconCopy } from "../components/Icons";
 import { InlineDiagramCard } from "../components/InlineDiagramCard";
 import { splitTutorTurn, type InlineDiagramPayload, type TranscriptEntry } from "../session/transcript";
-import { RichText } from "../text/RichText";
+import { PenMark } from "../components/PenMarks";
+import { InkText, RichText } from "../text/RichText";
+import { countWords, delays, wordsShown } from "../text/words";
+import { Leaving } from "../ui/Leaving";
+import { Marker } from "../ui/Marker";
+import { useFollowEnd } from "../ui/motion";
 
 interface Props {
   entries: TranscriptEntry[];
@@ -23,15 +28,17 @@ interface Props {
 }
 
 const OUTCOME: Record<Assessment, { label: string; className: string; mark: ReactNode }> = {
-  correct: { label: "You got this", className: "right", mark: <IconCheck size={13} strokeWidth={2.8} /> },
-  partial: { label: "Partly right", className: "partly", mark: "~" },
-  incorrect: { label: "Not yet", className: "wrong", mark: <IconX size={13} strokeWidth={2.8} /> },
-  no_idea: { label: "Not yet", className: "wrong", mark: <IconX size={13} strokeWidth={2.8} /> },
+  correct: { label: "You got this", className: "right", mark: <PenMark kind="tick" /> },
+  partial: { label: "Partly right", className: "partly", mark: <PenMark kind="nearly" /> },
+  incorrect: { label: "Not yet", className: "wrong", mark: <PenMark kind="cross" /> },
+  no_idea: { label: "Not yet", className: "wrong", mark: <PenMark kind="cross" /> },
 };
 
 const TutorEntry = memo(function TutorEntry({ entry, open, actions }: { entry: TranscriptEntry; open: boolean; actions?: ReactNode }) {
   const [copied, setCopied] = useState(false);
   const { narration, question } = splitTutorTurn(entry.text);
+  const before = narration ? countWords(narration) : 0;
+  const markAfter = useMarkDelay(entry.id, before, question);
   const outcome = entry.outcome ? OUTCOME[entry.outcome] : null;
   const copy = async () => {
     try {
@@ -46,14 +53,14 @@ const TutorEntry = memo(function TutorEntry({ entry, open, actions }: { entry: T
     <article className="say tutor" aria-label="Tutor">
       {(narration || !question) && (
         <p>
-          <RichText text={narration || entry.text} />
+          <InkText id={entry.id} text={narration || entry.text} />
           {entry.interrupted && <span className="cut-off"> (you cut in here)</span>}
         </p>
       )}
       {question && (
-        <p className="asked">
+        <p className="asked markable">
           {outcome && <span className={`outcome ${outcome.className}`} title={outcome.label} aria-label={outcome.label} role="img">{outcome.mark}</span>}
-          <span className={open ? "highlighter" : undefined}><RichText text={question} /></span>
+          <Marker on={open} wait={markAfter}><InkText id={entry.id} text={question} from={before} /></Marker>
         </p>
       )}
       {open && actions}
@@ -64,6 +71,17 @@ const TutorEntry = memo(function TutorEntry({ entry, open, actions }: { entry: T
   );
 });
 
+/** The highlighter follows the words: it starts once most of a new question is there. */
+export function useMarkDelay(id: string, before: number, question: string | null): number {
+  const decided = useRef<number | null>(null);
+  if (question && decided.current === null) {
+    const total = before + countWords(question);
+    const seen = wordsShown(id);
+    decided.current = seen >= total ? -1 : Math.max(0, ...delays(total, seen).values()) * 0.7 + 240;
+  }
+  return decided.current ?? 0;
+}
+
 export function Thread(p: Props) {
   const { entries, thinking } = p;
   const scroller = useRef<HTMLDivElement>(null);
@@ -73,19 +91,18 @@ export function Thread(p: Props) {
   const last = entries[entries.length - 1];
   const latestSlide = [...entries].reverse().find((e) => e.role === "slide")?.id;
 
-  const toEnd = useCallback((smooth = false) => {
-    const el = scroller.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
-  }, []);
+  const { toEnd, byStudent } = useFollowEnd(scroller);
+  const arrived = useRef(false);
 
   useLayoutEffect(() => {
-    if (pinned.current) toEnd();
+    if (pinned.current) toEnd(arrived.current);
+    arrived.current = true;
   }, [entries.length, last?.text, thinking, toEnd]);
 
   // Slide pictures and cards change height after they are added.
   useEffect(() => {
     if (!content.current) return;
-    const observer = new ResizeObserver(() => pinned.current && toEnd());
+    const observer = new ResizeObserver(() => pinned.current && toEnd(arrived.current));
     observer.observe(content.current);
     return () => observer.disconnect();
   }, [toEnd]);
@@ -95,15 +112,16 @@ export function Thread(p: Props) {
     if (last?.role !== "student") return;
     pinned.current = true;
     setAway(false);
-    toEnd();
+    toEnd(true);
   }, [last?.id, last?.role, toEnd]);
 
   const onScroll = () => {
     const el = scroller.current;
     if (!el) return;
     const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
-    pinned.current = gap < 60;
-    setAway(gap > 240);
+    if (gap < 60) pinned.current = true;
+    else if (byStudent()) pinned.current = false; // only a hand lets go; growing text doesn't
+    setAway(!pinned.current && gap > 240);
   };
 
   return (
@@ -131,9 +149,11 @@ export function Thread(p: Props) {
         </div>
       </div>
       {away && (
-        <button type="button" className="btn compact to-end" onClick={() => { pinned.current = true; toEnd(true); }}>
-          <IconArrowDown size={14} /> Latest
-        </button>
+        <Leaving className="to-end">
+          <button type="button" className="btn compact" onClick={() => { pinned.current = true; setAway(false); toEnd(true); }}>
+            <IconArrowDown size={14} /> Latest
+          </button>
+        </Leaving>
       )}
     </div>
   );

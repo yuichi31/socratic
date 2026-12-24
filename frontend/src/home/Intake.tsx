@@ -1,12 +1,14 @@
 // From a topic to a lecture: a short conversation about what the student already knows, the plan it leads
 // to, and the wait while the first slides are drawn.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { api, DEPTHS, type Depth, type IntakeStep, type IntakeTurn, type LectureLength } from "../api";
 import { IconArrowLeft, IconArrowUp } from "../components/Icons";
 import { RichText } from "../text/RichText";
 import { useSettings } from "../settings/SettingsContext";
 import { Choice } from "../ui/controls";
+import { Marker } from "../ui/Marker";
+import { moveTo } from "../ui/motion";
 import type { LectureBuild } from "./useLectureBuild";
 
 export const LENGTHS: readonly { id: LectureLength; label: string; title: string }[] = [
@@ -42,12 +44,11 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
   const subject = topic.title || topic.prompt || "your notes";
 
   const next = useCallback(async (soFar: IntakeTurn[]) => {
-    setStep(null);
-    setError(null);
     try {
-      setStep(await api.intake(topic.prompt, topic.notes, soFar));
+      const found = await api.intake(topic.prompt, topic.notes, soFar);
+      moveTo("step", () => setStep(found));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      moveTo("step", () => setError(err instanceof Error ? err.message : String(err)));
     }
   }, [topic]);
 
@@ -65,8 +66,12 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
   const reply = (text: string) => {
     if (!step || !text.trim()) return;
     const soFar = [...turns, { question: step.question, answer: text.trim() }];
-    setTurns(soFar);
-    setAnswer("");
+    moveTo("step", () => {
+      setTurns(soFar);
+      setAnswer("");
+      setStep(null);
+      setError(null);
+    });
     void next(soFar);
   };
   const skip = () => start(turns.map((t) => `Asked "${t.question}", the student said: "${t.answer}".`).join(" "), settings.lecture.depth, settings.lecture.length);
@@ -87,7 +92,7 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
             <p className="lead">The opening questions didn't work this time. {error}</p>
             <div className="row-actions">
               <button type="button" className="btn primary large" onClick={skip}>Build the lecture</button>
-              <button type="button" className="btn large" onClick={() => void next(turns)}>Try the questions again</button>
+              <button type="button" className="btn large" onClick={() => { moveTo("step", () => setError(null)); void next(turns); }}>Try the questions again</button>
             </div>
           </div>
         ) : !step ? (
@@ -96,9 +101,9 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
           <Plan step={step} onBuild={start} />
         ) : (
           <div className="intake-stage" key={turns.length}>
-            <h1><span className="highlighter"><RichText text={step.question} /></span></h1>
+            <h1 className="markable"><Marker on wait={420}><RichText text={step.question} /></Marker></h1>
             <div className="intake-choices">
-              {step.choices.map((c) => <button key={c} type="button" onClick={() => reply(c)}><RichText text={c} /></button>)}
+              {step.choices.map((c, i) => <button key={c} type="button" style={{ "--n": i } as CSSProperties} onClick={() => reply(c)}><RichText text={c} /></button>)}
             </div>
             <form className="intake-answer" onSubmit={(e) => { e.preventDefault(); reply(answer); }}>
               <input autoFocus value={answer} placeholder="Or in your own words" aria-label="Your answer" onChange={(e) => setAnswer(e.target.value)} />

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useLeaving } from "../ui/motion";
 
 export interface Command {
   id: string;
@@ -24,6 +25,8 @@ export function matchCommands(commands: readonly Command[], query: string): Comm
 
 export function CommandPalette({ commands, onClose }: { commands: Command[]; onClose: () => void }) {
   const [query, setQuery] = useState("");
+  const scrim = useRef<HTMLDivElement>(null);
+  useLeaving(scrim);
   const [at, setAt] = useState(0);
   const list = useRef<HTMLUListElement>(null);
   const found = useMemo(() => matchCommands(commands, query), [commands, query]);
@@ -39,7 +42,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
   };
 
   return createPortal(
-    <div className="scrim palette-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={scrim} className="scrim palette-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="palette" role="dialog" aria-modal="true" aria-label="Commands">
         <input
           autoFocus value={query} placeholder="What do you want to do?" aria-label="Search commands"

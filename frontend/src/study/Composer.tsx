@@ -31,6 +31,19 @@ const HANDSFREE: Record<MicState, string> = {
   error: "The microphone isn't available",
 };
 
+/** Wide enough for the longer hint. */
+function useRoomy(box: Props["textRef"]): boolean {
+  const [roomy, setRoomy] = useState(true);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setRoomy(el.clientWidth > 280));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [box]);
+  return roomy;
+}
+
 export function Composer(p: Props) {
   const [text, setText] = useState("");
   const talking = p.ptt !== "idle";
@@ -68,16 +81,17 @@ export function Composer(p: Props) {
     p.onStopPtt();
   };
 
+  const roomy = useRoomy(p.textRef);
   const byTouch = window.matchMedia("(hover: none)").matches;
-  const placeholder = talking
+  const placeholder = p.disabled ? "Connecting" : talking
     ? p.ptt === "starting" ? "Opening the microphone" : "Listening. Let go to send, Esc to cancel"
     : p.pttHint
       ? p.pttHint
       : listening
         ? "Listening. Just talk, or type"
         : p.answering
-          ? p.input !== "hold" ? "Your answer" : byTouch ? "Your answer, or hold the mic" : "Your answer. Hold Space to say it"
-          : p.input !== "hold" ? "Ask anything" : byTouch ? "Ask, or hold the mic" : "Ask anything. Hold Space to talk";
+          ? p.input !== "hold" || !roomy ? "Your answer" : byTouch ? "Your answer, or hold the mic" : "Your answer. Hold Space to say it"
+          : p.input !== "hold" || !roomy ? "Ask anything" : byTouch ? "Ask, or hold the mic" : "Ask anything. Hold Space to talk";
 
   return (
     <form

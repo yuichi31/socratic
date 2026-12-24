@@ -31,7 +31,7 @@ interface Options {
 }
 
 /** A pause before a card appears, so it doesn't cut in while the student is already moving on. */
-const SETTLE_MS = 700;
+const SETTLE_MS = 1500;
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -102,13 +102,18 @@ export function useQuickChecks(o: Options) {
 
   /** The student asked for a question on this slide. */
   const askNow = useCallback((slide: number) => {
+    if (queued) {
+      show(queued, slide); // one is already written, or on its way
+      setQueued(null);
+      return;
+    }
     asked.current.add(slide);
     const id = `check:${slide}:${Date.now()}`;
     const span = { since: slide, slide };
     setCards((all) => ({ ...all, [id]: { status: "writing", span } }));
     show(id, slide);
     void write(id, span, true);
-  }, [show, write]);
+  }, [queued, show, write]);
 
   const retry = useCallback((id: string) => {
     const card = cards[id];

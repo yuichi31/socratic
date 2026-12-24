@@ -75,7 +75,7 @@ export function OutlinePanel(p: Props) {
           </ul>
         </section>
       )}
-      {fixed > 0 && <p className="muted small">{plural(fixed, "misunderstanding")} fixed so far.</p>}
+      {fixed > 0 && <p className="muted small gaps-fixed">{plural(fixed, "misunderstanding")} fixed so far.</p>}
 
       <section className="panel-section">
         <h3>Chapters</h3>

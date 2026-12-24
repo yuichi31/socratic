@@ -3,16 +3,16 @@
 .thread { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; outline-offset: -3px; }
 .thread-inner { display: flex; flex-direction: column; gap: 1.15rem; padding: 1.6rem 1.75rem 1.5rem; }
 .layout-chat .thread-inner { padding-left: 0; padding-right: 0; }
-.to-end { position: absolute; bottom: 0.7rem; left: 50%; transform: translateX(-50%); box-shadow: var(--float); }
+.to-end { position: absolute; bottom: 0.8rem; left: 0; right: 0; margin-inline: auto; width: fit-content; border-radius: var(--r-control); box-shadow: var(--float); }
 
 .say { position: relative; max-width: 40rem; overflow-wrap: anywhere; }
-.say.tutor { font: 400 var(--reading-size)/1.62 var(--reading); display: grid; gap: 0.6rem; animation: appear 0.2s; }
+.say.tutor { font: 400 var(--reading-size)/1.62 var(--reading); display: grid; gap: 0.6rem; }
 .say.student { color: var(--pen); font-weight: 520; font-size: calc(var(--reading-size) * 0.97); line-height: 1.5; padding-left: 2.25rem; }
 .asked { position: relative; line-height: 1.7; }
-.outcome { position: absolute; right: calc(100% + 0.35rem); top: 0.34em; display: grid; place-items: center; width: 1.05rem; height: 1.05rem; font: 700 0.9rem/1 var(--sans); }
+.outcome { position: absolute; right: calc(100% + 0.35rem); top: 0.34em; display: grid; place-items: center; width: 1.15rem; height: 1.15rem; }
 .outcome.right { color: var(--right); } .outcome.partly { color: var(--partly); } .outcome.wrong { color: var(--wrong); }
 .cut-off { color: var(--ink-3); font-size: 0.875em; }
-.copy { position: absolute; top: -0.35rem; right: -0.6rem; width: 1.8rem; height: 1.8rem; opacity: 0; background: var(--paper); }
+.copy { position: absolute; top: -0.35rem; right: -0.6rem; width: 1.8rem; height: 1.8rem; opacity: 0; background: var(--paper); transition: opacity var(--t-small); }
 .say:hover .copy, .copy:focus-visible { opacity: 1; }
 .question-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; font-family: var(--sans); font-size: 0.9375rem; line-height: 1.4; }
 
@@ -21,10 +21,10 @@
 .thinking i:nth-child(2) { animation-delay: 0.16s; } .thinking i:nth-child(3) { animation-delay: 0.32s; }
 .thinking.big i { width: 11px; height: 11px; }
 
-.slide-marker { display: flex; gap: 0.6rem; align-items: baseline; padding-top: 0.75rem; border-top: 1px solid var(--rule); color: var(--ink-3); font-size: 0.8438rem; line-height: 1.4; }
-.thread-inner > div:first-of-type .slide-marker { border-top: 0; padding-top: 0; }
+.slide-marker { display: flex; gap: 0.6rem; align-items: baseline; padding-top: 0.75rem; border-top: 1px solid var(--rule); color: var(--ink-3); font: var(--aside); }
+.thread-inner > div:first-of-type .slide-marker, .thread-inner > .begin:first-child + div .slide-marker, .last-time + .begin + div .slide-marker, .last-time + div .slide-marker { border-top: 0; padding-top: 0; }
 .slide-marker button { flex: none; font-weight: 600; color: var(--ink-2); } .slide-marker button:hover { text-decoration: underline; }
-.last-time { font-size: 0.9063rem; color: var(--ink-2); max-width: 40rem; }
+.last-time { font: var(--aside); font-size: 0.9688rem; color: var(--ink-2); max-width: 40rem; }
 .last-time summary { padding: 0; } .last-time p { padding: 0.45rem 0 0 1.05rem; line-height: 1.55; }
 .begin { order: 2; display: grid; gap: 1.1rem; padding-top: 0.4rem; }
 .begin p { font: 400 calc(var(--reading-size) * 1.12)/1.55 var(--reading); max-width: 36rem; text-wrap: pretty; }
@@ -33,12 +33,13 @@
 .thread-slide .starters { margin-top: 0.6rem; }
 
 /* Composer */
-.composer { flex: none; display: flex; align-items: flex-end; gap: 0.3rem; margin: 0 1.25rem 1.1rem; padding: 0.35rem; border: 1.5px solid var(--rule-strong); border-radius: var(--r-surface); background: var(--paper); transition: border-color 0.12s; }
-.composer:focus-within { border-color: var(--pen); }
+.composer { flex: none; display: flex; align-items: flex-end; gap: 0.3rem; margin: 0 1.25rem 1.1rem; padding: 0.35rem; border: 1.5px solid var(--rule-strong); border-radius: var(--r-surface); background: var(--paper); transition: border-color var(--t-small), box-shadow var(--t-enter) var(--ease); }
+.composer:focus-within { border-color: var(--pen); box-shadow: 0 0 0 4px var(--pen-wash); }
 .composer.live { border-color: var(--wrong); }
 .composer textarea { flex: 1; min-width: 0; max-height: 10rem; border: 0; background: none; outline: none; resize: none; padding: 0.45rem 0.5rem; line-height: 1.45; font-size: 1rem; }
 .composer textarea:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mic-btn, .send-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-width: 2.375rem; height: 2.375rem; border-radius: 9px; }
+.mic-btn, .send-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-width: 2.375rem; height: 2.375rem; border-radius: 10px; transition: background var(--t-small), color var(--t-small), transform var(--t-small) var(--spring); }
+.mic-btn:active:not(:disabled), .send-btn:active:not(:disabled) { transform: scale(0.9); transition-duration: 0.09s; }
 .mic-btn { color: var(--ink-2); touch-action: none; user-select: none; }
 .mic-btn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 .mic-btn.on { background: var(--wrong); color: #fff; } :root[data-theme="dark"] .mic-btn.on { color: var(--on-pen); }
@@ -50,24 +51,30 @@
 @keyframes wave { 50% { height: 100%; } }
 
 /* Quiz cards: the one bordered object in the thread, because it is the one that wants something. */
-.quiz { display: grid; gap: 0.8rem; max-width: 40rem; padding: 1.1rem 1.15rem 0.95rem; border: 1.5px solid var(--ink); border-radius: var(--r-surface); background: var(--paper); font: 400 0.9688rem/1.45 var(--sans); text-align: left; animation: rise 0.28s var(--ease); }
-.quiz.done { border-color: var(--rule-strong); border-width: 1px; }
-.quiz-prompt { font-size: 1.0625rem; font-weight: 600; line-height: 1.42; text-wrap: pretty; }
-.quiz-writing { display: flex; align-items: center; gap: 0.6rem; color: var(--ink-2); }
+.quiz { display: grid; gap: 0.8rem; max-width: 40rem; padding: 1.1rem 1.15rem 0.95rem; border: 1.5px solid var(--ink); border-radius: var(--r-surface); background: var(--paper); font: 400 0.9688rem/1.45 var(--sans); text-align: left; transition: border-color var(--t-enter), box-shadow var(--t-enter) var(--ease); box-shadow: 0 18px 36px -24px color-mix(in oklab, var(--shade, #000) 45%, transparent); }
+.quiz.done { border-color: var(--rule); box-shadow: none; }
+.quiz-prompt { font: 520 1.1875rem/1.42 var(--reading); letter-spacing: -0.008em; text-wrap: pretty; }
+.quiz-writing { font: var(--aside); font-size: 1rem; display: flex; align-items: center; gap: 0.6rem; color: var(--ink-2); }
 .quiz-options { display: grid; gap: 0.35rem; }
-.quiz-option { display: grid; grid-template-columns: auto 1fr; gap: 0.7rem; align-items: start; padding: 0.55rem 0.65rem; border-radius: 9px; background: var(--page); border: 1.5px solid transparent; }
+.quiz-option { display: grid; grid-template-columns: auto 1fr; gap: 0.7rem; align-items: start; padding: 0.55rem 0.65rem; border-radius: 9px; background: var(--page); border: 1.5px solid transparent; transition: background var(--t-small), border-color var(--t-small), opacity var(--t-enter); }
 .quiz-option:hover:not(:disabled) { background: var(--pen-wash); }
-.quiz-option[aria-checked="true"] { border-color: var(--pen); background: var(--pen-wash); }
+.quiz-option[aria-checked="true"] { background: var(--pen-wash); }
+.quiz.done .quiz-option:not(.right, .wrong) { opacity: 0.6; }
 .quiz-option:disabled { cursor: default; }
-.quiz-mark { display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 5px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--rule-strong); font-size: 0.8125rem; font-weight: 600; color: var(--ink-2); }
-.quiz-option[aria-checked="true"] .quiz-mark { background: var(--pen); color: var(--on-pen); box-shadow: none; }
-.quiz-option.right { background: var(--right-wash); border-color: var(--right); }
-.quiz-option.right .quiz-mark { background: var(--right); color: var(--paper); box-shadow: none; }
-.quiz-option.wrong { background: var(--wrong-wash); border-color: var(--wrong); }
-.quiz-option.wrong .quiz-mark { background: var(--wrong); color: var(--paper); box-shadow: none; }
-.quiz-why { display: block; margin-top: 0.25rem; color: var(--ink-2); font-size: 0.9063rem; }
+.quiz-mark { position: relative; transition: color var(--t-small), box-shadow var(--t-small); display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 5px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--rule-strong); font-size: 0.8125rem; font-weight: 600; color: var(--ink-2); }
+.quiz-option[aria-checked="true"] .quiz-mark { background: none; color: var(--pen); box-shadow: none; }
+.pen-ring { position: absolute; inset: -0.42rem -0.52rem; width: calc(100% + 1.04rem); height: calc(100% + 0.84rem); overflow: visible; }
+.pen-ring path { fill: none; stroke: var(--pen); stroke-width: 2.1; stroke-linecap: round; }
+.pen-mark { overflow: visible; }
+.pen-mark path { fill: none; stroke: currentColor; stroke-width: 2.7; stroke-linecap: round; stroke-linejoin: round; }
+.quiz-option.right { background: var(--right-wash); }
+.quiz-option.right .quiz-mark { background: none; color: var(--right); box-shadow: none; }
+.quiz-option.wrong { background: var(--wrong-wash); }
+.quiz-option.wrong .quiz-mark { background: none; color: var(--wrong); box-shadow: none; }
+.quiz-why { display: block; padding-top: 0.25rem; color: var(--ink-2); font-size: 0.9063rem; }
 .quiz-given { color: var(--pen); font-weight: 520; }
 .quiz-verdict.correct strong { color: var(--right); } .quiz-verdict.partial strong { color: var(--partly); } .quiz-verdict.incorrect strong { color: var(--wrong); }
 .quiz-actions { display: flex; align-items: center; gap: 0.45rem; }
-.quiz-span { margin-left: auto; color: var(--ink-3); font-size: 0.8125rem; }
+.quiz-span { margin-left: auto; color: var(--ink-3); font: var(--aside); font-size: 0.9063rem; }
+.quiz-verdict strong { font: 560 1.125rem/1.3 var(--reading); }
 .quiz-skipped { color: var(--ink-3); font: 400 0.9063rem/1.4 var(--sans); }

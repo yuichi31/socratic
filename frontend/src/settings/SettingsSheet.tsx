@@ -3,7 +3,7 @@
 // One section per question the student might have ("how does it teach?", "when am I quizzed?"), with the
 // presets first: most people should only ever need those.
 
-import { useId, useRef, type ReactNode } from "react";
+import { useId, useRef, type CSSProperties, type ReactNode } from "react";
 import type { Health } from "../api";
 import { modelProfileBadge } from "../modelProfile";
 import { Choice, Sheet, Switch } from "../ui/controls";
@@ -181,6 +181,7 @@ export function SettingsSheet({ health, onClose }: { health: Health | null; onCl
               <Row label="Speed" hint={`${s.voice.rate.toFixed(2).replace(/0$/, "")} times`}>
                 {(id) => (
                   <input type="range" className="narrow" aria-labelledby={id} min={RATE_MIN} max={RATE_MAX} step={0.05} value={s.voice.rate}
+                    style={{ "--done": `${((s.voice.rate - RATE_MIN) / (RATE_MAX - RATE_MIN)) * 100}%` } as CSSProperties}
                     onChange={(e) => update({ voice: { rate: Number(e.target.value) } })} />
                 )}
               </Row>

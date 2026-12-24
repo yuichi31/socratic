@@ -1,11 +1,13 @@
 // The slide: the picture itself, what is drawn on it, and moving between slides.
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { api, type Chapter, type ExtraSlideInfo } from "../api";
 import type { SlideAnnotation } from "../protocol";
 import { extrasAfter } from "../extraSlides";
 import { withVersion } from "../slideRedo";
 import { SlideAnnotator } from "../components/SlideAnnotator";
+import { Leaving } from "../ui/Leaving";
+import { useLeaving } from "../ui/motion";
 import { IconChevronLeft, IconChevronRight } from "../components/Icons";
 
 interface StageProps {
@@ -40,6 +42,7 @@ export const slideSrc = (projectId: string, index: number, versions: Record<numb
 export function Stage(p: StageProps) {
   const imgRef = useRef<HTMLImageElement>(null);
   const before = useRef(p.index);
+  const [ratio, setRatio] = useState(16 / 9); // of this deck's slides, once one has loaded
   const direction = p.index >= before.current ? "forward" : "back";
   useEffect(() => {
     before.current = p.index;
@@ -57,17 +60,17 @@ export function Stage(p: StageProps) {
 
   return (
     <div className="stage">
-      <div className="slide-frame">
+      <div className="slide-frame" style={{ "--ratio": ratio } as CSSProperties}>
         {p.covered ? (
           <div className="slide-blank">Answer from memory. The slide comes back when you're done.</div>
         ) : p.pending && !p.openExtra ? (
           <div className="slide-blank" role="status"><span className="spinner" /> Slide {p.index + 1} is still being drawn</div>
         ) : (
-          <img
-            ref={imgRef} key={`${p.index}:${p.openExtra?.extra_id ?? ""}`} className={`slide-img ${direction}`}
+          <div className="slide-pic"><SlidePicture
+            imgRef={imgRef} key={`${p.index}:${p.openExtra?.extra_id ?? ""}`} direction={direction} onRatio={setRatio}
             src={p.openExtra ? api.extraSlideUrl(p.projectId, p.openExtra.extra_id) : slideSrc(p.projectId, p.index, p.versions)}
             alt={p.openExtra ? `Extra slide ${label}: ${p.openExtra.title}` : `Slide ${p.index + 1}: ${p.headline}`}
-          />
+          /></div>
         )}
         {!p.pending && !p.covered && (
           <SlideAnnotator
@@ -76,11 +79,11 @@ export function Stage(p: StageProps) {
           />
         )}
         {p.countdown !== null && (
-          <div className="stage-note" role="status">
+          <Leaving className="stage-note" role="status">
             Next slide in {p.countdown}
             <button type="button" className="link" onClick={p.onStay}>Stay here</button>
             <button type="button" className="link" onClick={p.onAdvance}>Go now</button>
-          </div>
+          </Leaving>
         )}
       </div>
       {here.length > 0 && (
@@ -95,6 +98,15 @@ export function Stage(p: StageProps) {
       )}
     </div>
   );
+}
+
+/** One slide. It is drawn over the slide it replaces, in the direction of travel. */
+function SlidePicture({ imgRef, direction, src, alt, onRatio }: {
+  imgRef: RefObject<HTMLImageElement>; direction: "forward" | "back"; src: string; alt: string; onRatio: (ratio: number) => void;
+}) {
+  useLeaving(imgRef);
+  const measure = (img: HTMLImageElement) => img.naturalHeight > 0 && onRatio(img.naturalWidth / img.naturalHeight);
+  return <img ref={imgRef} className={`slide-img ${direction}`} src={src} alt={alt} onLoad={(e) => measure(e.currentTarget)} />;
 }
 
 /** Chapters as segments, filled up to the current slide. Each one goes to its first slide. */
