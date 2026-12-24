@@ -34,7 +34,7 @@ export function NotesPanel(p: Props) {
       <section className="panel-section first">
         <h3>Slide {p.slideIndex + 1}</h3>
         <SlideNotes slideIndex={p.slideIndex} bullets={p.slideNotes[String(p.slideIndex)] ?? []} onSave={p.onSaveSlide} onEditing={p.onEditing} />
-        {p.auto && <p className="muted small">The tutor adds the main points here while you talk.</p>}
+        {p.auto && <p className="muted small">The main points appear here as you talk.</p>}
       </section>
 
       {others.length > 0 && (

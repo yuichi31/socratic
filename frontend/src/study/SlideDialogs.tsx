@@ -58,7 +58,7 @@ const REQUEST = {
     submit: "Add the slide", min: 3,
   },
   redraw: {
-    title: "Redraw this slide", label: "What should change? You can leave this empty.", placeholder: "Simpler, with one picture instead of the table",
+    title: "Redraw this slide", label: "What should change? (optional)", placeholder: "Simpler, with one picture instead of the table",
     submit: "Redraw it", min: 0,
   },
 } as const;
@@ -82,7 +82,7 @@ export function SlideRequestDialog({ kind, onSubmit, onClose }: {
           <textarea data-autofocus className="field" rows={3} maxLength={REDO_MAX_CHARS} value={text} placeholder={copy.placeholder}
             onChange={(e) => setText(e.target.value)} />
         </label>
-        <p className="muted small">It takes about a minute. You can keep going in the meantime.</p>
+        <p className="muted small">This takes about a minute.</p>
         <div className="dialog-actions">
           <button type="button" className="btn quiet" onClick={onClose}>Cancel</button>
           <button type="submit" className="btn primary" disabled={text.trim().length < copy.min}>{copy.submit}</button>

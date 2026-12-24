@@ -47,7 +47,9 @@ export type ClientMessage =
   | { type: "help"; kind: HelpKind }
   | { type: "debrief"; assignment_id: string }
   | { type: "diagram_rendered"; job_id: string; attempt: number; png?: string | null; error?: string | null }
-  | { type: "view_extra"; extra_id: string | null };
+  | { type: "view_extra"; extra_id: string | null }
+  | { type: "explored"; slide_index: number; values: Record<string, number>; reading: string }
+  | { type: "guess"; slide_index: number; close: number; summary: string };
 
 // server -> client
 export type ServerMessage =
@@ -85,6 +87,7 @@ export type ServerMessage =
     }
   | { type: "slide_annotation"; turn_id: string; annotation: SlideAnnotation }
   | { type: "extra_slide"; extra_id: string; after_index: number; title: string }
+  | { type: "slide_value"; turn_id: string; id: string; to: number }
   | ({ type: "stats" } & SessionStats);
 
 export type JobStatus = "dispatched" | "completed" | "failed" | "cancelled";

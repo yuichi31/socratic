@@ -21,6 +21,11 @@ Background jobs (any time):
 Extra slides (any time):
   server  extra_slide {extra_id, after_index, title}   (made in the background: open it)
   client  view_extra {extra_id | null}                 (the student opened or closed an extra slide)
+
+Live slides (any time):
+  client  explored {slide_index, values, reading}      (the student moved a value; the tutor hears of it next turn)
+  client  guess {slide_index, close, summary}          (they drew a curve before seeing it: runs a turn about it)
+  server  slide_value {turn_id, id, to}                (the tutor moved a value)
 """
 
 from __future__ import annotations
@@ -109,6 +114,24 @@ class ViewExtra(BaseModel):
     extra_id: Optional[str] = None
 
 
+class Explored(BaseModel):
+    """The student moved something on a live slide. ``reading`` is what the figure says now, in its own labels."""
+
+    type: Literal["explored"] = "explored"
+    slide_index: int = Field(ge=0)
+    values: dict[str, float]
+    reading: str = Field(default="", max_length=400)
+
+
+class Guess(BaseModel):
+    """The student drew a curve before seeing it: how close it was (0 to 1), and the two lines compared in words."""
+
+    type: Literal["guess"] = "guess"
+    slide_index: int = Field(ge=0)
+    close: float = Field(ge=0, le=1)
+    summary: str = Field(min_length=1, max_length=900)
+
+
 class DiagramRendered(BaseModel):
     """The browser's rendering of a ``diagram_render`` request: a PNG, or why it failed."""
 
@@ -122,7 +145,7 @@ class DiagramRendered(BaseModel):
 ClientMessage = Annotated[
     Union[
         Utterance, UserText, Interrupt, SetSlide, StartLecture, SetVoice, SetPreferences,
-        Whiteboard, SetMode, Debrief, DiagramRendered, ViewExtra, Help,
+        Whiteboard, SetMode, Debrief, DiagramRendered, ViewExtra, Help, Explored, Guess,
     ],
     Field(discriminator="type"),
 ]
@@ -237,6 +260,15 @@ class SlideAnnotationMessage(BaseModel):
     annotation: SlideAnnotation
 
 
+class SlideValueMessage(BaseModel):
+    """The tutor moved a quantity on the live slide."""
+
+    type: Literal["slide_value"] = "slide_value"
+    turn_id: str
+    id: str
+    to: float
+
+
 class ExtraSlideReady(BaseModel):
     """An extra slide was made after deck slide ``after_index`` (0-based): the browser can open it."""
 
@@ -273,14 +305,14 @@ class StatsMessage(BaseModel):
 
 ServerMessage = Union[
     SessionInfo, StateUpdate, TranscriptMessage, SentenceMessage, AudioMessage, TurnEnd, Interrupted, ErrorMessage,
-    JobUpdate, DiagramRender, DiagramReady, SlideAnnotationMessage, StatsMessage, ExtraSlideReady,
+    JobUpdate, DiagramRender, DiagramReady, SlideAnnotationMessage, StatsMessage, ExtraSlideReady, SlideValueMessage,
 ]
 
 CLIENT_TYPES = (
     "utterance", "text", "interrupt", "slide", "start_lecture", "voice", "preferences",
-    "whiteboard", "mode", "debrief", "diagram_rendered", "view_extra", "help",
+    "whiteboard", "mode", "debrief", "diagram_rendered", "view_extra", "help", "explored", "guess",
 )
 SERVER_TYPES = (
     "session", "state", "transcript", "sentence", "audio", "turn_end", "interrupted", "error",
-    "job", "diagram_render", "diagram", "slide_annotation", "stats", "extra_slide",
+    "job", "diagram_render", "diagram", "slide_annotation", "stats", "extra_slide", "slide_value",
 )

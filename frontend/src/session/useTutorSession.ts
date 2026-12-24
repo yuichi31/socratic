@@ -69,6 +69,9 @@ export interface SessionView {
   retryText: string | null; // what to resend when the last turn failed before the tutor spoke
   pendingDiagrams: PendingDiagram[];
   slideAnnotations: Record<number, SlideAnnotation[]>;
+  marksTurn: string | null; // whose marks those are
+  /** The last value the tutor moved on a live slide; `n` counts the moves. */
+  slideMove: { slide: number; id: string; to: number; n: number } | null;
   latestExtra: LatestExtra | null; // the last extra slide the tutor's background job finished
 }
 
@@ -93,6 +96,8 @@ const INITIAL: SessionView = {
   retryText: null,
   pendingDiagrams: [],
   slideAnnotations: {},
+  marksTurn: null,
+  slideMove: null,
   latestExtra: null,
 };
 
@@ -109,6 +114,8 @@ export interface SessionOptions {
 
 export function useTutorSession(projectId: string, opts: SessionOptions) {
   const [view, setView] = useState<SessionView>(INITIAL);
+  const viewSlide = useRef(0);
+  viewSlide.current = view.slideIndex; // for messages about the slide on screen
   const { settings, update } = opts;
   const { rate: playbackRate, narrate: autoNarrate, advance: autoFlip, name: voice } = settings.voice;
   const [autoFlipCountdown, setAutoFlipCountdown] = useState<number | null>(null);
@@ -347,9 +354,11 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
       case "slide_annotation": {
         const ann = msg.annotation;
         setView((v) => {
-          const existing = ann.clear_previous ? [] : (v.slideAnnotations[ann.slide_index] ?? []);
+          // A new reply starts with a clean slide.
+          const existing = ann.clear_previous || v.marksTurn !== msg.turn_id ? [] : (v.slideAnnotations[ann.slide_index] ?? []);
           return {
             ...v,
+            marksTurn: msg.turn_id,
             slideAnnotations: {
               ...v.slideAnnotations,
               [ann.slide_index]: [...existing, ann],
@@ -358,6 +367,9 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
         });
         break;
       }
+      case "slide_value":
+        setView((v) => ({ ...v, slideMove: { slide: v.slideIndex, id: msg.id, to: msg.to, n: (v.slideMove?.n ?? 0) + 1 } }));
+        break;
       case "stats": {
         const { type: _type, ...stats } = msg;
         setView((v) => ({ ...v, stats }));
@@ -537,6 +549,22 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
     interruptTutor();
     setView((v) => ({ ...v, thinking: true, retryText: null }));
     send({ type: "help", kind });
+  }, [cancelAutoFlip, clearSlideTimer, interruptTutor, send]);
+
+  /** The student moved something on the slide. The tutor hears of it with the next turn. */
+  const explored = useCallback((values: Record<string, number>, reading: string) => {
+    cancelAutoFlip();
+    send({ type: "explored", slide_index: viewSlide.current, values, reading });
+  }, [cancelAutoFlip, send]);
+
+  /** The curve they drew before seeing it: the tutor talks about the difference. */
+  const sendGuess = useCallback(async (guess: { close: number; summary: string }) => {
+    clearSlideTimer();
+    cancelAutoFlip();
+    await player.current.unlock();
+    interruptTutor();
+    setView((v) => ({ ...v, thinking: true, retryText: null }));
+    send({ type: "guess", slide_index: viewSlide.current, close: guess.close, summary: guess.summary });
   }, [cancelAutoFlip, clearSlideTimer, interruptTutor, send]);
 
   /** Add, change or remove entries the server doesn't know about (quiz cards). */
@@ -881,7 +909,7 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
   }, [cancelPushToTalk]);
 
   return {
-    view, autoNarrate, autoFlip, setAutoFlip, askForHelp, editThread,
+    view, autoNarrate, autoFlip, setAutoFlip, askForHelp, explored, sendGuess, editThread,
     autoFlipCountdown, cancelAutoFlip, advanceNow, setNotesModePreference,
     speaking, stopSpeaking, ptt, pttHint, isPttHeld, startPushToTalk, stopPushToTalk, cancelPushToTalk,
     audioBlocked, unlockAudio, narrateCurrentSlide, sendText, toggleMic, goToSlide, setMode, sendWhiteboard,

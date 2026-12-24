@@ -25,10 +25,18 @@ _QUESTIONING = {
     "that lets them predict or derive it. Close every explanation with a question that makes them use the idea.",
 }
 _LENGTH = {
-    "brief": "Keep every reply to one or two short sentences, even if the directive allows more.",
+    "brief": "Keep every reply to one or two short sentences (under 20 words), even if the directive allows more.",
     "detailed": "The student wants fuller answers: you may use up to twice the word limit in the directive, spent on "
     "the reasoning and one concrete example, never on filler.",
 }
+
+
+_WORDS = {"brief": 20, "normal": 40, "detailed": 80}
+
+
+def word_limit(style: TutorStyle) -> int:
+    """For an explanation, said again next to the request: a limit in the system prompt alone is often forgotten."""
+    return _WORDS[style.length]
 
 
 def style_lines(style: TutorStyle) -> list[str]:

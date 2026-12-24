@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import logging
 import time
 import uuid
@@ -44,7 +45,11 @@ from typing import Awaitable, Callable, Optional
 
 from pydantic import BaseModel
 
-from backend.agents.teacher import SentenceEvent, SlideAnnotationEvent, SlideChangeEvent, TeacherAgent, TurnDone
+from backend.agents.style import word_limit
+from backend.agents.teacher import SentenceEvent, SlideAnnotationEvent, SlideChangeEvent, SlideValueEvent, TeacherAgent, TurnDone
+from backend.authoring.persist import extra_key, spec_key
+from backend.knowledge.graph import elsewhere
+from backend.knowledge.service import read_map
 from backend.curriculum.progress import existing_recap, recap_span, set_notes_mode
 from backend.jobs.registry import Job, JobContext
 from backend.llm.router import ModelCallError
@@ -52,7 +57,7 @@ from backend.services import Services
 from backend.speech.base import SpeechError
 from backend.speech.cadence import VALID_VOICES, style_for_cadence
 from backend.state.models import (
-    Diagram, ExtraSlide, HelpKind, NotesMode, ProjectState, SessionState, TutorMode, TutorStyle,
+    Diagram, ExtraSlide, HelpKind, NotesMode, ProjectState, SessionState, SlideKnob, TurnIntent, TutorMode, TutorStyle,
 )
 from backend.telemetry import TurnTimings, tag
 from backend.voice import protocol as p
@@ -69,6 +74,8 @@ HELP_TEXT: dict[str, str] = {  # what a help request looks like in the transcrip
     "explain": "Just explain it to me.",
 }
 MAX_NOTICE_CHARS = 200
+PACING = " The next slide follows by itself, so don't end on a question unless this one is worth stopping for."
+EXPLORED = "[The student moved"  # how that update opens, so a newer one replaces it
 RECAP_LEAD_SLIDES = 1  # start writing a recap this many slides before its breakpoint
 
 
@@ -127,6 +134,8 @@ class VoiceSession:
         self._timings: Optional[TurnTimings] = None
         self._turn_start = 0.0
         self._covered_slides: set[int] = set()
+        self._elsewhere_by_chapter: dict[Optional[str], list[str]] = {}
+        self._knobs_of = ""  # the slide whose movable values are loaded
         self._deck_outline: Optional[str] = None
         self._voice: Optional[str] = None
         self._auto_flip: bool = False
@@ -175,23 +184,14 @@ class VoiceSession:
         self.session.probe_attempts = 0
         self.session.debrief_assignment_id = None
         await self._send_state()
-        pacing = (
-            " Continuous auto-flip lecture mode is on: teach this slide smoothly and end with a declarative summary "
-            "(no check question) unless this slide introduces a critical concept worth pausing on."
-            if self._auto_flip
-            else ""
-        )
-        if self.project.rolling_summary or idx > 0:
-            prompt = (
-                f"[Resuming lecture] You've reviewed your full deck, syllabus, and what we covered before. "
-                f"Give a 1-sentence recap of where we left off, then narrate your slide {idx + 1} succinctly.{pacing}"
-            )
+        pacing = PACING if self._auto_flip else ""
+        limit = f" in at most {word_limit(self.session.style)} words"
+        if self.project.rolling_summary:
+            prompt = f"[Resuming lecture] Say where we left off in at most 12 words, then teach slide {idx + 1}{limit}.{pacing}"
+        elif idx > 0:
+            prompt = f"[Starting at slide {idx + 1}] Teach it{limit}. No recap: we have just sat down.{pacing}"
         else:
-            prompt = (
-                f"[Opening lecture] You've reviewed your entire deck and syllabus. "
-                f"Open with one crisp sentence framing what you'll cover in your deck, "
-                f"then immediately narrate slide {idx + 1} to begin the lecture.{pacing}"
-            )
+            prompt = f"[Opening lecture] Open with the question this lecture answers, in one short sentence, then teach slide {idx + 1}{limit}.{pacing}"
 
         async def opening(turn_id: str) -> str:
             return prompt
@@ -246,15 +246,10 @@ class VoiceSession:
             self.session.probe_attempts = 0
             self.session.debrief_assignment_id = None
             await self._send_state()
-            pacing = (
-                " Continuous auto-flip lecture mode is on: teach this slide smoothly and end with a declarative summary "
-                "(no check question) unless this slide introduces a critical concept worth pausing on."
-                if self._auto_flip
-                else ""
-            )
+            pacing = PACING if self._auto_flip else ""
+            limit = f" in at most {word_limit(self.session.style)} words"
             prompt = (
-                f"[Moved to slide {index + 1}] Narrate your slide {index + 1} succinctly as its author, "
-                f"connecting briefly from what we covered before.{pacing}"
+                f"[Moved to slide {index + 1}] Teach it{limit}. Link it to the last slide only if the point depends on that.{pacing}"
             )
 
             async def slide_prompt(turn_id: str) -> str:
@@ -289,7 +284,52 @@ class VoiceSession:
         async def request(turn_id: str) -> str:
             return HELP_TEXT[kind]
 
-        await self._begin_turn(request, help_kind=kind)
+        await self._begin_turn(request, intent=kind)
+
+    async def on_explored(self, slide_index: int, values: dict[str, float], reading: str) -> None:
+        """The student moved something on the slide. The tutor hears of it with the next turn; only the latest counts."""
+        if slide_index != self.session.current_slide_index:
+            return
+        self._load_knobs()
+        moved = [k for k in self.session.slide_knobs if k.id in values and abs(values[k.id] - k.value) > 1e-9]
+        if not moved:
+            return
+        before = {k.id: k.value for k in moved}
+        for knob in moved:
+            knob.value = max(knob.min, min(knob.max, values[knob.id]))
+        events = self.session.pending_events
+        events[:] = [e for e in events if not e.startswith(EXPLORED)]
+        now = ", ".join(f"{k.label or k.id} {'up' if k.value > before[k.id] else 'down'} from {before[k.id]:g} to {k.value:g}" for k in moved)
+        shows = " ".join(reading.split())
+        events.append(f"{EXPLORED} {now} on slide {slide_index + 1}.{f' It now reads: {shows}.' if shows else ''}]")
+
+    async def on_guess(self, slide_index: int, close: float, summary: str) -> None:
+        """The student drew a curve before seeing it: talk about the difference."""
+
+        async def request(turn_id: str) -> str:
+            return f"[I drew my guess of the curve on slide {slide_index + 1} before seeing it. Along the axis: {summary}.]"
+
+        await self._begin_turn(request, announce=f"I drew my guess. It matched about {round(close * 100)}%.", intent="guess")
+
+    def _elsewhere(self) -> list[str]:
+        """What the student's other topics say about this chapter. Read once per chapter: they are not studying those now."""
+        chapter = self.session.active_chapter_id
+        if chapter not in self._elsewhere_by_chapter:
+            self._elsewhere_by_chapter[chapter] = elsewhere(
+                self.session.project_id, chapter, read_map(self.services, self.session.user_id))
+        return self._elsewhere_by_chapter[chapter]
+
+    def _load_knobs(self) -> None:
+        """What can be moved on the slide that is on screen. Values stay where they were moved until the slide changes."""
+        s = self.session
+        key = extra_key(s.user_id, s.project_id, s.viewing_extra_id, "json") if s.viewing_extra_id \
+            else spec_key(s.user_id, s.project_id, s.current_slide_index)
+        if key == self._knobs_of:
+            return
+        self._knobs_of = key
+        spec = json.loads(self.services.storage.load_bytes(key)) if self.services.storage.exists(key) else {}
+        s.slide_knobs = [SlideKnob(**{f: v[f] for f in ("id", "label", "value", "min", "max") if f in v})
+                         for v in spec.get("values", []) if "min" in v and "max" in v]
 
     async def on_preferences(
         self,
@@ -399,11 +439,11 @@ class VoiceSession:
     # turn pipeline
 
     async def _begin_turn(
-        self, get_text: Callable[[str], Awaitable[Optional[str]]], announce: bool = True,
-        help_kind: Optional[HelpKind] = None,
+        self, get_text: Callable[[str], Awaitable[Optional[str]]], announce: bool | str = True,
+        intent: Optional[TurnIntent] = None,
     ) -> None:
-        """Start a turn as a background task. ``announce=False`` skips echoing the
-        user text as a transcript line (for turns the app starts, like a debrief)."""
+        """Start a turn as a background task. ``announce=False`` skips echoing the user text as a transcript line
+        (for turns the app starts, like a debrief); a string is shown instead of it."""
         if self._task and not self._task.done():
             # The student spoke without the browser sending an interrupt (e.g. the
             # tutor hadn't started speaking yet). Assume they heard what was played.
@@ -413,10 +453,10 @@ class VoiceSession:
         self._turn_start = time.perf_counter()
         self._timings = TurnTimings(session_id=self.session.session_id, project_id=self.session.project_id,
                                     turn_id=turn_id)
-        self._task = asyncio.create_task(self._run_turn(turn_id, get_text, announce, help_kind))
+        self._task = asyncio.create_task(self._run_turn(turn_id, get_text, announce, intent))
 
     async def _run_turn(
-        self, turn_id: str, get_text, announce: bool = True, help_kind: Optional[HelpKind] = None
+        self, turn_id: str, get_text, announce: bool | str = True, intent: Optional[TurnIntent] = None
     ) -> None:
         timings = self._timings
         text: Optional[str] = None
@@ -427,8 +467,8 @@ class VoiceSession:
                     return
                 self._refresh_project()  # pick up outline / grading changes made over REST
                 if announce:
-                    await self.send(p.TranscriptMessage(turn_id=turn_id, text=text))
-                await self._generate_and_speak(turn_id, text, help_kind)
+                    await self.send(p.TranscriptMessage(turn_id=turn_id, text=announce if isinstance(announce, str) else text))
+                await self._generate_and_speak(turn_id, text, intent)
             except asyncio.CancelledError:
                 if timings is not None:
                     timings.interrupted = True
@@ -436,7 +476,7 @@ class VoiceSession:
             except Exception as exc:  # report, don't kill the session
                 log.exception("turn %s failed", turn_id)
                 await self.send(p.ErrorMessage(message=self._explain(exc), turn_id=turn_id,
-                                               retry_text=text if text and announce else None))
+                                               retry_text=text if text and announce is True else None))
             finally:
                 if timings is not None and text:
                     timings.total_ms = _ms(self._turn_start)
@@ -453,7 +493,7 @@ class VoiceSession:
             return None
         return transcript.text
 
-    async def _generate_and_speak(self, turn_id: str, user_text: str, help_kind: Optional[HelpKind] = None) -> None:
+    async def _generate_and_speak(self, turn_id: str, user_text: str, intent: Optional[TurnIntent] = None) -> None:
         idx = self.session.current_slide_index
         slide = self.services.slides.get(self.session.user_id, self.session.project_id, idx)
         prev_slide = self.services.slides.get(self.session.user_id, self.session.project_id, idx - 1) if idx > 0 else None
@@ -475,6 +515,7 @@ class VoiceSession:
         student_line = LogLine(turn_id, "Student", user_text, slide_index=idx)
         self._log.append(student_line)
         deck_outline = self._build_deck_outline()
+        self._load_knobs()
         covered = sorted(self._covered_slides)
 
         async def produce() -> None:
@@ -490,7 +531,8 @@ class VoiceSession:
                     deck_outline=deck_outline,
                     covered_slides=covered,
                     turn_id=turn_id,
-                    help_kind=help_kind,
+                    elsewhere=self._elsewhere(),
+                    intent=intent,
                 ):
                     if isinstance(event, SentenceEvent):
                         emitted_any = True
@@ -500,6 +542,8 @@ class VoiceSession:
                         await queue.put(event)
                     elif isinstance(event, SlideAnnotationEvent):
                         await self.send(p.SlideAnnotationMessage(turn_id=turn_id, annotation=event.annotation))
+                    elif isinstance(event, SlideValueEvent):
+                        await self.send(p.SlideValueMessage(turn_id=turn_id, id=event.id, to=event.to))
                     elif isinstance(event, SlideChangeEvent):
                         self._covered_slides.add(event.slide_index)
                         self._refresh_project()

@@ -75,8 +75,8 @@ def notes_prompt(chapter_title: str, existing_bullets: list[str], transcript: st
     return (
         f'Chapter: "{chapter_title}".\nNotes already taken for this chapter:\n{have}\n\n'
         f"New stretch of the tutoring conversation:\n{transcript}\n\n"
-        "Write 0-5 NEW bullet points capturing what the student should remember from this stretch: key ideas in "
-        "one sentence each, with the analogy or example used when there was one. Add a bullet starting "
+        "Write 0-3 NEW bullet points (at most 16 words each) with what the student should remember from this stretch: "
+        "the idea itself, never that it was discussed. Add a bullet starting "
         "'Watch out:' for any mistake the student made and its correction. Do not repeat existing notes. "
         "Return an empty list if nothing new was taught. "
         "Optionally also include `diagram_mermaid` (a compact 3-6 node `flowchart LR` or empty string if not needed, no fences) when a visual relationship helps."
@@ -105,6 +105,6 @@ def fact_check_prompt(claim: str, slide_text: str) -> str:
         f"Claim from a lecture slide: {claim}\n\nFull slide text for context:\n{slide_text or '(none)'}\n\n"
         "Search the web and decide whether the claim is still accurate today. Reply in exactly this format:\n"
         "VERDICT: supported | outdated | incorrect | unclear\n"
-        "NOTE: one or two sentences giving the current, correct information (with numbers and dates when "
+        "NOTE: one sentence of at most 25 words with the current, correct information (numbers and dates when "
         "relevant)."
     )

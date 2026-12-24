@@ -30,7 +30,7 @@ def syllabus_prompt(title: str, total: int, outline: str) -> str:
         "BRIEF (the whole deck):\n"
         "- audience: who this is for and the level it assumes, in one sentence.\n"
         "- big_idea: the one sentence a student should remember.\n"
-        "- why: 2-3 sentences on the concrete problem this material solves and what goes wrong without it. "
+        "- why: one or two sentences on the concrete problem this material solves and what goes wrong without it. "
         "Use the deck's own motivation if it has one; otherwise supply the professor's.\n"
         "- hook: a specific scenario, puzzle or failure to open the first session with.\n"
         "- prerequisites: the 2-5 things the deck assumes the student already knows (not what it teaches). "
@@ -40,7 +40,7 @@ def syllabus_prompt(title: str, total: int, outline: str) -> str:
         "diagnose); never 'understand' or 'learn about'.\n\n"
         "CHAPTERS: split the slides into 2-8 chapters of consecutive slides, each one coherent topic a student "
         "could be tested on, in order. For each: title; first_slide and last_slide (1-based, inclusive); a "
-        "one-sentence summary; why (why this chapter matters within the deck); 2-3 objectives; prerequisites "
+        "summary of at most 15 words; why (what it is needed for, at most 15 words); 2-3 objectives; prerequisites "
         "(what it builds on, from earlier chapters or the brief); misconceptions (the wrong beliefs students "
         "typically bring to this material, stated as the belief); 3-8 key_concepts: exact technical terms as "
         "written on the slides (also used to improve speech recognition); recap_after: in a chapter longer than "
@@ -83,11 +83,12 @@ def recap_prompt(
         f"at {DEPTH_GUIDE.get(depth, depth)} depth. The student has just been taught these slides.",
         "Purpose: check they can USE the ideas, not recall slide wording. Set every question in a NEW situation: "
         "a different system, dataset, company, experiment or physical setup, or new numbers, that does not "
-        "appear on the slides. Prefer real-world scenarios. Never copy a slide's example.",
+        "appear on the slides. Prefer real-world scenarios. Never copy a slide's example. A question is at most 45 words, an option "
+        "at most 12.",
         "Mix: about half `mcq`, the rest open-ended `short_answer`; difficulty rising from 1 to 3.",
         "- mcq: 4 options, exactly one correct (`correct` = its 0-based index; vary its position and don't make it "
         "the longest). Every wrong option is what a student holding one specific misconception would pick. Give, "
-        "for every option in order, `explanations` (1-2 sentences: why it is right or wrong) and "
+        "for every option in order, `explanations` (one sentence of at most 20 words with the reason itself) and "
         "`option_misconceptions` (the wrong belief that leads to it; \"\" for the correct option).",
         "- short_answer: predict, explain why, compute, compare or diagnose. `rubric` = the points a full-credit "
         "answer makes, including the numeric answer if there is one. Leave `options`, `explanations` and "
@@ -107,7 +108,7 @@ def recap_prompt(
 QUICK_CHECK_KINDS = {
     "mcq": "- One `mcq`: 3 or 4 options, exactly one correct (`correct` = its 0-based index; vary its position and "
     "don't make it the longest). Every wrong option is what a student holding one specific misconception would pick. "
-    "Give, for every option in order, `explanations` (one sentence with the reason itself; never open with "
+    "Give, for every option in order, `explanations` (one sentence of at most 20 words with the reason itself; never open with "
     "'Correct' or 'Incorrect', the card already says so) and "
     "`option_misconceptions` (the wrong belief that leads to it; \"\" for the correct option). `rubric` is \"\".",
     "short_answer": "- One `short_answer` that a sentence or two can answer: predict, explain why, compute or "
@@ -126,7 +127,7 @@ def quick_check_prompt(
         "appears as a card in the middle of the lesson, right after the student was taught this.",
         "Purpose: find out whether the one idea that matters most here has landed, before moving on. Ask them to "
         "predict or apply it in a small NEW situation with new numbers, not to recall wording. It must be answerable "
-        "in under a minute. The question is at most 45 words; each option at most 18 words.",
+        "in under a minute. The question is at most 35 words; each option at most 12 words.",
         QUICK_CHECK_KINDS[kind],
         "- concept: the key concept it tests"
         + (f", using one of these names if it fits: {', '.join(key_concepts)}." if key_concepts else "."),
@@ -162,7 +163,7 @@ def grade_text_prompt(question: str, rubric: str, answer: str, depth: str) -> st
         f"Grade this answer at {DEPTH_GUIDE.get(depth, depth)} depth.\n\nQuestion: {question}\n\n"
         f"Rubric (what full credit needs): {rubric}\n\nStudent answer: {answer}\n\n"
         "score: 0 to 1 (1 = every rubric point, correctly; partial credit for partial coverage; 0 if wrong "
-        "or empty). feedback: 1-3 sentences addressed to the student: what was right, then exactly what was "
+        "or empty). feedback: at most 2 short sentences (30 words) to the student: what was right, then exactly what was "
         "missing or wrong. If the answer reveals a specific wrong belief (not just a gap), name it in "
         "misconception_concept (2-5 words) and misconception_description (one sentence); otherwise leave both empty."
     )
@@ -173,7 +174,7 @@ def grade_sketch_prompt(question: str, rubric: str, depth: str) -> str:
         f"The attached image is the student's whiteboard sketch, drawn from memory, at "
         f"{DEPTH_GUIDE.get(depth, depth)} depth.\n\nTask: {question}\n\nRubric: {rubric}\n\n"
         "Check every element: boxes, labels, arrow directions, ordering. Rough drawing is fine; wrong "
-        "structure is not. score 0 to 1; feedback 1-3 sentences naming exactly what is wrong or missing. "
+        "structure is not. score 0 to 1; feedback of at most 2 short sentences naming exactly what is wrong or missing. "
         "Name a misconception only if the sketch shows a specific wrong belief."
     )
 
@@ -184,6 +185,6 @@ def grade_teach_back_prompt(question: str, rubric: str, transcript: str, depth: 
         f"{DEPTH_GUIDE.get(depth, depth)} depth.\n\nTask: {question}\n\nRubric: {rubric}\n\n"
         f"Transcript of what they said:\n{transcript or '(nothing was said)'}\n\n"
         "Judge the explanation and the drawing together: correct, complete, in a sensible order, and clear "
-        "enough that a newcomer would learn the idea. score 0 to 1; feedback 1-3 sentences; name a "
+        "enough that a newcomer would learn the idea. score 0 to 1; feedback of at most 2 short sentences; name a "
         "misconception only if they stated or drew something specifically wrong."
     )

@@ -17,11 +17,12 @@ from backend.llm.schemas import CanonicalMessage
 
 Depth = Literal["intuition", "implementation", "math"]
 MasteryStatus = Literal["not_started", "in_progress", "mastered"]
-Assessment = Literal["correct", "partial", "incorrect", "no_idea"]
+Assessment = Literal["correct", "partial", "incorrect", "no_idea"]  # what an answer can be; shown to the student
 AnnotationKind = Literal["circle", "box", "highlight", "arrow", "callout", "spotlight"]
 AnnotationColor = Literal["teal", "red", "amber", "blue"]
 NotesMode = Literal["auto", "manual"]
 HelpKind = Literal["hint", "explain"]
+TurnIntent = Literal["hint", "explain", "guess"]  # a turn that is not an answer: help, or a curve drawn before seeing it
 
 MAX_ABOUT_CHARS = 600
 
@@ -341,6 +342,16 @@ class TutorStyle(BaseModel):
     fact_checks: bool = True  # the tutor may check slide claims on the web
 
 
+class SlideKnob(BaseModel):
+    """A quantity on the slide that the student, or the tutor, can move; ``value`` is where it stands now."""
+
+    id: str
+    label: str = ""
+    value: float
+    min: float
+    max: float
+
+
 class SessionState(BaseModel):
     session_id: str
     project_id: str
@@ -357,4 +368,5 @@ class SessionState(BaseModel):
     debrief_assignment_id: Optional[str] = None  # set while in ASSIGNMENT_DEBRIEF
     style: TutorStyle = Field(default_factory=TutorStyle)
     hints_given: int = 0  # hints on the question that is open now (each one gives away a little more)
+    slide_knobs: list[SlideKnob] = Field(default_factory=list)  # of the slide on screen
     viewing_extra_id: Optional[str] = None  # the extra slide the student has open, if any (not persisted)

@@ -41,7 +41,7 @@ export function OutlinePanel(p: Props) {
   if (project.syllabus.length === 0) {
     return (
       <div className="panel-empty">
-        <p>This deck has no outline yet. With one, the tutor knows how the chapters build on each other and keeps track of what you've understood.</p>
+        <p>With an outline, the tutor tracks what you've understood.</p>
         <button type="button" className="btn primary" onClick={p.onBuildOutline} disabled={Boolean(busy)}>
           {busy === "outline" ? "Reading the slides" : "Make the outline"}
         </button>
@@ -90,7 +90,7 @@ export function OutlinePanel(p: Props) {
 
       <section className="panel-section">
         <h3>Final exam</h3>
-        <p className="muted">Questions across all chapters, aimed at what you got wrong, and one idea you explain out loud.</p>
+        <p className="muted">Every chapter, mostly what you got wrong.</p>
         <div className="row-actions">
           {assignments.filter((a) => a.kind === "final_exam").map((a) => <Attempt key={a.assignment_id} a={a} onOpen={p.onOpenAssignment} />)}
           <button type="button" className="btn compact" disabled={Boolean(busy)} onClick={() => p.onExam(!project.exam_unlocked)}>
@@ -159,7 +159,6 @@ function ChapterItem({ chapter, attempts, slideIndex, busy, canAsk, onGoToSlide,
       </button>
       {open && (
         <div className="outline-body">
-          {(chapter.why || chapter.summary) && <p className="muted">{chapter.why || chapter.summary}</p>}
           <ul className="ideas">
             {(chapter.concepts ?? []).map((c) => {
               const level = conceptLevel(c);

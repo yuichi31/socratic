@@ -41,8 +41,8 @@ export function WrapUp({ sitting: s, onReview, onWorkOnGap, onLeave, onClose }: 
           <ul className="worked-out">{right.slice(-MAX_SHOWN).map((q) => <li key={q}><RichText text={q} /></li>)}</ul>
           {right.length > MAX_SHOWN && <p className="muted small">and {right.length - MAX_SHOWN} more</p>}
         </section>
-      ) : (
-        <p className="muted">No questions answered yet. Answering even one makes it stick better than reading it again.</p>
+      ) : s.questions.length + s.checks.length > 0 ? null : (
+        <p className="muted">No questions answered yet. One is enough to make it stick.</p>
       )}
       {s.gaps.length > 0 && (
         <section className="panel-section">

@@ -39,22 +39,24 @@ Where the rest lives:
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass, field
 from typing import AsyncIterator, Optional, Sequence, Union
 
 from backend.agents.context import TurnContext, update_whiteboard, user_message
-from backend.agents.directives import directive_text
-from backend.agents.policy import Transition, apply_assessment, help_directive, next_mode_after_reply
+from backend.agents.directives import DIRECTIVES, directive_text
+from backend.agents.pointing import aim
+from backend.agents.policy import Transition, apply_assessment, asked_value, asks_question, asks_to_be_told, intent_directive, next_mode_after_reply
 from backend.agents.sentences import SentenceSplitter
-from backend.agents.style import disabled_tools
-from backend.agents.tools import ASSESS, CALIBRATE, ToolExecutor, parse_args, tool_definitions
+from backend.agents.style import ANNOTATE, disabled_tools
+from backend.agents.tools import ASSESS, CALIBRATE, MOVE_VALUE, SHOWING_TOOLS, SYNC_TOOLS, ToolExecutor, parse_args, tool_definitions, written_calls
 from backend.curriculum.progress import record_concept_evidence, record_misconception
 from backend.jobs.registry import JobRegistry
 from backend.llm.history import strip_images, trim_and_sanitize_turns
 from backend.llm.providers.base import ProviderError
 from backend.llm.router import ModelRouter
-from backend.speech.cadence import CadenceParser, default_cadence, strip_cadence_tag
+from backend.speech.cadence import CADENCE_STYLES, CadenceParser, default_cadence, strip_cadence_tag
 from backend.llm.schemas import (
     CanonicalMessage,
     ForcedTool,
@@ -68,7 +70,7 @@ from backend.llm.schemas import (
 )
 from backend.state.manager import StateManager
 from backend.state.models import (
-    MAX_RECENT_TURNS, Assessment, ExtraSlide, HelpKind, ProjectState, SessionState, SlideAnnotation, TutorMode,
+    MAX_RECENT_TURNS, Assessment, ExtraSlide, ProjectState, SessionState, SlideAnnotation, TurnIntent, TutorMode,
 )
 
 MAX_REPLY_STEPS = 4
@@ -112,11 +114,32 @@ class SlideChangeEvent:
 
 
 @dataclass(frozen=True)
+class SlideValueEvent:
+    """The tutor moved a quantity on the slide."""
+
+    turn_id: str
+    id: str
+    to: float
+
+
+@dataclass(frozen=True)
 class TurnDone:
     result: TeacherTurnResult
 
 
-TurnEvent = Union[SentenceEvent, SlideAnnotationEvent, SlideChangeEvent, TurnDone]
+TurnEvent = Union[SentenceEvent, SlideAnnotationEvent, SlideChangeEvent, SlideValueEvent, TurnDone]
+
+
+# "[Probe_narrow]", "[brisk]": meant for the app, and sometimes written into the reply.
+_STAGE_DIRECTION = re.compile(rf"(?<!\S)\[(?:directive:\s*)?(?:{'|'.join([*DIRECTIVES, *CADENCE_STYLES])})\]\s*", re.I)
+
+
+# "thought The student is on slide 3. The goal is to...": a small model's reasoning, sent as if it were the reply.
+_PLANNING_ALOUD = re.compile(r"\W*\S{0,16}?thought\s+(?:the (?:student|user|goal)|i (?:should|need|will|must)|\*|1\.)", re.I)
+
+
+def _said(text: str) -> str:
+    return _STAGE_DIRECTION.sub("", written_calls(text)[0] if "[" in text else text).strip()
 
 
 @dataclass
@@ -127,6 +150,7 @@ class _Turn:
     result: TeacherTurnResult
     messages: list[CanonicalMessage]
     spoken: list[str] = field(default_factory=list)  # sentences emitted so far
+    said: list[list[str]] = field(default_factory=list)  # the same, as bare words
     in_flight: str = ""  # text of the streaming step not yet stored as a message
 
     @property
@@ -174,7 +198,8 @@ class TeacherAgent:
         covered_slides: Optional[Sequence[int]] = None,
         turn_id: Optional[str] = None,
         on_screen_extra: Optional[ExtraSlide] = None,
-        help_kind: Optional[HelpKind] = None,
+        elsewhere: Optional[Sequence[str]] = None,
+        intent: Optional[TurnIntent] = None,
     ) -> AsyncIterator[TurnEvent]:
         session = session_state
         turn_id = turn_id or f"turn_{uuid.uuid4().hex[:10]}"
@@ -188,7 +213,7 @@ class TeacherAgent:
                 project_state, session, list(session.pending_events), slide_text,
                 prev_slide_summary=prev_slide_summary, next_slide_summary=next_slide_summary,
                 deck_outline=deck_outline, covered_slides=list(covered_slides or ()),
-                teaching_notes=teaching_notes, on_screen_extra=on_screen_extra,
+                teaching_notes=teaching_notes, on_screen_extra=on_screen_extra, elsewhere=list(elsewhere or ()),
             ),
             result=TeacherTurnResult(turn_id, "", session.mode.value, whiteboard_attached=attach_wb),
             messages=[first],
@@ -197,11 +222,18 @@ class TeacherAgent:
         finished = False
         before = (session.mode, session.probe_attempts, session.hints_given)
         try:
-            if help_kind is not None:
-                # A request for help, not an answer: nothing to assess.
-                turn.result.directive = help_directive(session, help_kind)
+            if intent is None and session.mode == TutorMode.SOCRATIC_PROBE and asks_to_be_told(user_text):
+                intent = "explain"
+            if intent is not None:
+                # A request for help or a drawn guess, not an answer: nothing to assess.
+                turn.result.directive = intent_directive(session, intent)
             elif session.mode == TutorMode.SOCRATIC_PROBE:
                 await self._assessment_phase(turn)
+            asked = asked_value(user_text, session.slide_knobs) if intent is None and turn.result.assessment is None else None
+            if asked is not None:
+                knob, knob.value = asked
+                turn.ctx.moved = knob
+                yield SlideValueEvent(turn_id, knob.id, knob.value)
             async for sentence in self._reply_phase(turn):
                 yield sentence
             finished = True
@@ -253,8 +285,11 @@ class TeacherAgent:
                 "circuit_breaker": transition.tripped,
             }
             session = turn.ctx.session
+            if transition.assessment is None:  # nothing was answered, so nothing was learned about what they know
+                outcome = {"status": "recorded", "next_instruction": directive_text(transition.directive)}
+                return outcome
             has_misconception = args.assessment == "incorrect" and bool(args.misconception.strip())
-            concept_name = (args.concept or "").strip() or (args.misconception.strip()[:48] if has_misconception else "")
+            concept_name = (args.concept or "").strip() or (args.misconception.strip() if has_misconception else "")
             if has_misconception or concept_name:
                 score_map = {"correct": 1.0, "partial": 0.55, "incorrect": 0.2, "no_idea": 0.1}
                 def _apply_eval(p: ProjectState) -> dict:
@@ -281,18 +316,23 @@ class TeacherAgent:
             turn.result.assessment = transition.assessment
             turn.result.tripped = transition.tripped
 
-    async def _reply_phase(self, turn: _Turn) -> AsyncIterator[Union[SentenceEvent, SlideAnnotationEvent, SlideChangeEvent]]:
+    async def _reply_phase(self, turn: _Turn) -> AsyncIterator[TurnEvent]:
         tools = tool_definitions(exclude=frozenset({ASSESS}))
         off = disabled_tools(turn.ctx.session.style)
+        if not turn.ctx.session.slide_knobs or turn.ctx.moved:
+            off |= {MOVE_VALUE}
         tools = [t for t in tools if t.name not in off]
         pending_annotations: list[SlideAnnotation] = []
         pending_slides: list[int] = []
+        pending_values: list[SlideValueEvent] = []
 
         def handle(call: ToolCallPart) -> dict:
             if call.name == ASSESS:
                 return {"status": "error", "error": "assessment already recorded this turn"}
             if call.name in off:
                 return {"status": "error", "error": "the student has turned this off"}
+            if call.name == ANNOTATE:
+                call = call.model_copy(update={"arguments": aim(call.arguments, turn.ctx.teaching_notes)})
             outcome = self.tools.execute(call, turn.ctx.project, turn.ctx.session)
             if call.name == CALIBRATE and outcome.get("status") == "calibrated":
                 turn.result.calibrated = True
@@ -300,6 +340,8 @@ class TeacherAgent:
                 pending_annotations.append(SlideAnnotation.model_validate(outcome["annotation"]))
             if call.name == "go_to_slide" and outcome.get("status") == "moved":
                 pending_slides.append(int(outcome["slide_index"]))
+            if call.name == MOVE_VALUE and outcome.get("status") == "moved":
+                pending_values.append(SlideValueEvent(turn.turn_id, outcome["id"], outcome["to"]))
             return outcome
 
         chapter = (
@@ -309,6 +351,30 @@ class TeacherAgent:
         )
         fallback_cadence = default_cadence(turn.result.directive, chapter.depth if chapter else None)
 
+        def waiting() -> list[TurnEvent]:
+            """What the tools just did on the slide, for the browser."""
+            out: list[TurnEvent] = [SlideAnnotationEvent(turn.turn_id, a) for a in pending_annotations]
+            out += [SlideChangeEvent(turn.turn_id, i) for i in pending_slides] + pending_values
+            for done in (pending_annotations, pending_slides, pending_values):
+                done.clear()
+            return out
+
+        planning = False
+        aloud = 0  # replies that turned out to be the model's private planning
+
+        def say(sentence: str) -> list[TurnEvent]:
+            """A sentence, after anything it does. Small models sometimes write a tool call into the reply instead of making it."""
+            nonlocal planning
+            planning = planning or (not turn.spoken and bool(_PLANNING_ALOUD.match(sentence)))
+            if planning:
+                return []
+            text, calls = written_calls(sentence)
+            for call in calls:
+                if call.name in SYNC_TOOLS:
+                    handle(call)
+            event = self._emit(turn, text, fallback_cadence)
+            return waiting() + ([event] if event else [])
+
         for step in range(MAX_REPLY_STEPS):
             choice: ToolChoice = "none" if step == MAX_REPLY_STEPS - 1 else "auto"
             splitter = SentenceSplitter()
@@ -316,6 +382,7 @@ class TeacherAgent:
             # when the tutor draws on the slide before talking.
             parser = CadenceParser() if not turn.spoken else None
             message: Optional[CanonicalMessage] = None
+            planning = False
             async for event in self._stream(turn, turn.result.directive, tools, choice):
                 if isinstance(event, TextDelta):
                     chunk = parser.feed(event.text) if parser is not None else event.text
@@ -324,7 +391,8 @@ class TeacherAgent:
                     if chunk:
                         turn.in_flight += chunk
                         for sentence in splitter.feed(chunk):
-                            yield self._emit(turn, sentence, fallback_cadence)
+                            for out in say(sentence):
+                                yield out
                 else:
                     message = event.message.model_copy(update={"turn_id": turn.turn_id})
             if parser is not None:
@@ -332,28 +400,35 @@ class TeacherAgent:
                 if tail:
                     turn.in_flight += tail
                     for sentence in splitter.feed(tail):
-                        yield self._emit(turn, sentence, fallback_cadence)
+                        for out in say(sentence):
+                            yield out
             for sentence in splitter.flush():
-                yield self._emit(turn, sentence, fallback_cadence)
+                for out in say(sentence):
+                    yield out
             if message is None:
                 raise ProviderError("provider stream ended without a final ModelResponse")
+            if planning:  # drop it all and ask again
+                turn.in_flight, turn.result.cadence, aloud = "", None, aloud + 1
+                if aloud > 1:
+                    raise ProviderError("the model wrote its planning instead of a reply")
+                continue
             if parser is not None:
                 parsed, message = self._strip_message_cadence(message)
                 if parsed:
                     turn.result.cadence = parsed
             if turn.result.cadence is None and turn.spoken:
                 turn.result.cadence = fallback_cadence
-            turn.messages.append(message)
+            turn.messages.append(message.model_copy(update={"parts": [
+                p.model_copy(update={"text": _said(p.text)}) if isinstance(p, TextPart) and "[" in p.text else p for p in message.parts
+            ]}))  # history shows the reply as the student had it, so the model doesn't copy its own slips
             turn.in_flight = ""
             if not message.tool_calls:
                 break
             self._run_tool_calls(turn, message, handle)
-            for ann in pending_annotations:
-                yield SlideAnnotationEvent(turn.turn_id, ann)
-            pending_annotations.clear()
-            for sidx in pending_slides:
-                yield SlideChangeEvent(turn.turn_id, sidx)
-            pending_slides.clear()
+            for done in waiting():
+                yield done
+            if asks_question(" ".join(turn.spoken)) and all(c.name in SHOWING_TOOLS for c in message.tool_calls):
+                break  # it has said its piece and asked: another call could only say it again
 
     def _finish(self, turn: _Turn) -> None:
         session, result = turn.ctx.session, turn.result
@@ -364,7 +439,7 @@ class TeacherAgent:
         if new_mode != TutorMode.SOCRATIC_PROBE:
             session.probe_attempts = 0
         session.mode = new_mode
-        if result.directive != "HINT":
+        if result.directive not in ("HINT", "REPLY"):
             session.hints_given = 0  # the question the hints belonged to is no longer the open one
         # Stored history never keeps image bytes; the next turn attaches fresh ones.
         trimmed = trim_and_sanitize_turns(session.recent_turns + turn.messages, MAX_RECENT_TURNS)
@@ -376,7 +451,12 @@ class TeacherAgent:
     # building blocks
 
     @staticmethod
-    def _emit(turn: _Turn, sentence: str, default: Optional[str] = None) -> SentenceEvent:
+    def _emit(turn: _Turn, sentence: str, default: Optional[str] = None) -> Optional[SentenceEvent]:
+        sentence = _said(sentence)
+        words = re.findall(r"\w+", sentence.lower())
+        if not words or (len(words) > 3 and words in turn.said):
+            return None  # small models repeat themselves after a tool call
+        turn.said.append(words)
         cadence = turn.result.cadence or default
         turn.result.cadence = cadence
         event = SentenceEvent(turn.turn_id, len(turn.spoken), sentence, cadence=cadence)

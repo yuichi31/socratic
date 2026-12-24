@@ -6,7 +6,7 @@ import pytest
 
 from backend.agents import TeacherAgent, apply_assessment
 from backend.agents.directives import tag as directive_tag
-from backend.agents.policy import MAX_HINTS, help_directive
+from backend.agents.policy import MAX_HINTS, intent_directive
 from backend.agents.style import disabled_tools, style_lines
 from backend.jobs.registry import JobRegistry
 from backend.llm.providers import MockProvider
@@ -48,9 +48,9 @@ def test_patience_sets_how_many_misses_before_the_tutor_explains():
 def test_hints_are_not_misses_and_run_out_into_an_explanation():
     s = _probing()
     s.probe_attempts = 1
-    assert [help_directive(s, "hint") for _ in range(MAX_HINTS)] == ["HINT"] * MAX_HINTS
+    assert [intent_directive(s, "hint") for _ in range(MAX_HINTS)] == ["HINT"] * MAX_HINTS
     assert s.probe_attempts == 1 and s.mode == TutorMode.SOCRATIC_PROBE
-    assert help_directive(s, "hint") == "EXPLAIN_DIRECT"
+    assert intent_directive(s, "hint") == "EXPLAIN_DIRECT"
     assert s.mode == TutorMode.EXPLAIN and s.hints_given == 0 and s.probe_attempts == 0
 
 
@@ -65,7 +65,7 @@ def test_about_text_is_quoted_and_flattened():
 async def test_hint_turn_skips_the_assessment_and_keeps_the_question_open(settings):
     agent, mock = _agent(settings, reply("Think about how many keys are read. What grows?"))
     session = _probing()
-    result = await agent.run_turn(ProjectState(project_id="p"), session, "Can I have a hint?", None, help_kind="hint")
+    result = await agent.run_turn(ProjectState(project_id="p"), session, "Can I have a hint?", None, intent="hint")
     assert result.assessment is None and len(mock.requests) == 1
     assert directive_tag("HINT") in mock.requests[0].system
     assert session.mode == TutorMode.SOCRATIC_PROBE and session.probe_attempts == 0 and session.hints_given == 1
@@ -75,7 +75,7 @@ async def test_explain_request_answers_and_leaves_the_probe(settings):
     agent, mock = _agent(settings, reply("It grows linearly, because each token adds one key."))
     session = _probing()
     session.hints_given = 2
-    await agent.run_turn(ProjectState(project_id="p"), session, "Just explain it to me.", None, help_kind="explain")
+    await agent.run_turn(ProjectState(project_id="p"), session, "Just explain it to me.", None, intent="explain")
     assert directive_tag("EXPLAIN_DIRECT") in mock.requests[0].system
     assert session.mode == TutorMode.EXPLAIN and session.hints_given == 0
 
@@ -84,7 +84,7 @@ async def test_a_failed_hint_turn_does_not_use_up_a_hint(settings):
     agent, _ = _agent(settings)  # empty script: the model call fails
     session = _probing()
     with pytest.raises(Exception):
-        await agent.run_turn(ProjectState(project_id="p"), session, "hint", None, help_kind="hint")
+        await agent.run_turn(ProjectState(project_id="p"), session, "hint", None, intent="hint")
     assert session.hints_given == 0 and session.mode == TutorMode.SOCRATIC_PROBE
 
 

@@ -52,6 +52,8 @@ const NOTICE_MS = 10_000;
 
 interface Props {
   projectId: string;
+  /** Coming from the knowledge map: the slide to open, and what to ask there. */
+  arrival?: { slide: number; ask?: string } | null;
   health: Health | null;
   settingsOpen: boolean;
   onOpenSettings: (open: boolean) => void;
@@ -60,7 +62,7 @@ interface Props {
   onMissing: () => void;
 }
 
-export function StudyView({ projectId, health, settingsOpen, onOpenSettings, onLeave, onMissing }: Props) {
+export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSettings, onLeave, onMissing }: Props) {
   const { settings, update, dark } = useSettings();
   const { layout, tools, voice, quizzes, tutor } = settings;
   const canAsk = Boolean(health?.llm_configured);
@@ -253,6 +255,14 @@ export function StudyView({ projectId, health, settingsOpen, onOpenSettings, onL
     if (window.innerWidth < 1100) setPanel(null);
     void session.sendText(prompt);
   };
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (!arrival || arrived.current || !view.connected) return;
+    arrived.current = true;
+    if (arrival.slide < totalSlides && arrival.slide !== slideIndex) goToSlide(arrival.slide);
+    if (arrival.ask && canAsk) void session.sendText(arrival.ask);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as soon as the lesson is connected
+  }, [view.connected]);
   const finish = async () => {
     session.stopSpeaking();
     try {
@@ -304,6 +314,8 @@ export function StudyView({ projectId, health, settingsOpen, onOpenSettings, onL
   const stage = (
     <Stage
       projectId={projectId} index={slideIndex} total={totalSlides} versions={versions} headline={headlineOf(slideIndex)}
+      live={slideMeta?.live ?? false} moved={view.slideMove?.slide === slideIndex ? view.slideMove : null}
+      onExplored={session.explored} onGuess={(g) => canAsk && void session.sendGuess(g)}
       pending={pending} covered={covered} extras={project?.extra_slides ?? []} openExtra={openExtra}
       onOpenExtra={showExtra} onCloseExtra={() => showExtra(null)}
       annotations={tools.tutorMarks ? view.slideAnnotations[slideIndex] ?? [] : []}
@@ -382,7 +394,7 @@ export function StudyView({ projectId, health, settingsOpen, onOpenSettings, onL
   const line = project && buildLine(project);
   const job = [...view.jobs].reverse().find((j) => j.status === "dispatched");
   const status = gate.waitingSlide !== null
-    ? `Slide ${gate.waitingSlide + 1} is still being drawn. The lesson continues when it's ready.`
+    ? `Slide ${gate.waitingSlide + 1} is still being drawn.`
     : builds.running[0]?.label ?? (line && line.state !== "none" ? line.text : job ? jobLabel(job).replace(/…$/, "") : null);
   const error = view.errors.at(-1) ?? course.error ?? notice;
   const dismissError = () => {
@@ -491,7 +503,7 @@ export function StudyView({ projectId, health, settingsOpen, onOpenSettings, onL
               <button type="button" className="btn" onClick={() => void gate.retry()}>Try again</button>
             </div>
           ) : (
-            <p className="panel-empty" role="status"><span className="spinner" /> Writing questions on what we just covered. About half a minute.</p>
+            <p className="panel-empty" role="status"><span className="spinner" /> Writing your questions</p>
           )}
         </Sheet>
       )}

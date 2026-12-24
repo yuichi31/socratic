@@ -17,10 +17,11 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from backend.agents.directives import BASE, directive_text
+from backend.agents.pointing import without_places
 from backend.agents.style import style_lines
 from backend.curriculum.models import Answer, Assignment, AssignmentItem
 from backend.llm.schemas import CanonicalMessage, ImagePart, TextPart
-from backend.state.models import ExtraSlide, ProjectState, SessionState, TutorMode
+from backend.state.models import ExtraSlide, ProjectState, SessionState, SlideKnob, TutorMode
 
 MAX_CONTEXT_MISCONCEPTIONS = 5
 MAX_SLIDE_TEXT_CHARS = 1200
@@ -73,6 +74,8 @@ class TurnContext:
     deck_outline: Optional[str] = None
     covered_slides: list[int] = field(default_factory=list)
     teaching_notes: Optional[str] = None  # generated decks: the professor's private notes for this slide
+    moved: Optional[SlideKnob] = None  # a value of the figure just moved because the student asked to see it
+    elsewhere: list[str] = field(default_factory=list)  # what the student's other topics say about this chapter
     on_screen_extra: Optional[ExtraSlide] = None  # the extra slide the student has open instead of the deck slide
 
     def system_prompt(self, directive: str, misconception_logged: bool = False) -> str:
@@ -122,8 +125,15 @@ class TurnContext:
         if self.slide_text:
             lines.append(f"Slide text: {self.slide_text.strip()[:MAX_SLIDE_TEXT_CHARS]}")
         if self.teaching_notes and self.teaching_notes.strip():
-            notes = " ".join(self.teaching_notes.split())[:MAX_TEACHING_NOTES_CHARS]
+            notes = " ".join(without_places(self.teaching_notes).split())[:MAX_TEACHING_NOTES_CHARS]
             lines.append(f"Your teaching notes for this slide (not visible to the student): {notes}")
+        if self.moved:
+            lines.append(f"The student asked to see this, so {self.moved.label or self.moved.id} on your slide has just moved to {self.moved.value:g}. "
+                         "Don't move it again: say what changed in the figure and why.")
+        elif s.slide_knobs:
+            movable = "; ".join(f"`{k.id}` {k.label} ({k.min:g} to {k.max:g}, now {k.value:g})".replace("  ", " ") for k in s.slide_knobs)
+            lines.append(f"The figure is live. The student can move: {movable}. You can too, with move_slide_value: show a "
+                         "change instead of describing it, or ask the student to predict and then try it.")
         if self.prev_slide_summary:
             lines.append(f"Previous slide: {self.prev_slide_summary}")
         if self.next_slide_summary:
@@ -134,6 +144,9 @@ class TurnContext:
         baseline = " ".join(p.baseline.split())[:MAX_BASELINE_CHARS]
         if baseline:
             lines.append(f"What the student already knew at the start: {baseline}")
+        if self.elsewhere:
+            lines.append("From the student's other topics (use one, by name, when it makes this quicker to grasp; don't list them): "
+                         + "; ".join(self.elsewhere))
         if p.rolling_summary:
             lines.append(f"Earlier sessions: {p.rolling_summary}")
         if p.open_misconceptions:

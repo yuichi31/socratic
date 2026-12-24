@@ -226,7 +226,8 @@ class CurriculumService:
                     logged = record_misconception(p, chapter_id, *g.misconception)
                     g.grade.misconception_id = logged["misconception_id"]
                     if stored.chapter_id:
-                        record_concept_evidence(p, stored.chapter_id, g.misconception[0], g.grade.score)
+                        about = stored.item(g.grade.item_id)
+                        record_concept_evidence(p, stored.chapter_id, (about and about.concept) or g.misconception[0], g.grade.score)
                 elif ch:
                     item = stored.item(g.grade.item_id)
                     if item:
@@ -234,7 +235,7 @@ class CurriculumService:
                             (kc for kc in ch.key_concepts if kc.lower() in item.prompt.lower()), None
                         )
                         if matched:
-                            record_concept_evidence(p, stored.chapter_id, matched, g.grade.score)
+                            record_concept_evidence(p, stored.chapter_id, matched, g.grade.score, add=stored.kind != "quick_check")
                 grades.append(g.grade)
             stored.answers, stored.grades = answers, grades
             stored.score = sum(g.score for g in grades) / len(grades)

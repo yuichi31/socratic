@@ -84,6 +84,10 @@ async def dispatch(voice: VoiceSession, message) -> None:
                                    recaps=message.recaps, style=message.style)
     elif isinstance(message, p.Help):
         await voice.on_help(message.kind)
+    elif isinstance(message, p.Explored):
+        await voice.on_explored(message.slide_index, message.values, message.reading)
+    elif isinstance(message, p.Guess):
+        await voice.on_guess(message.slide_index, message.close, message.summary)
     elif isinstance(message, p.Whiteboard):
         await voice.on_whiteboard(base64.b64decode(message.png, validate=True), message.summary)
     elif isinstance(message, p.SetMode):
