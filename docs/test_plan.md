@@ -1,5 +1,7 @@
 # One-shot test plan
 
+> Written for the interface before 2026-12-25. The features are the same, but several moved: the Course tab is now **Outline**, the Whiteboard is the **Sketchpad**, Auto-flip is **Move on by itself** (Settings, Voice), and quizzes appear as cards in the conversation unless you choose "After each chapter" in Settings.
+
 This takes about 45 minutes and covers every feature, in the order a real study session uses them. Each step says what should happen. If a step fails, keep going, note its number, and save the server terminal output.
 
 ## 0. Setup (5 min)
@@ -20,7 +22,7 @@ scripts/check_all.sh --live
 ```
 
 Expected: every line in the summary is `PASS`.
-- **Offline part:** 227 backend tests, 7/7 mock evals, 9/9 mutants, 32 frontend tests, types + build, and 11/11 browser UI smoke checks (`scripts/ui_smoke.py`).
+- **Offline part:** 513 backend tests, 7/7 mock evals, 9/9 mutants, 87 frontend tests, types + build, and 16/16 browser UI smoke checks (`scripts/ui_smoke.py`).
 - **`live preflight`:** 11/11.
 - **`live evals`:** 7 fixtures. One judge failure on a borderline reply is worth noting but isn't a blocker.
 

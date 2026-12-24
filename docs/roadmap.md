@@ -1,6 +1,6 @@
 # Engineering Roadmap
 
-_Last updated 2026-12-10. Owner: Yunqi. Update this file when a stage is finished or scope changes._
+_Last updated 2026-12-25. Owner: Yunqi. Update this file when a stage is finished or scope changes._
 
 ## Where we are
 
@@ -12,11 +12,12 @@ _Last updated 2026-12-10. Owner: Yunqi. Update this file when a stage is finishe
 | Phase 4: Hold-to-Talk (`Space`), cadence/speed slider, chat-app home + ~28% sidebar, one-shot prompt/notes deck generator, Zoom live annotations, inline visual chat/notes diagrams, subtopic mastery heatmap & readiness dashboard, professor-led Auto-flip (`L`), per-slide bullet notes (`SlideNotesBar`), and Manual/Auto AI note-taking toggle | Done 2026-12-09 (`docs/phase4_notes.md`) |
 | Phase 4b: lecture length presets (short/medium/long), two-step parallel planning, recap quizzes at chapter ends and breakpoints (MCQ + open-ended, new situations), professor-planned lecture authoring (why / prerequisites / objectives, per-slide HTML+SVG+MathML, browser render + audit + vision review + repair, background generation), professor-framed outline for uploaded decks, teaching notes in tutor context | Done 2026-12-10 (`docs/phase4b_notes.md`) |
 | Phase 5 (v2): numbers computed by code, slide quality log + fresh second attempt, saved plan + Redo slide, open the lecture once the first slides are ready, mid-session extra slides (5a), spaced-repetition review cards + Anki export, lecture quality suite (15 topics) | Built 2026-12-12, **not yet run with the real models** (`docs/phase5_notes.md`) |
+| Phase 6: redesign (three layouts, settings and presets, quiz cards in the conversation, opening questions, hint ladder, command palette, wrap-up), free-tier resilience, new slide design, hosted demo | Built 2026-12-25; one real lesson and one real lecture build run on the free tier (`docs/phase6_notes.md`) |
 | Real API | Every model path verified with real calls (`scripts/live_check.py` 11/11; diagrams rendered in Chrome and checked) |
 | Full session in the real UI with the real API | **Not yet: the one-shot test (`docs/test_plan.md`)** |
 | Spec validation gate (two 30-minute sessions, 48-hour recall) | Not yet |
 
-Offline checks: **452 backend tests** (including the real-browser render test), **7/7 mock evals**, **9/9 mutants**, **52 frontend tests**, **11/11 UI smoke checks**.
+Offline checks: **513 backend tests**, **7/7 mock evals**, **9/9 mutants**, **87 frontend tests**, **16/16 UI smoke checks**.
 
 ### Models (see `.env.example`; policy: newest stable model per role)
 
@@ -86,7 +87,7 @@ _Goal: Make slide pointing pixel-accurate and accept any study artifact (images,
 - **Ingestion (`backend/authoring/`, `api/projects.py`):**
   - Photo/screenshot of handwritten whiteboard or textbook pages → Vision extraction (`qa_vision`) → clean generated slide deck + extracted reference image crop.
   - Web article / arXiv / transcript URL → clean section extraction → generated deck + pre-built syllabus.
-- **Slide Editing (`SlideViewer.tsx` + `POST /api/projects/{id}/slides/insert`):** Edit generated slides (their authored HTML is stored per slide, so an edit re-renders through `authoring/render.py`), reorder/delete slides, or ask the tutor to synthesize an extra worked-example slide mid-session.
+- **Slide Editing (`study/SlideMenu.tsx` + `POST /api/projects/{id}/slides/insert`):** Edit generated slides (their authored HTML is stored per slide, so an edit re-renders through `authoring/render.py`), reorder/delete slides, or ask the tutor to synthesize an extra worked-example slide mid-session.
 
 ### 6C. Optional Web Image Search Fallback
 - **What:** Parallel textbook/paper reference figure search inside `workers/visual.py`.
@@ -101,11 +102,11 @@ _Goal: Turn isolated slide decks into a cumulative personal curriculum._
 ### 7A. Cross-Topic Knowledge Graph
 - **What:** Connect shared concepts across decks (e.g., *Softmax* in Transformers ↔ *Log-Sum-Exp* in Convex Optimization).
 - **Schema & Workers:** Add a nullable/additive `concept_links` table (carrying `user_id`) and a post-syllabus background linker (`workers/graph.py`) that links matching subtopics across the user's projects.
-- **UI & Tutor:** Add a collapsible **"Knowledge Map"** modal/view from `Sidebar.tsx` colored by mastery tier (`strong`/`mid`/`weak`), and inject mastered prerequisites from sibling decks into `TurnContext` so the professor builds cross-course analogies.
+- **UI & Tutor:** Add a collapsible **"Knowledge Map"** modal/view from the home screen colored by mastery tier (`strong`/`mid`/`weak`), and inject mastered prerequisites from sibling decks into `TurnContext` so the professor builds cross-course analogies.
 
 ### 7B. Longitudinal Learning Analytics
 - **What:** Complement per-session cost/latency telemetry with learning velocity metrics.
-- **Metrics:** Session-over-session readiness deltas, misconception half-life (logged → resolved time), checkpoint score trends, and study streaks computed from `ProjectState` + `turn_metrics` (surfaced in a compact Studio Stats sheet without cluttering `StudyView`).
+- **Metrics:** Session-over-session readiness deltas, misconception half-life (logged → resolved time), checkpoint score trends, and study streaks computed from `ProjectState` + `turn_metrics` (surfaced in a compact Studio Stats sheet without adding to the lesson screen).
 
 ---
 
@@ -113,6 +114,7 @@ _Goal: Turn isolated slide decks into a cumulative personal curriculum._
 
 - **Alembic migrations:** Introduce Alembic before any non-additive SQLite/Postgres column change (`init_db` only adds missing columns and tables).
 - **Model churn playbook:** Retired model IDs can be silently re-routed (e.g., Argon retires 2026-12-15). On every model change: pin explicit IDs in `.env.example`, update `telemetry/pricing.py`, and run `scripts/live_check.py` plus `evals --mode live`.
-- **Self-host Excalidraw fonts:** Currently loaded from `esm.sh`; vendor locally into `frontend/public/` so hand-drawn Whiteboard typography works 100% offline.
+- **Excalidraw fonts:** self-hosted since 2026-12-25 (`scripts/copy-vad-assets.mjs`), except Xiaolai (Chinese, 12 MB), which still loads from a CDN when Chinese text is drawn.
+- **Slide regeneration ahead of the student:** slides are planned once. Rewriting the next two or three from what the student just got wrong is the largest remaining step towards a personal lecture.
 - **Gemini 4 Live speech-to-speech branch spike:** Compare native bidirectional audio (~0.39 s first audio, ~$0.023/min) on a feature branch against the deterministic modular pipeline (`STT -> 2-step probe -> TTS`), explicitly verifying whether `[user interrupted]` truncation, anti-loop breaker enforcement, and synchronous `annotate_slide` timing hold cleanly.
 - **Multi-user SaaS & cloud deployment:** All tables already carry `user_id` and assets go through `StorageBackend`. Productionizing requires auth middleware replacing `USER_ID = "local"`, PostgreSQL `DATABASE_URL`, `S3StorageBackend` (S3/R2), Redis/ARQ backing `JobRegistry` across workers, and per-user quota/billing enforcement.
