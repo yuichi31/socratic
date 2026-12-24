@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { api, RATINGS, type Rating, type ReviewCard } from "../api";
-import { IconX } from "./Icons";
+import { RichText } from "../text/RichText";
+import { Dialog } from "../ui/controls";
 import { nextCard, progressLabel, ratingForKey } from "./review";
 
 /** Cards per batch: enough for a short sitting, small enough that the queue stays focused. */
 const BATCH_SIZE = 20;
 
-const RATING_LABELS: Record<Rating, string> = { again: "Again", hard: "Hard", good: "Good", easy: "Easy" };
+const RATING_LABELS: Record<Rating, string> = { again: "Forgot", hard: "Barely", good: "Got it", easy: "Easy" };
 
 interface Props {
   /** One deck's cards, or null for every deck. */
@@ -70,10 +70,6 @@ export function ReviewSession({ projectId, title, onClose, onChanged }: Props) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-        return;
-      }
       const target = e.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       if (e.key === " " && card && !revealed) {
@@ -89,92 +85,53 @@ export function ReviewSession({ projectId, title, onClose, onChanged }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [card, revealed, reveal, rate, onClose]);
+  }, [card, revealed, reveal, rate]);
 
   let body: ReactNode;
   if (load.status === "loading") {
-    body = <p className="muted small">Loading cards…</p>;
+    body = <p className="muted" role="status">Getting your cards</p>;
   } else if (load.status === "error") {
-    body = <p className="review-error small">Could not load review cards: {load.message}</p>;
+    body = <p className="error-text">Your cards couldn't be loaded. {load.message}</p>;
   } else if (!card) {
     const reviewed = queue.length;
     const remaining = load.dueCount - reviewed;
     body = (
-      <div className="review-done">
-        <h3>All caught up</h3>
-        <p className="muted small">
-          {reviewed === 0 ? "Nothing is due right now." : `You reviewed ${reviewed} card${reviewed === 1 ? "" : "s"}.`}
+      <>
+        <p className="wrap-line">
+          {reviewed === 0 ? "Nothing is due today. Cards come back on the day you're about to forget them." : `${reviewed} card${reviewed === 1 ? "" : "s"} done. Each one comes back when it's due.`}
         </p>
-        {remaining > 0 && (
-          <button type="button" onClick={fetchBatch}>
-            Next {Math.min(remaining, BATCH_SIZE)} due
-          </button>
-        )}
-      </div>
+        <div className="dialog-actions">
+          {remaining > 0 && <button type="button" className="btn" onClick={fetchBatch}>{Math.min(remaining, BATCH_SIZE)} more</button>}
+          <button type="button" className="btn primary" onClick={onClose}>Done</button>
+        </div>
+      </>
     );
   } else {
     body = (
       <>
-        <div className="review-meta mono small">
-          <span>{progressLabel(position, queue.length)}</span>
-          <span>{card.project_title}</span>
-          {card.concept && <span>{card.concept}</span>}
+        <div className="review-meta">
+          <span>{card.concept || card.project_title}</span>
+          <span className="tabular">{progressLabel(position, queue.length)}</span>
         </div>
         <div className="review-face">
-          <p className="review-front">{card.front}</p>
-          {revealed ? (
-            <div className="review-back">
-              <p>{card.back}</p>
-            </div>
-          ) : (
-            <button type="button" className="review-show ghost" onClick={reveal}>
-              Show answer <kbd className="review-kbd">Space</kbd>
-            </button>
-          )}
+          <p className="review-front"><RichText text={card.front} /></p>
+          {revealed && <p className="review-back"><RichText text={card.back} /></p>}
         </div>
-        {revealed && (
-          <div className="review-ratings" role="group" aria-label="How well did you recall it?">
-            {RATINGS.map((rating, i) => (
-              <button
-                key={rating}
-                type="button"
-                className={`review-rate rate-${rating}`}
-                disabled={busy}
-                onClick={() => void rate(rating)}
-              >
+        {revealed ? (
+          <div className="review-ratings" role="group" aria-label="How well did you remember it?">
+            {RATINGS.map((rating) => (
+              <button key={rating} type="button" className="btn" disabled={busy} onClick={() => void rate(rating)}>
                 <span>{RATING_LABELS[rating]}</span>
-                <span className="mono small">{card.previews[rating]}</span>
-                <kbd className="review-kbd">{i + 1}</kbd>
+                <span>{card.previews[rating]}</span>
               </button>
             ))}
           </div>
+        ) : (
+          <button type="button" className="btn primary" data-autofocus onClick={reveal}>Show the answer <kbd>Space</kbd></button>
         )}
-        {error && <p className="review-error small">{error}</p>}
+        {error && <p className="error-text" role="alert">{error}</p>}
       </>
     );
   }
-
-  // Portalled to the body: an ancestor with a transform or backdrop filter would otherwise trap the overlay.
-  return createPortal(
-    <div
-      className="modal-backdrop review-backdrop"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <section className="review-modal" role="dialog" aria-modal="true" aria-label={`Review: ${title}`}>
-        <header className="modal-head">
-          <div>
-            <span className="eyebrow">Due today</span>
-            <h2>{title}</h2>
-          </div>
-          <button type="button" className="ghost icon-btn" onClick={onClose} aria-label="Close review">
-            <IconX size={14} />
-          </button>
-        </header>
-        {body}
-      </section>
-    </div>,
-    document.body,
-  );
+  return <Dialog title={title} onClose={onClose}><div className="review">{body}</div></Dialog>;
 }

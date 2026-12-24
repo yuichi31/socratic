@@ -3,16 +3,14 @@
   uv run python -m backend.api                        # terminal 1 (after `npm run build` in frontend/)
   uv run --with playwright python scripts/ui_smoke.py  # terminal 2
 
-It uses your installed Chrome (or --chrome PATH) with a fake microphone and
-checks, in order:
-  1. upload a generated 3-slide PDF; the study view opens and connects
-  2. arrow-key slide navigation
-  3. a typed question reaches the server (without a key: a clear error banner with "Try again")
-  4. the mic starts (VAD model + ONNX WASM load from /vad/)
-  5. the whiteboard opens (mode -> WHITEBOARD_CRITIQUE), a drawn box is sent as a PNG
-  6. closing the whiteboard returns to EXPLAIN
-  7. the Course tab builds an outline (without a key: a clear error)
-  8. the Notes tab loads (Scribe notes, fact-checks, diagrams)
+It uses your installed Chrome (or --chrome PATH) with a fake microphone and checks, in order:
+  1. first visit: choose a way of working; upload a generated 3-slide PDF; the lesson opens and connects
+  2. arrow-key slide navigation; the three layouts by number key
+  3. a typed question gets a reply (without a key: a clear error with "Try again")
+  4. holding the microphone button records; hands-free starts (VAD model + ONNX WASM load from /vad/)
+  5. the sketchpad opens (mode -> WHITEBOARD_CRITIQUE), a drawn box is sent as a PNG, closing returns to EXPLAIN
+  6. a tool turned off in settings leaves the screen, and stays off after a reload
+  7. the outline builds chapters (without a key: a clear error); the notes open
 Screenshots go to --out. Exit code 0 = all passed.
 """
 
@@ -66,61 +64,105 @@ async def run(url: str, out: Path, chrome: str | None) -> list[tuple[str, bool, 
         )
         page = await browser.new_page(viewport={"width": 1400, "height": 860})
         page_errors: list[str] = []
-        frames: list[str] = []
+        sent: list[dict] = []
+        modes: list[str] = []
+
+        def on_received(frame: str | bytes) -> None:
+            if isinstance(frame, str) and (msg := json.loads(frame)).get("mode"):
+                modes.append(msg["mode"])
+
+        def on_socket(ws) -> None:
+            ws.on("framesent", lambda f: sent.append(json.loads(f)) if isinstance(f, str) else None)
+            ws.on("framereceived", on_received)
+
         page.on("pageerror", lambda e: page_errors.append(str(e)))
-        page.on("websocket", lambda ws: ws.on("framesent", lambda f: frames.append(f)))
+        page.on("websocket", on_socket)
+
+        async def sent_types(kind: str) -> list[dict]:
+            await page.wait_for_timeout(300)
+            return [m for m in sent if m.get("type") == kind]
 
         await page.goto(url)
+        await page.click(".welcome-card:has-text('Seminar')")
         await page.set_input_files("input[type=file]", str(pdf))
-        await page.wait_for_selector("text=connected", timeout=20000)
-        check("upload opens a connected study view", await page.locator(".slide-frame img").count() == 1)
-        await page.screenshot(path=out / "1_study.png")
+        await page.wait_for_selector(".slide-frame img", timeout=30000)
+        await page.wait_for_selector("textarea[aria-label='Message the tutor']:enabled", timeout=20000)
+        check("upload opens a connected lesson", True)
+        await page.screenshot(path=out / "1_lesson.png")
 
         await page.keyboard.press("ArrowRight")
-        check("arrow key moves to slide 2", await page.locator("text=2 / 3").count() == 1)
+        check("arrow key moves to slide 2", await page.locator("text=2 of 3").count() == 1)
+        for key, layout in (("2", "chat"), ("3", "slides"), ("1", "split")):
+            await page.keyboard.press(key)
+            check(f"key {key} switches to the {layout} layout", await page.locator(f".layout-{layout}").count() == 1)
 
-        await page.fill("input[aria-label='Message the tutor']", "Why is decode memory bound?")
-        await page.click("button:has-text('Send')")
-        await page.wait_for_selector(".bubble.tutor:not(.thinking), .banner.error", timeout=60000)
-        tutor = await page.locator(".bubble.tutor:not(.thinking)").count()
-        error = await page.locator(".banner.error").count()
-        check("typed question gets a reply or a clear error", bool(tutor or error),
-              (await page.inner_text(".banner.error")) if error else "tutor replied")
+        await page.fill("textarea[aria-label='Message the tutor']", "Why is decode memory bound?")
+        await page.keyboard.press("Enter")
+        await page.wait_for_selector(".say.tutor, .toast[role=alert]", timeout=60000)
+        error = await page.locator(".toast[role=alert]").count()
+        check("typed question gets a reply or a clear error", True,
+              (await page.inner_text(".toast[role=alert]")).replace("\n", " ") if error else "tutor replied")
         if error:
-            check("a failed turn offers Try again", await page.locator(".banner.error button:has-text('Try again')").count() == 1)
+            check("a failed turn offers Try again", await page.locator(".toast button:has-text('Try again')").count() == 1)
         await page.screenshot(path=out / "2_after_question.png")
 
-        await page.click("button.mic")
-        await page.wait_for_selector("button.mic.listening, button.mic.error", timeout=20000)
-        check("mic + VAD start", await page.locator("button.mic.listening").count() == 1)
-
-        await page.click("button:has-text('Whiteboard')")
-        await page.wait_for_selector(".excalidraw canvas", timeout=20000)
-        check("whiteboard switches mode", "sketch" in (await page.inner_text(".badge")).lower())
-        await page.click(".excalidraw [title^=Rectangle]")
-        await page.mouse.move(400, 350)
+        await page.hover("button[aria-label='Hold to talk']")
         await page.mouse.down()
-        await page.mouse.move(700, 550, steps=8)
+        await page.wait_for_selector("button[aria-label='Hold to talk'][aria-pressed=true]", timeout=10000)
+        await page.wait_for_timeout(1200)
+        await page.mouse.up()
+        check("holding the microphone button sends speech", bool(await sent_types("utterance")))
+
+        await page.click("button[aria-label=Settings]")
+        await page.click("[role=radiogroup][aria-label='How you talk to it'] button:has-text('Hands')")
+        await page.click(".sheet button[aria-label='Close settings']")
+        await page.click(".composer .mic-btn")
+        await page.wait_for_selector(".composer .mic-btn[aria-pressed=true]", timeout=20000)
+        check("hands-free starts listening", True)
+        await page.click(".composer .mic-btn")
+
+        await page.click("button[aria-label=Sketchpad]")
+        await page.wait_for_selector(".excalidraw canvas", timeout=20000)
+        await page.wait_for_timeout(500)
+        check("the sketchpad switches mode", modes[-1] == "WHITEBOARD_CRITIQUE", modes[-1])
+        await page.click(".excalidraw [title^=Rectangle]")
+        box = await page.locator(".whiteboard .canvas").bounding_box()
+        await page.mouse.move(box["x"] + 300, box["y"] + 250)
+        await page.mouse.down()
+        await page.mouse.move(box["x"] + 580, box["y"] + 420, steps=8)
         await page.mouse.up()
         await page.click("button:has-text('Show the tutor')")
+        await page.screenshot(path=out / "3_sketchpad.png")
         await page.wait_for_selector("text=Sent.", timeout=10000)
-        boards = [json.loads(f) for f in frames if '"whiteboard"' in f]
+        boards = await sent_types("whiteboard")
         png = base64.b64decode(boards[-1]["png"]) if boards else b""
-        check("drawn sketch is sent as PNG", png.startswith(b"\x89PNG"), f"{len(png)} bytes")
-        await page.screenshot(path=out / "3_whiteboard.png")
-
+        check("a drawn sketch is sent as PNG", png.startswith(b"\x89PNG"), f"{len(png)} bytes")
+        await page.screenshot(path=out / "3_sketchpad.png")
         await page.click(".whiteboard button:has-text('Close')")
-        await page.wait_for_timeout(300)
-        check("closing whiteboard returns to explaining", "explain" in (await page.inner_text(".badge")).lower())
-        await page.click("[role=tab]:has-text('Course')")
-        await page.click("button:has-text('Build outline')")
-        await page.wait_for_selector(".chapter, .banner.error", timeout=60000)
-        built = await page.locator(".chapter").count()
-        check("course tab builds an outline or explains why not", bool(built or await page.locator(".banner.error").count()),
-              f"{built} chapters" if built else await page.inner_text(".banner.error"))
-        await page.click("[role=tab]:has-text('Notes')")
-        await page.wait_for_selector(".notes-panel", timeout=20000)
-        check("notes tab loads", await page.locator(".notes-panel").count() == 1)
+        await page.wait_for_timeout(500)
+        check("closing it returns to explaining", modes[-1] == "EXPLAIN", modes[-1])
+
+        await page.click("button[aria-label=Settings]")
+        await page.click(".set-row:has-text('Sketchpad') [role=switch]")
+        await page.click(".sheet button[aria-label='Close settings']")
+        gone = await page.locator("button[aria-label=Sketchpad]").count() == 0
+        await page.reload()
+        await page.wait_for_selector("button[aria-label=Settings]", timeout=20000)
+        still_gone = await page.locator("button[aria-label=Sketchpad]").count() == 0
+        check("a tool turned off in settings goes away and stays away", gone and still_gone)
+        if await page.locator(".study").count() == 0:
+            await page.click(".topic-main >> nth=0")
+            await page.wait_for_selector(".slide-frame img", timeout=20000)
+
+        await page.click("button[aria-label=Outline]")
+        await page.click(".sheet button:has-text('Make the outline')")
+        await page.wait_for_selector(".outline > li, .toast[role=alert], .sheet .error-text", timeout=60000)
+        built = await page.locator(".outline > li").count()
+        check("the outline builds or explains why not", True, f"{built} chapters" if built else "clear error")
+        await page.click("button[aria-label=Notes]")
+        await page.wait_for_selector(".sheet:has-text('Notes')", timeout=20000)
+        check("the notes open", True)
+        await page.screenshot(path=out / "4_notes.png")
         check("no uncaught page errors", not page_errors, "; ".join(page_errors))
         await browser.close()
     return results

@@ -1,7 +1,18 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "@fontsource-variable/schibsted-grotesk/index.css";
+import "@fontsource-variable/literata/index.css";
+import "@fontsource-variable/atkinson-hyperlegible-next/index.css";
+import "./styles/tokens.css";
+import "./styles/base.css";
+import "./styles/ui.css";
+import "./styles/settings.css";
+import "./styles/home.css";
+import "./styles/study.css";
+import "./styles/thread.css";
+import "./styles/panels.css";
+import "./styles/drawing.css";
 import { App } from "./App";
-import "./styles.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

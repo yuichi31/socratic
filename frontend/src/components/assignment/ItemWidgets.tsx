@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import type { ItemGrade, ItemKind, PublicItem } from "../../api";
 import { Recorder } from "../../audio/recorder";
+import { RichText } from "../../text/RichText";
 import { WhiteboardCanvas, type WhiteboardHandle } from "../WhiteboardCanvas";
 import { templateSegments, type Draft } from "./draft";
 
@@ -23,13 +24,15 @@ function ShortAnswer({ item, draft, onChange, grade, submitted }: WidgetProps) {
   return (
     <>
       <textarea
+        className="field"
+        aria-label="Your answer"
         rows={4}
         value={grade ? submitted?.text ?? "" : draft.text}
         onChange={(e) => onChange({ ...draft, text: e.target.value })}
         readOnly={Boolean(grade)}
-        placeholder="Explain in your own words…"
+        placeholder="In your own words"
       />
-      {grade && item.rubric && <p className="muted small">Full credit needed: {item.rubric}</p>}
+      {grade && item.rubric && <p className="muted small">A full answer covers: {item.rubric}</p>}
     </>
   );
 }
@@ -72,29 +75,21 @@ const LETTERS = "ABCDE";
 function MultipleChoice({ item, draft, onChange, grade, submitted }: WidgetProps) {
   const chosen = grade ? submitted?.choice ?? null : draft.choice ?? null;
   return (
-    <div className="mcq" role="radiogroup" aria-label="Options">
+    <div className="quiz-options" role="radiogroup" aria-label="Answers">
       {(item.options ?? []).map((option, i) => {
-        const isCorrect = grade && item.correct === i;
-        const isWrongPick = grade && chosen === i && item.correct !== i;
-        const cls = ["mcq-option", chosen === i ? "chosen" : "", isCorrect ? "right" : "", isWrongPick ? "wrong" : ""]
-          .filter(Boolean)
-          .join(" ");
+        const right = grade && item.correct === i;
+        const wrong = grade && chosen === i && item.correct !== i;
+        const why = (right || wrong) && item.explanations?.[i];
         return (
           <button
-            key={i}
-            type="button"
-            role="radio"
-            aria-checked={chosen === i}
-            className={cls}
-            disabled={Boolean(grade)}
+            key={i} type="button" role="radio" aria-checked={chosen === i} disabled={Boolean(grade)}
+            className={`quiz-option${right ? " right" : ""}${wrong ? " wrong" : ""}`}
             onClick={() => onChange({ ...draft, choice: i })}
           >
-            <span className="mcq-letter">{LETTERS[i]}</span>
-            <span className="mcq-text">
-              {option}
-              {grade && item.explanations?.[i] && (isCorrect || chosen === i) && (
-                <span className="mcq-why">{item.explanations[i]}</span>
-              )}
+            <span className="quiz-mark">{LETTERS[i]}</span>
+            <span>
+              <RichText text={option} />
+              {why && <span className="quiz-why"><RichText text={why} /></span>}
             </span>
           </button>
         );
@@ -157,7 +152,7 @@ function TeachBack(props: WidgetProps) {
           {recording ? "Teach it out loud while you draw…" : draft.audio ? "Recording saved." : "Explain it as if teaching a newcomer."}
         </span>
       </div>
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error-text">{error}</p>}
       <Sketch {...props} />
     </>
   );
@@ -169,12 +164,4 @@ export const WIDGETS: Record<ItemKind, ComponentType<WidgetProps>> = {
   whiteboard: Sketch,
   teach_back: TeachBack,
   mcq: MultipleChoice,
-};
-
-export const KIND_LABEL: Record<ItemKind, string> = {
-  short_answer: "Short answer",
-  fill_blank: "Fill in the blanks",
-  whiteboard: "Whiteboard challenge",
-  teach_back: "Teach-back",
-  mcq: "Multiple choice",
 };

@@ -10,6 +10,29 @@ export type TutorMode =
 
 export type NotesMode = "auto" | "manual";
 
+/** How the tutor teaches this session (backend TutorStyle). */
+export interface TutorStyle {
+  questioning: "explain" | "balanced" | "ask";
+  patience: number;
+  length: "brief" | "normal" | "detailed";
+  about: string;
+  slide_marks: boolean;
+  diagrams: boolean;
+  fact_checks: boolean;
+}
+
+/** The settings the server acts on. Only what is sent changes. */
+export interface ServerPreferences {
+  auto_flip?: boolean;
+  notes_mode?: NotesMode;
+  speak?: boolean;
+  recaps?: boolean;
+  style?: TutorStyle;
+}
+
+export type HelpKind = "hint" | "explain";
+export type Assessment = "correct" | "partial" | "incorrect" | "no_idea";
+
 // client -> server
 export type ClientMessage =
   | { type: "utterance"; mime_type: string; data: string }
@@ -20,7 +43,8 @@ export type ClientMessage =
   | { type: "voice"; voice: string }
   | { type: "whiteboard"; png: string; summary?: string | null }
   | { type: "mode"; mode: TutorMode }
-  | { type: "preferences"; auto_flip?: boolean; notes_mode?: NotesMode }
+  | ({ type: "preferences" } & ServerPreferences)
+  | { type: "help"; kind: HelpKind }
   | { type: "debrief"; assignment_id: string }
   | { type: "diagram_rendered"; job_id: string; attempt: number; png?: string | null; error?: string | null }
   | { type: "view_extra"; extra_id: string | null };
@@ -43,7 +67,7 @@ export type ServerMessage =
   | { type: "transcript"; turn_id: string; text: string }
   | { type: "sentence"; turn_id: string; seq: number; text: string }
   | { type: "audio"; turn_id: string; seq: number; sample_rate: number; data: string }
-  | { type: "turn_end"; turn_id: string; mode: TutorMode; probe_attempts: number; tool_calls: string[] }
+  | { type: "turn_end"; turn_id: string; mode: TutorMode; probe_attempts: number; tool_calls: string[]; assessment?: Assessment | null }
   | { type: "interrupted"; turn_id: string; heard_text: string }
   | { type: "error"; message: string; turn_id?: string | null; fatal: boolean; retry_text?: string | null }
   | { type: "job"; job_id: string; kind: string; status: JobStatus; summary?: string | null; error?: string | null }

@@ -470,3 +470,70 @@ export function IconFilePlus(props: IconProps) {
     </Svg>
   );
 }
+
+export function IconSettings(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 7h9M19 7h1M4 17h1M11 17h9" />
+      <circle cx="16" cy="7" r="2.6" />
+      <circle cx="8" cy="17" r="2.6" />
+    </Svg>
+  );
+}
+
+export function IconMore(props: IconProps) {
+  return (
+    <Svg {...props} strokeWidth={3.4}>
+      <path d="M5 12h.01M12 12h.01M19 12h.01" />
+    </Svg>
+  );
+}
+
+/** Slides beside a conversation. */
+export function IconLayoutSplit(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="3" y="5" width="11" height="14" rx="1.5" />
+      <path d="M18 7h3M18 12h3M18 17h3" />
+    </Svg>
+  );
+}
+
+/** One thread. */
+export function IconLayoutChat(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M5 5h14M5 9.5h9M5 14.5h14M5 19h9" />
+    </Svg>
+  );
+}
+
+/** The slide, large, with a caption. */
+export function IconLayoutSlides(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="3" y="4" width="18" height="11.5" rx="1.5" />
+      <path d="M7 20h10" />
+    </Svg>
+  );
+}
+
+export function IconGrid(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="5" width="6.5" height="5.5" rx="1" />
+      <rect x="13.5" y="5" width="6.5" height="5.5" rx="1" />
+      <rect x="4" y="13.5" width="6.5" height="5.5" rx="1" />
+      <rect x="13.5" y="13.5" width="6.5" height="5.5" rx="1" />
+    </Svg>
+  );
+}
+
+export function IconCards(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="8" width="13" height="11" rx="1.5" />
+      <path d="M8 5h11a1.5 1.5 0 0 1 1.5 1.5V15" />
+    </Svg>
+  );
+}

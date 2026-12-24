@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 import type { PublicAssignment } from "../../api";
 import type { WhiteboardHandle } from "../WhiteboardCanvas";
 import { buildSubmission, emptyDraft, isAnswered, type Draft } from "./draft";
-import { KIND_LABEL, WIDGETS } from "./ItemWidgets";
+import { RichText } from "../../text/RichText";
+import { WIDGETS } from "./ItemWidgets";
 
 interface Props {
   assignment: PublicAssignment;
@@ -26,8 +27,13 @@ export function AssignmentPanel({ assignment, onSubmit, onDebrief, onClose, onHi
   const graded = assignment.status === "graded";
   const unanswered = assignment.items.filter((i) => !isAnswered(i, drafts[i.id], Boolean(drawn[i.id]))).length;
 
+  const close = () => {
+    onHideSlide(false);
+    onClose();
+  };
+
   const submit = async () => {
-    if (unanswered && !confirm(`${unanswered} item(s) are unanswered and will be marked wrong. Submit anyway?`)) return;
+    if (unanswered && !confirm(`${unanswered === 1 ? "One question has" : `${unanswered} questions have`} no answer and will count as wrong. Check anyway?`)) return;
     setBusy(true);
     setError(null);
     try {
@@ -46,23 +52,18 @@ export function AssignmentPanel({ assignment, onSubmit, onDebrief, onClose, onHi
       const item = assignment.items.find((i) => i.id === id);
       onHideSlide(!graded && Boolean(item?.hide_slide));
     }}>
-      <header>
-        <div>
-          <h2>{assignment.title}</h2>
-          {graded ? (
-            <p className="score">Score: {Math.round((assignment.score ?? 0) * 100)}%</p>
-          ) : (
-            <p className="muted small">
-              {assignment.kind === "recap"
-                ? "Same ideas, new situations. Answer without looking back at the slides."
-                : "Answer from memory. Sketch items hide the slide while you work on them."}
-            </p>
-          )}
-        </div>
-        <button className="ghost" onClick={() => { onHideSlide(false); onClose(); }}>
-          {!graded && assignment.kind === "recap" ? "Skip for now" : "Close"}
-        </button>
-      </header>
+      <div className="assignment-intro">
+        <h3>{assignment.title.replace(/^(Checkpoint|Recap|Final exam): /, "")}</h3>
+        {graded ? (
+          <p className="score">You scored {Math.round((assignment.score ?? 0) * 100)}%.</p>
+        ) : (
+          <p className="muted">
+            {assignment.kind === "recap"
+              ? "The same ideas in new situations. Try it without looking back at the slides."
+              : "Answer from memory. The slide is covered while you sketch."}
+          </p>
+        )}
+      </div>
 
       <ol className="items">
         {assignment.items.map((item) => {
@@ -71,11 +72,7 @@ export function AssignmentPanel({ assignment, onSubmit, onDebrief, onClose, onHi
           return (
             <li key={item.id} data-item={item.id} className={`item ${grade?.verdict ?? ""}`}
                 onPointerDown={() => onHideSlide(!graded && item.hide_slide)}>
-              <div className="item-head">
-                <span className="kind">{KIND_LABEL[item.kind]}</span>
-                <span className="muted small">{"●".repeat(item.difficulty)}</span>
-              </div>
-              <p className="prompt">{item.prompt}</p>
+              <p className="prompt"><RichText text={item.prompt} /></p>
               <Widget
                 item={item}
                 draft={drafts[item.id] ?? emptyDraft()}
@@ -88,7 +85,7 @@ export function AssignmentPanel({ assignment, onSubmit, onDebrief, onClose, onHi
               />
               {grade && (
                 <p className={`feedback ${grade.verdict}`}>
-                  <strong>{VERDICT_LABEL[grade.verdict]}.</strong> {grade.feedback}
+                  <strong>{VERDICT_LABEL[grade.verdict]}.</strong> <RichText text={grade.feedback} />
                 </p>
               )}
             </li>
@@ -96,14 +93,20 @@ export function AssignmentPanel({ assignment, onSubmit, onDebrief, onClose, onHi
         })}
       </ol>
 
-      {error && <p className="error">{error}</p>}
-      <footer>
+      {error && <p className="error-text" role="alert">{error}</p>}
+      <div className="row-actions">
         {graded ? (
-          <button onClick={onDebrief}>Talk it through with the tutor</button>
+          <>
+            <button type="button" className="btn primary" onClick={onDebrief}>Talk it through</button>
+            <button type="button" className="btn quiet" onClick={close}>Back to the lesson</button>
+          </>
         ) : (
-          <button onClick={submit} disabled={busy}>{busy ? "Grading…" : "Submit for grading"}</button>
+          <>
+            <button type="button" className="btn primary" onClick={() => void submit()} disabled={busy}>{busy ? "Checking your answers" : "Check my answers"}</button>
+            <button type="button" className="btn quiet" onClick={close}>Skip for now</button>
+          </>
         )}
-      </footer>
+      </div>
     </section>
   );
 }

@@ -1,0 +1,92 @@
+/* Design tokens. Two inks on paper: the tutor's words are set in a book face, the student's in their own
+   ink colour. One highlighter, used for a single thing: the question that is open right now. */
+
+:root {
+  --desk: #e9ecf1; /* behind slides */
+  --page: #f5f6f9; /* app background */
+  --paper: #ffffff; /* reading surfaces, sheets, controls */
+  --ink: #15181e;
+  --ink-2: #4c5361;
+  --ink-3: #687080;
+  --rule: #dcdfe6;
+  --rule-strong: #b9bfcb;
+  --hover: rgba(21, 24, 30, 0.055);
+  --press: rgba(21, 24, 30, 0.1);
+
+  --pen: #2a45cc;
+  --pen-wash: #e8ecfc;
+  --on-pen: #ffffff;
+
+  --mark: #ffe45c;
+  --on-mark: #15181e;
+
+  --right: #17704a;
+  --right-wash: #e3f3ea;
+  --partly: #8a5a00;
+  --partly-wash: #fbf0d6;
+  --wrong: #b3302a;
+  --wrong-wash: #fbe9e7;
+
+  --float: 0 1px 2px rgba(21, 24, 30, 0.08), 0 12px 32px rgba(21, 24, 30, 0.16);
+  --slide-shadow: 0 1px 2px rgba(21, 24, 30, 0.12), 0 8px 28px rgba(21, 24, 30, 0.12);
+
+  --sans: "Schibsted Grotesk Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --serif: "Literata Variable", Georgia, "Times New Roman", serif;
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+  --reading: var(--serif);
+  --reading-size: 1.0938rem;
+
+  --r-control: 8px;
+  --r-surface: 14px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  color-scheme: light;
+}
+
+:root[data-ink="green"] { --pen: #1a6848; --pen-wash: #e2f1ea; }
+:root[data-ink="plum"] { --pen: #8a2f73; --pen-wash: #f8e8f4; }
+:root[data-ink="graphite"] { --pen: #353c4a; --pen-wash: #e6e8ed; }
+
+:root[data-theme="dark"] {
+  --desk: #101217;
+  --page: #15181e;
+  --paper: #1c2028;
+  --ink: #e9ebf1;
+  --ink-2: #b2b8c6;
+  --ink-3: #8d95a6;
+  --rule: #2f3541;
+  --rule-strong: #4c5464;
+  --hover: rgba(233, 235, 241, 0.07);
+  --press: rgba(233, 235, 241, 0.13);
+
+  --pen: #a7b6ff;
+  --pen-wash: #262d4a;
+  --on-pen: #12151c;
+
+  --mark: #f0d44e;
+  --on-mark: #15181e;
+
+  --right: #7dd3a8;
+  --right-wash: #1b3328;
+  --partly: #e8bf6a;
+  --partly-wash: #37301c;
+  --wrong: #ff9d94;
+  --wrong-wash: #3d2423;
+
+  --float: 0 1px 2px rgba(0, 0, 0, 0.5), 0 16px 40px rgba(0, 0, 0, 0.55);
+  --slide-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 10px 32px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+
+:root[data-theme="dark"][data-ink="green"] { --pen: #86d4ae; --pen-wash: #1d352b; }
+:root[data-theme="dark"][data-ink="plum"] { --pen: #eaa6db; --pen-wash: #3d2438; }
+:root[data-theme="dark"][data-ink="graphite"] { --pen: #c3cad9; --pen-wash: #2b313d; }
+
+:root[data-reading="sans"] { --reading: var(--sans); }
+:root[data-reading="legible"] {
+  --reading: "Atkinson Hyperlegible Next Variable", var(--sans);
+  --sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+}
+:root[data-size="s"] { --reading-size: 1rem; }
+:root[data-size="l"] { --reading-size: 1.2188rem; }
+:root[data-size="xl"] { --reading-size: 1.4063rem; }

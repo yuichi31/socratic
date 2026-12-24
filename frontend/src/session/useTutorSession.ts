@@ -18,10 +18,13 @@ import { Mic } from "../audio/mic";
 import { PcmPlayer } from "../audio/player";
 import { Recorder } from "../audio/recorder";
 import { blobToBase64, bytesToBase64 } from "../audio/wav";
-import type { ClientMessage, NotesMode, ServerMessage, SessionStats, SlideAnnotation, TutorMode } from "../protocol";
+import type {
+  ClientMessage, HelpKind, NotesMode, ServerMessage, SessionStats, SlideAnnotation, TutorMode,
+} from "../protocol";
+import { serverPreferences, type Settings, type SettingsPatch } from "../settings/schema";
 import { renderDiagram, type RenderedDiagram } from "../whiteboard/diagrams";
 import { upsertJob, type JobView } from "./jobs";
-import { appendTutorText, markInterrupted, type TranscriptEntry } from "./transcript";
+import { appendTutorText, enterSlide, markInterrupted, markOutcome, type TranscriptEntry } from "./transcript";
 
 export type { TranscriptEntry } from "./transcript";
 
@@ -56,6 +59,7 @@ export interface SessionView {
   errors: string[];
   mic: MicState;
   turnsCompleted: number; // bumps on every turn_end (lets the UI refresh project data)
+  taughtSlide: number | null; // the slide the last finished turn was about
   jobs: JobView[];
   jobsFinished: number; // bumps when a background job finishes (refresh notes/citations)
   stats: SessionStats | null;
@@ -77,6 +81,7 @@ const INITIAL: SessionView = {
   errors: [],
   mic: "off",
   turnsCompleted: 0,
+  taughtSlide: null,
   jobs: [],
   jobsFinished: 0,
   stats: null,
@@ -86,61 +91,10 @@ const INITIAL: SessionView = {
   latestExtra: null,
 };
 
-const RATE_KEY = "socratic:playbackRate";
-const AUTO_NARRATE_KEY = "socratic:autoNarrate";
-const AUTO_FLIP_KEY = "socratic:autoFlip";
-const VOICE_KEY = "socratic:voice";
-const DEFAULT_RATE = 1.2;
-const DEFAULT_VOICE = "Orus";
-
-export const VOICE_OPTIONS = [
-  { id: "Orus", label: "Orus · Crisp" },
-  { id: "Charon", label: "Charon · Calm" },
-  { id: "Sadaltager", label: "Sadaltager · Deep" },
-  { id: "Puck", label: "Puck · Upbeat" },
-  { id: "Fenrir", label: "Fenrir · Lively" },
-  { id: "Kore", label: "Kore · Female" },
-] as const;
-
-const VALID_VOICE_IDS = new Set<string>(VOICE_OPTIONS.map((v) => v.id));
-
-function readSavedRate(): number {
-  try {
-    const raw = Number(localStorage.getItem(RATE_KEY));
-    if (Number.isFinite(raw) && raw >= 0.75 && raw <= 2.0) return raw;
-  } catch {
-    /* localStorage may be unavailable */
-  }
-  return DEFAULT_RATE;
-}
-
-function readAutoNarrate(): boolean {
-  try {
-    return localStorage.getItem(AUTO_NARRATE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function readAutoFlip(): boolean {
-  try {
-    return localStorage.getItem(AUTO_FLIP_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function readSavedVoice(): string {
-  try {
-    const raw = localStorage.getItem(VOICE_KEY);
-    if (raw && VALID_VOICE_IDS.has(raw)) return raw;
-  } catch {
-    /* ignore */
-  }
-  return DEFAULT_VOICE;
-}
-
 export interface SessionOptions {
+  /** The student's settings. The session reads them; it changes them only through ``update``. */
+  settings: Settings;
+  update: (patch: SettingsPatch) => void;
   llmConfigured?: boolean;
   autoFlipPaused?: boolean;
   /** Called before moving forward from slide ``from`` (next-slide or auto-flip). Return true to hold the move,
@@ -148,13 +102,11 @@ export interface SessionOptions {
   holdForward?: (from: number) => boolean;
 }
 
-export function useTutorSession(projectId: string, opts?: SessionOptions) {
+export function useTutorSession(projectId: string, opts: SessionOptions) {
   const [view, setView] = useState<SessionView>(INITIAL);
-  const [playbackRate, setPlaybackRateState] = useState<number>(readSavedRate);
-  const [autoNarrate, setAutoNarrateState] = useState<boolean>(readAutoNarrate);
-  const [autoFlip, setAutoFlipState] = useState<boolean>(readAutoFlip);
+  const { settings, update } = opts;
+  const { rate: playbackRate, narrate: autoNarrate, advance: autoFlip, name: voice } = settings.voice;
   const [autoFlipCountdown, setAutoFlipCountdown] = useState<number | null>(null);
-  const [voice, setVoiceState] = useState<string>(readSavedVoice);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [ptt, setPtt] = useState<PttState>("idle");
@@ -177,8 +129,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
   const autoFlipEligibleRef = useRef(false);
   const autoFlipTickTimer = useRef<number | null>(null);
   const autoFlipAdvanceTimer = useRef<number | null>(null);
-  const autoFlipRef = useRef(autoFlip);
-  const llmConfiguredRef = useRef(Boolean(opts?.llmConfigured));
+  const llmConfiguredRef = useRef(Boolean(opts.llmConfigured));
   const voiceRef = useRef(voice);
   const renders = useRef(new Map<string, RenderedDiagram>()); // `${job_id}:${attempt}` -> rendering
   const fatalClosed = useRef(false);
@@ -187,12 +138,11 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
   const connectFn = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    llmConfiguredRef.current = Boolean(opts?.llmConfigured);
-  }, [opts?.llmConfigured]);
+    llmConfiguredRef.current = Boolean(opts.llmConfigured);
+  }, [opts.llmConfigured]);
 
-  useEffect(() => {
-    autoFlipRef.current = autoFlip;
-  }, [autoFlip]);
+  const preferencesRef = useRef(serverPreferences(settings));
+  preferencesRef.current = serverPreferences(settings);
 
   useEffect(() => {
     voiceRef.current = voice;
@@ -244,76 +194,29 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     setAutoFlipCountdown(null);
   }, [clearAutoFlipTimers]);
 
-  const setPlaybackRate = useCallback((next: number) => {
-    const clamped = Math.max(0.75, Math.min(2.0, Math.round(next * 100) / 100));
-    player.current.rate = clamped;
-    setPlaybackRateState(clamped);
-    try {
-      localStorage.setItem(RATE_KEY, String(clamped));
-    } catch {
-      /* ignore */
-    }
-  }, []);
-
-  const setAutoNarrate = useCallback((next: boolean) => {
-    setAutoNarrateState(next);
-    if (!next && slideTimer.current !== null) {
-      window.clearTimeout(slideTimer.current);
-      slideTimer.current = null;
-    }
-    if (!next && autoFlipRef.current) {
-      autoFlipRef.current = false;
-      setAutoFlipState(false);
-      cancelAutoFlip();
-      try {
-        localStorage.setItem(AUTO_FLIP_KEY, "0");
-      } catch {
-        /* ignore */
-      }
-      send({ type: "preferences", auto_flip: false });
-    }
-    try {
-      localStorage.setItem(AUTO_NARRATE_KEY, next ? "1" : "0");
-    } catch {
-      /* ignore */
-    }
-  }, [cancelAutoFlip, send]);
-
   const setAutoFlip = useCallback((next: boolean) => {
-    autoFlipRef.current = next;
-    setAutoFlipState(next);
-    if (next) {
-      setAutoNarrateState(true);
-      try {
-        localStorage.setItem(AUTO_NARRATE_KEY, "1");
-      } catch {
-        /* ignore */
-      }
-    } else {
-      cancelAutoFlip();
-    }
-    try {
-      localStorage.setItem(AUTO_FLIP_KEY, next ? "1" : "0");
-    } catch {
-      /* ignore */
-    }
-    send({ type: "preferences", auto_flip: next });
-  }, [cancelAutoFlip, send]);
+    update({ voice: next ? { advance: true, narrate: true } : { advance: false } });
+  }, [update]);
+
+  // Settings changed while the session is open: tell the server, and stop what no longer applies.
+  const preferencesKey = JSON.stringify(preferencesRef.current);
+  useEffect(() => {
+    send({ type: "preferences", ...preferencesRef.current });
+  }, [preferencesKey, send]);
+  useEffect(() => {
+    send({ type: "voice", voice });
+  }, [voice, send]);
+  useEffect(() => {
+    if (!autoFlip) cancelAutoFlip();
+  }, [autoFlip, cancelAutoFlip]);
+  useEffect(() => {
+    if (autoNarrate || slideTimer.current === null) return;
+    window.clearTimeout(slideTimer.current);
+    slideTimer.current = null;
+  }, [autoNarrate]);
 
   const setNotesModePreference = useCallback((notesMode: NotesMode) => {
     send({ type: "preferences", notes_mode: notesMode });
-  }, [send]);
-
-  const setVoice = useCallback((next: string) => {
-    if (!VALID_VOICE_IDS.has(next)) return;
-    voiceRef.current = next;
-    setVoiceState(next);
-    try {
-      localStorage.setItem(VOICE_KEY, next);
-    } catch {
-      /* ignore */
-    }
-    send({ type: "voice", voice: next });
   }, [send]);
 
   const pushError = useCallback((message: string) => {
@@ -327,18 +230,15 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
       case "session":
         reconnectAttempt.current = 0;
         cancelAutoFlip();
-        if (voiceRef.current && msg.voice !== voiceRef.current) {
-          send({ type: "voice", voice: voiceRef.current });
-        }
-        if (autoFlipRef.current && msg.auto_flip !== autoFlipRef.current) {
-          send({ type: "preferences", auto_flip: autoFlipRef.current });
-        }
+        send({ type: "preferences", ...preferencesRef.current });
+        if (msg.voice !== voiceRef.current) send({ type: "voice", voice: voiceRef.current });
         setView((v) => ({ ...v, connected: true, title: msg.title, totalSlides: msg.total_slides,
-          slideIndex: msg.slide_index, mode: msg.mode }));
+          slideIndex: msg.slide_index, mode: msg.mode, transcript: enterSlide(v.transcript, msg.slide_index) }));
         break;
       case "state":
         cancelAutoFlip();
-        setView((v) => ({ ...v, mode: msg.mode, slideIndex: msg.slide_index, probeAttempts: msg.probe_attempts }));
+        setView((v) => ({ ...v, mode: msg.mode, slideIndex: msg.slide_index, probeAttempts: msg.probe_attempts,
+          transcript: v.slideIndex === msg.slide_index ? v.transcript : enterSlide(v.transcript, msg.slide_index) }));
         break;
       case "transcript":
         cancelAutoFlip();
@@ -379,7 +279,8 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
           autoFlipEligibleRef.current = true;
         }
         setView((v) => ({ ...v, thinking: false, mode: msg.mode, probeAttempts: msg.probe_attempts,
-          turnsCompleted: v.turnsCompleted + 1 }));
+          turnsCompleted: v.turnsCompleted + 1, taughtSlide: v.slideIndex,
+          transcript: msg.assessment ? markOutcome(v.transcript, msg.turn_id, msg.assessment) : v.transcript }));
         break;
       }
       case "interrupted":
@@ -569,12 +470,13 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
   }, [projectId, onMessage, pushError]);
 
   useEffect(() => {
-    if (!view.connected || !opts?.llmConfigured || !autoNarrate || lectureStarted.current) return;
-    lectureStarted.current = true;
+    if (!view.connected || !opts.llmConfigured || lectureStarted.current) return;
+    lectureStarted.current = true; // decided once: turning narration on later starts with the next slide
+    if (!autoNarrate) return;
     void player.current.unlock();
     setView((v) => ({ ...v, thinking: true }));
     send({ type: "start_lecture" });
-  }, [view.connected, opts?.llmConfigured, autoNarrate, send]);
+  }, [view.connected, opts.llmConfigured, autoNarrate, send]);
 
   const reconnect = useCallback(() => {
     connectFn.current?.();
@@ -613,6 +515,21 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     setView((v) => ({ ...v, retryText: null }));
     send({ type: "text", text });
   }, [cancelAutoFlip, clearSlideTimer, interruptTutor, send]);
+
+  /** A hint on the open question, or its explanation. Never counted as an answer. */
+  const askForHelp = useCallback(async (kind: HelpKind) => {
+    clearSlideTimer();
+    cancelAutoFlip();
+    await player.current.unlock();
+    interruptTutor();
+    setView((v) => ({ ...v, thinking: true, retryText: null }));
+    send({ type: "help", kind });
+  }, [cancelAutoFlip, clearSlideTimer, interruptTutor, send]);
+
+  /** Add, change or remove entries the server doesn't know about (quiz cards). */
+  const editThread = useCallback((change: (entries: TranscriptEntry[]) => TranscriptEntry[]) => {
+    setView((v) => ({ ...v, transcript: change(v.transcript) }));
+  }, []);
 
   /** Resend what the student said when the last turn failed before the tutor answered. */
   const retry = useCallback(async () => {
@@ -707,7 +624,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
 
     if (!pttRecorder.current.recording) {
       setPtt("idle");
-      showPttHint("Hold Space while speaking");
+      showPttHint("Keep holding while you speak");
       return;
     }
 
@@ -720,7 +637,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
       // profiles restore stereo A2DP before the tutor's reply starts playing.
       await player.current.releaseIdleContext();
       if (durationMs < 250 || blob.size < 100) {
-        showPttHint("Hold Space while speaking");
+        showPttHint("Keep holding while you speak");
         return;
       }
       const mime = blob.type.split(";")[0] || "audio/webm";
@@ -776,8 +693,8 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     }
   }, [view.mic, cancelAutoFlip, cancelPushToTalk, clearSlideTimer, interruptTutor, send, pushError]);
 
-  const holdForwardRef = useRef(opts?.holdForward);
-  holdForwardRef.current = opts?.holdForward;
+  const holdForwardRef = useRef(opts.holdForward);
+  holdForwardRef.current = opts.holdForward;
 
   const goToSlide = useCallback((index: number) => {
     if (index < 0 || (view.totalSlides && index >= view.totalSlides)) return;
@@ -786,7 +703,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
       return;
     }
     cancelAutoFlip();
-    setView((v) => ({ ...v, slideIndex: index }));
+    setView((v) => ({ ...v, slideIndex: index, transcript: enterSlide(v.transcript, index) }));
     send({ type: "slide", index, narrate: false });
     interruptTutor();
     clearSlideTimer();
@@ -819,7 +736,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
       !autoFlip ||
       !autoNarrate ||
       !view.connected ||
-      Boolean(opts?.autoFlipPaused) ||
+      Boolean(opts.autoFlipPaused) ||
       ptt !== "idle" ||
       view.mic === "hearing" ||
       view.mode !== "EXPLAIN" ||
@@ -858,7 +775,8 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
       autoFlipAdvanceTimer.current = null;
       clearAutoFlipTimers();
       setAutoFlipCountdown(null);
-      setView((v) => ({ ...v, slideIndex: targetSlide, thinking: Boolean(llmConfiguredRef.current) }));
+      setView((v) => ({ ...v, slideIndex: targetSlide, thinking: Boolean(llmConfiguredRef.current),
+        transcript: enterSlide(v.transcript, targetSlide) }));
       void player.current.unlock();
       send({ type: "slide", index: targetSlide, narrate: Boolean(llmConfiguredRef.current) });
     }, 1800);
@@ -868,7 +786,7 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
     autoNarrate,
     cancelAutoFlip,
     clearAutoFlipTimers,
-    opts?.autoFlipPaused,
+    opts.autoFlipPaused,
     ptt,
     send,
     speaking,
@@ -943,8 +861,8 @@ export function useTutorSession(projectId: string, opts?: SessionOptions) {
   }, [cancelPushToTalk]);
 
   return {
-    view, playbackRate, setPlaybackRate, autoNarrate, setAutoNarrate, autoFlip, setAutoFlip,
-    autoFlipCountdown, cancelAutoFlip, advanceNow, setNotesModePreference, voice, setVoice,
+    view, autoNarrate, autoFlip, setAutoFlip, askForHelp, editThread,
+    autoFlipCountdown, cancelAutoFlip, advanceNow, setNotesModePreference,
     speaking, stopSpeaking, ptt, pttHint, isPttHeld, startPushToTalk, stopPushToTalk, cancelPushToTalk,
     audioBlocked, unlockAudio, narrateCurrentSlide, sendText, toggleMic, goToSlide, setMode, sendWhiteboard,
     dismissErrors, debrief, stopMic, retry, reconnect, showDiagram, diagramsPlaced, clearProfessorAnnotations,

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { PendingDiagram } from "../session/useTutorSession";
-import { IconArrowUpRight, IconEye, IconWhiteboard, IconX } from "./Icons";
+import { IconEye } from "./Icons";
 import { WhiteboardCanvas, type WhiteboardHandle } from "./WhiteboardCanvas";
 
 interface Props {
@@ -13,7 +13,7 @@ interface Props {
 }
 
 /**
- * Slide-pane whiteboard overlay for Excalidraw sketches & professor diagrams.
+ * The sketchpad: an Excalidraw canvas over the slide, for the student's sketches and tutor diagrams.
  * Confined to the left pane so the conversation stays visible on the right.
  */
 export function WhiteboardDrawer({ open, onClose, onSend, pending, onPlaced }: Props) {
@@ -32,7 +32,7 @@ export function WhiteboardDrawer({ open, onClose, onSend, pending, onPlaced }: P
     if (!ready || pending.length === 0 || !canvas.current) return;
     for (const diagram of pending) canvas.current.addElements(diagram.rendered.elements, diagram.rendered.files);
     const last = pending[pending.length - 1];
-    setStatus(`Professor added: ${last.title}${last.caption ? ` - ${last.caption}` : ""}`);
+    setStatus(`Added: ${last.title}`);
     onPlaced(pending.map((d) => d.key));
   }, [ready, pending, onPlaced]);
 
@@ -43,31 +43,30 @@ export function WhiteboardDrawer({ open, onClose, onSend, pending, onPlaced }: P
       return;
     }
     await onSend(png);
-    setStatus("Sent. Ask the professor about it.");
+    setStatus("Sent. Say what you'd like checked.");
   };
 
   return (
     <aside className={`whiteboard ${open ? "open" : ""} ${translucent ? "translucent" : ""}`} aria-hidden={!open}>
       <header>
-        <strong className="wb-title">
-          <IconWhiteboard size={15} /> Whiteboard
-        </strong>
-        <span className="muted small">{status}</span>
-        <div className="spacer" />
+        <strong>Sketchpad</strong>
+        <span className="muted small" role="status">{status}</span>
+        <span className="spacer" />
         <button
           type="button"
-          className={translucent ? "ghost small toggle-pill on" : "ghost small toggle-pill"}
+          className="icon-btn"
+          aria-label="See the slide through it"
           aria-pressed={translucent}
           onClick={() => setTranslucent((t) => !t)}
-          title="Make whiteboard translucent to peek at slide behind it"
+          title="See the slide through it"
         >
-          <IconEye size={14} /> Peek
+          <IconEye size={18} />
         </button>
-        <button onClick={share}>
-          <IconArrowUpRight size={14} /> Show the tutor
+        <button type="button" className="btn compact primary" onClick={() => void share()}>
+          Show the tutor
         </button>
-        <button className="ghost" onClick={onClose}>
-          <IconX size={14} /> Close
+        <button type="button" className="btn compact quiet" onClick={onClose}>
+          Close
         </button>
       </header>
       <div className="canvas">
@@ -75,7 +74,7 @@ export function WhiteboardDrawer({ open, onClose, onSend, pending, onPlaced }: P
           <WhiteboardCanvas
             ref={canvas}
             onReady={() => setReady(true)}
-            onDrawingChange={() => setStatus((s) => (s?.startsWith("Professor added") ? s : null))}
+            onDrawingChange={() => setStatus((s) => (s?.startsWith("Added") ? s : null))}
           />
         )}
       </div>

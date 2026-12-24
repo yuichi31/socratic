@@ -1,0 +1,188 @@
+// From a topic to a lecture: a short conversation about what the student already knows, the plan it leads
+// to, and the wait while the first slides are drawn.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, DEPTHS, type Depth, type IntakeStep, type IntakeTurn, type LectureLength } from "../api";
+import { IconArrowLeft, IconArrowUp } from "../components/Icons";
+import { RichText } from "../text/RichText";
+import { useSettings } from "../settings/SettingsContext";
+import { Choice } from "../ui/controls";
+import type { LectureBuild } from "./useLectureBuild";
+
+export const LENGTHS: readonly { id: LectureLength; label: string; title: string }[] = [
+  { id: "short", label: "Short", title: "5 to 10 slides" },
+  { id: "medium", label: "Medium", title: "10 to 20 slides" },
+  { id: "long", label: "Long", title: "20 to 30 slides" },
+];
+const DEPTH_LABEL: Record<Depth, string> = { intuition: "The idea", implementation: "How it's built", math: "The maths" };
+export const DEPTH_OPTIONS = DEPTHS.map((id) => ({ id, label: DEPTH_LABEL[id] }));
+
+export interface Topic {
+  prompt: string;
+  notes: string;
+  title: string;
+}
+
+interface Props {
+  topic: Topic;
+  /** Ask first (true), or go straight to building. */
+  ask: boolean;
+  build: LectureBuild;
+  onBack: () => void;
+  onOpen: (projectId: string) => void;
+}
+
+export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
+  const { settings } = useSettings();
+  const [turns, setTurns] = useState<IntakeTurn[]>([]);
+  const [step, setStep] = useState<IntakeStep | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [answer, setAnswer] = useState("");
+  const asking = ask && !build.running;
+  const subject = topic.title || topic.prompt || "your notes";
+
+  const next = useCallback(async (soFar: IntakeTurn[]) => {
+    setStep(null);
+    setError(null);
+    try {
+      setStep(await api.intake(topic.prompt, topic.notes, soFar));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }, [topic]);
+
+  const begun = useRef(false);
+  const start = (student: string, depth: Depth, length: LectureLength) =>
+    build.start({ prompt: topic.prompt || undefined, notes: topic.notes || undefined, title: topic.title || undefined, depth, length, student });
+  useEffect(() => {
+    if (begun.current || build.running) return;
+    begun.current = true;
+    if (ask) void next([]);
+    else start("", settings.lecture.depth, settings.lecture.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, []);
+
+  const reply = (text: string) => {
+    if (!step || !text.trim()) return;
+    const soFar = [...turns, { question: step.question, answer: text.trim() }];
+    setTurns(soFar);
+    setAnswer("");
+    void next(soFar);
+  };
+  const skip = () => start(turns.map((t) => `Asked "${t.question}", the student said: "${t.answer}".`).join(" "), settings.lecture.depth, settings.lecture.length);
+
+  return (
+    <main className="intake">
+      <header className="intake-head">
+        <button type="button" className="icon-btn" aria-label="Back" onClick={onBack}><IconArrowLeft size={18} /></button>
+        <span className="intake-topic">{subject}</span>
+      </header>
+
+      <div className="intake-body">
+        {!asking ? (
+          <Building build={build} onOpen={onOpen} onRetry={skip} />
+        ) : error ? (
+          <div className="intake-stage">
+            <h1>Let's just start.</h1>
+            <p className="lead">The opening questions didn't work this time. {error}</p>
+            <div className="row-actions">
+              <button type="button" className="btn primary large" onClick={skip}>Build the lecture</button>
+              <button type="button" className="btn large" onClick={() => void next(turns)}>Try the questions again</button>
+            </div>
+          </div>
+        ) : !step ? (
+          <div className="intake-stage"><p className="thinking big" role="status" aria-label="Thinking of a question"><i /><i /><i /></p></div>
+        ) : step.done ? (
+          <Plan step={step} onBuild={start} />
+        ) : (
+          <div className="intake-stage" key={turns.length}>
+            <h1><span className="highlighter"><RichText text={step.question} /></span></h1>
+            <div className="intake-choices">
+              {step.choices.map((c) => <button key={c} type="button" onClick={() => reply(c)}><RichText text={c} /></button>)}
+            </div>
+            <form className="intake-answer" onSubmit={(e) => { e.preventDefault(); reply(answer); }}>
+              <input autoFocus value={answer} placeholder="Or in your own words" aria-label="Your answer" onChange={(e) => setAnswer(e.target.value)} />
+              <button type="submit" className="send-btn" aria-label="Answer" disabled={!answer.trim()}><IconArrowUp size={18} strokeWidth={2.2} /></button>
+            </form>
+            <button type="button" className="link" onClick={skip}>Skip the questions and build it</button>
+          </div>
+        )}
+        {asking && turns.length > 0 && !step?.done && (
+          <ul className="intake-sofar" aria-label="Your answers so far">
+            {turns.map((t) => <li key={t.question}><span className="muted">{t.question}</span> <span className="yours">{t.answer}</span></li>)}
+          </ul>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function Plan({ step, onBuild }: { step: IntakeStep; onBuild: (student: string, depth: Depth, length: LectureLength) => void }) {
+  const [depth, setDepth] = useState(step.depth);
+  const [length, setLength] = useState(step.length);
+  const [student, setStudent] = useState(step.student);
+  return (
+    <div className="intake-stage">
+      <h1>{step.plan || "I know where to start."}</h1>
+      <div className="plan-rows">
+        <div><span>Length</span><Choice label="Length" value={length} onChange={setLength} options={LENGTHS} /></div>
+        <div><span>Teach it through</span><Choice label="Depth" value={depth} onChange={setDepth} options={DEPTH_OPTIONS} /></div>
+        <details>
+          <summary>What I'll keep in mind about you</summary>
+          <textarea className="field" rows={4} value={student} aria-label="What the tutor keeps in mind" onChange={(e) => setStudent(e.target.value)} />
+        </details>
+      </div>
+      <button type="button" className="btn primary large" onClick={() => onBuild(student, depth, length)}>Build the lecture</button>
+    </div>
+  );
+}
+
+const STAGE_LINE: Record<string, string> = {
+  queued: "Getting ready", planning: "Planning the lecture", writing: "Drawing the slides", saving: "Putting it together", done: "Ready", failed: "Stopped",
+};
+
+function Building({ build, onOpen, onRetry }: { build: LectureBuild; onOpen: (projectId: string) => void; onRetry: () => void }) {
+  const { status, plan, error } = build;
+  const ready = Boolean(status?.project_id && (status.ready || status.stage === "done"));
+  // Planning is about a third of the wait, and the first slides the rest.
+  const share = ready ? 1 : status?.stage === "writing" ? 0.35 + 0.6 * Math.min(1, (status.ready_slides ?? 0) / 3) : Math.min(0.32, ((status?.elapsed_s ?? 0) / 60) * 0.32);
+
+  if (error) {
+    return (
+      <div className="intake-stage">
+        <h1>The lecture wasn't built.</h1>
+        <p className="lead">{error}</p>
+        <button type="button" className="btn primary large" onClick={onRetry}>Try again</button>
+      </div>
+    );
+  }
+  const refreshers = plan?.brief?.prerequisites ?? [];
+  return (
+    <div className="intake-stage">
+      <h1>{plan?.title ?? "Planning your lecture"}</h1>
+      {plan?.brief?.big_idea && <p className="lead">{plan.brief.big_idea}</p>}
+      <button
+        type="button" className={ready ? "go ready" : "go"} disabled={!ready}
+        onClick={() => status?.project_id && onOpen(status.project_id)}
+      >
+        <i style={{ transform: `scaleX(${share})` }} />
+        <span role="status">{ready ? "Let's go" : `${STAGE_LINE[status?.stage ?? "queued"]}${status?.stage === "writing" ? `, ${status.done} of ${status.total}` : ""}`}</span>
+      </button>
+      {!ready && <p className="muted">You can start after the first three slides. The rest are drawn while you learn.</p>}
+      {plan && plan.syllabus.length > 0 && (
+        <ol className="plan-chapters">{plan.syllabus.map((c) => <li key={c.chapter_id}><strong>{c.title}</strong>{c.why && <span>{c.why}</span>}</li>)}</ol>
+      )}
+      {refreshers.length > 0 && (
+        <section className="refreshers">
+          <h2>Can you answer these?</h2>
+          {refreshers.map((r) => (
+            <details key={r.concept}>
+              <summary>{r.check_question || r.concept}</summary>
+              <p>{r.refresher}</p>
+            </details>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,52 @@
+*, *::before, *::after { box-sizing: border-box; }
+html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 400 0.9375rem/1.45 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, h4, p, ul, ol, dl, dd, figure { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+button:disabled { cursor: not-allowed; }
+a { color: var(--pen); }
+img { display: block; max-width: 100%; }
+svg { flex: none; }
+code { font-family: var(--mono); font-size: 0.9em; }
+kbd {
+  font: 500 0.75rem/1 var(--sans);
+  color: var(--ink-2);
+  border: 1px solid var(--rule-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 0.2rem 0.36rem;
+  white-space: nowrap;
+}
+:focus-visible { outline: 2px solid var(--pen); outline-offset: 2px; }
+::selection { background: var(--mark); color: var(--on-mark); }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.muted { color: var(--ink-3); }
+.small { font-size: 0.8438rem; }
+.tabular { font-variant-numeric: tabular-nums; }
+.error-text { color: var(--wrong); }
+
+@keyframes appear { from { opacity: 0; } }
+@keyframes slide-in { from { transform: translateX(24px); opacity: 0; } }
+@keyframes rise { from { transform: translateY(8px); opacity: 0; } }
+@keyframes spin { to { transform: rotate(1turn); } }
+@keyframes breathe { 50% { opacity: 0.35; } }
+
+:root[data-calm] *, :root[data-calm] *::before, :root[data-calm] *::after {
+  animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}

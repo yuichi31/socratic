@@ -1,0 +1,149 @@
+// The slide: the picture itself, what is drawn on it, and moving between slides.
+
+import { useEffect, useRef, type ReactNode } from "react";
+import { api, type Chapter, type ExtraSlideInfo } from "../api";
+import type { SlideAnnotation } from "../protocol";
+import { extrasAfter } from "../extraSlides";
+import { withVersion } from "../slideRedo";
+import { SlideAnnotator } from "../components/SlideAnnotator";
+import { IconChevronLeft, IconChevronRight } from "../components/Icons";
+
+interface StageProps {
+  projectId: string;
+  index: number;
+  total: number;
+  /** Bumped when a slide was redrawn, so the browser fetches the new picture. */
+  versions: Record<number, number>;
+  headline: string;
+  /** The slide isn't drawn yet. */
+  pending: boolean;
+  /** Answering from memory: cover the slide. */
+  covered: boolean;
+  extras: ExtraSlideInfo[];
+  openExtra: ExtraSlideInfo | null;
+  onOpenExtra: (extraId: string) => void;
+  onCloseExtra: () => void;
+  annotations: SlideAnnotation[];
+  onClearAnnotations: () => void;
+  annotating: boolean;
+  onStopAnnotating: () => void;
+  onSendAnnotation: (png: Blob, summary?: string) => Promise<void> | void;
+  /** Seconds until the tutor moves on by itself. */
+  countdown: number | null;
+  onStay: () => void;
+  onAdvance: () => void;
+}
+
+export const slideSrc = (projectId: string, index: number, versions: Record<number, number>) =>
+  withVersion(api.slideUrl(projectId, index), versions[index] ?? 0);
+
+export function Stage(p: StageProps) {
+  const imgRef = useRef<HTMLImageElement>(null);
+  const before = useRef(p.index);
+  const direction = p.index >= before.current ? "forward" : "back";
+  useEffect(() => {
+    before.current = p.index;
+  }, [p.index]);
+
+  // The neighbours are fetched early so a flip is instant.
+  useEffect(() => {
+    for (const i of [p.index + 1, p.index - 1]) {
+      if (i >= 0 && i < p.total && !p.pending) new Image().src = slideSrc(p.projectId, i, p.versions);
+    }
+  }, [p.projectId, p.index, p.total, p.versions, p.pending]);
+
+  const here = extrasAfter(p.extras, p.index);
+  const label = p.openExtra && here.find((x) => x.extra.extra_id === p.openExtra?.extra_id)?.label;
+
+  return (
+    <div className="stage">
+      <div className="slide-frame">
+        {p.covered ? (
+          <div className="slide-blank">Answer from memory. The slide comes back when you're done.</div>
+        ) : p.pending && !p.openExtra ? (
+          <div className="slide-blank" role="status"><span className="spinner" /> Slide {p.index + 1} is still being drawn</div>
+        ) : (
+          <img
+            ref={imgRef} key={`${p.index}:${p.openExtra?.extra_id ?? ""}`} className={`slide-img ${direction}`}
+            src={p.openExtra ? api.extraSlideUrl(p.projectId, p.openExtra.extra_id) : slideSrc(p.projectId, p.index, p.versions)}
+            alt={p.openExtra ? `Extra slide ${label}: ${p.openExtra.title}` : `Slide ${p.index + 1}: ${p.headline}`}
+          />
+        )}
+        {!p.pending && !p.covered && (
+          <SlideAnnotator
+            active={p.annotating} slideIndex={p.index} imgRef={imgRef} professorAnnotations={p.annotations}
+            onClearProfessorAnnotations={p.onClearAnnotations} onSend={p.onSendAnnotation} onClose={p.onStopAnnotating}
+          />
+        )}
+        {p.countdown !== null && (
+          <div className="stage-note" role="status">
+            Next slide in {p.countdown}
+            <button type="button" className="link" onClick={p.onStay}>Stay here</button>
+            <button type="button" className="link" onClick={p.onAdvance}>Go now</button>
+          </div>
+        )}
+      </div>
+      {here.length > 0 && (
+        <div className="extras">
+          {p.openExtra && <button type="button" className="link" onClick={p.onCloseExtra}>Back to slide {p.index + 1}</button>}
+          {here.map(({ extra, label: name }) => extra.extra_id !== p.openExtra?.extra_id && (
+            <button key={extra.extra_id} type="button" className="link" onClick={() => p.onOpenExtra(extra.extra_id)}>
+              {name}: {extra.title}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Chapters as segments, filled up to the current slide. Each one goes to its first slide. */
+export function ChapterBar({ chapters, index, total, onGo }: {
+  chapters: Chapter[]; index: number; total: number; onGo: (slide: number) => void;
+}) {
+  if (total <= 1) return null;
+  const spans = chapters.length
+    ? chapters.map((c) => ({ title: c.title, first: c.slide_range[0], last: c.slide_range[1] }))
+    : [{ title: "Slides", first: 0, last: total - 1 }];
+  return (
+    <nav className="chapter-bar" aria-label="Chapters">
+      {spans.map((c) => {
+        const size = c.last - c.first + 1;
+        const done = Math.max(0, Math.min(size, index - c.first + 1));
+        const here = index >= c.first && index <= c.last;
+        return (
+          <button
+            key={c.first} type="button" style={{ flex: size }} title={`${c.title}, slides ${c.first + 1} to ${c.last + 1}`}
+            aria-label={c.title} aria-current={here ? "step" : undefined} onClick={() => onGo(c.first)}
+          >
+            <i style={{ width: `${(done / size) * 100}%` }} />
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+export function SlideControls({ index, total, onGo, canExplain, onExplain, onFinish, children }: {
+  index: number; total: number; onGo: (slide: number) => void;
+  canExplain: boolean; onExplain: () => void; onFinish: () => void; children: ReactNode;
+}) {
+  const last = index >= total - 1;
+  return (
+    <div className="slide-controls">
+      <button type="button" className="icon-btn" aria-label="Previous slide" title="Previous slide (←)" disabled={index <= 0} onClick={() => onGo(index - 1)}>
+        <IconChevronLeft size={18} />
+      </button>
+      <span className="slide-count tabular">{index + 1} of {total}</span>
+      {last ? (
+        <button type="button" className="btn compact" onClick={onFinish}>Finish</button>
+      ) : (
+        <button type="button" className="icon-btn" aria-label="Next slide" title="Next slide (→)" onClick={() => onGo(index + 1)}>
+          <IconChevronRight size={18} />
+        </button>
+      )}
+      <button type="button" className="btn compact" disabled={!canExplain} onClick={onExplain}>Explain this slide</button>
+      {children}
+    </div>
+  );
+}

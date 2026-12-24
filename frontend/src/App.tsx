@@ -1,88 +1,43 @@
+// Two screens, home and study, chosen by the address (#project-id), with the settings panel over either.
+
 import { useEffect, useState } from "react";
 import { api, type Health } from "./api";
-import { ProjectPicker } from "./components/ProjectPicker";
-import { StudyView } from "./components/StudyView";
+import { Home } from "./home/Home";
+import { Welcome } from "./home/Welcome";
+import { SettingsProvider, useSettings } from "./settings/SettingsContext";
+import { SettingsSheet } from "./settings/SettingsSheet";
+import { StudyView } from "./study/StudyView";
 
-const DARK_MODE_KEY = "socratic:darkChat";
-export const LAST_PROJECT_KEY = "socratic:lastProjectId";
+const projectFromAddress = () => decodeURIComponent(location.hash.slice(1)) || null;
 
-function rememberProject(id: string) {
-  try {
-    localStorage.setItem(LAST_PROJECT_KEY, id);
-  } catch {
-    /* ignore */
-  }
-}
-
-function readDarkMode(): boolean {
-  try {
-    return localStorage.getItem(DARK_MODE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-/** Two screens: topics dashboard and live professor study workspace. */
-export function App() {
-  const [projectId, setProjectId] = useState<string | null>(() => location.hash.slice(1) || null);
+function Screens() {
+  const { settings } = useSettings();
+  const [projectId, setProjectId] = useState<string | null>(projectFromAddress);
   const [health, setHealth] = useState<Health | null>(null);
-  const [darkMode, setDarkMode] = useState<boolean>(readDarkMode);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     api.health().then(setHealth).catch(() => setHealth(null));
-    const onHash = () => setProjectId(location.hash.slice(1) || null);
+    const onHash = () => setProjectId(projectFromAddress());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  useEffect(() => {
-    if (projectId) rememberProject(projectId);
-  }, [projectId]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle("dark-app", darkMode);
-    if (!root.classList.contains("theme-switching")) return;
-    let inner = 0;
-    const outer = requestAnimationFrame(() => {
-      inner = requestAnimationFrame(() => root.classList.remove("theme-switching"));
-    });
-    return () => {
-      cancelAnimationFrame(outer);
-      cancelAnimationFrame(inner);
-      root.classList.remove("theme-switching");
-    };
-  }, [darkMode]);
-
-  const toggleDarkMode = () => {
-    document.documentElement.classList.add("theme-switching");
-    setDarkMode((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(DARK_MODE_KEY, next ? "1" : "0");
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
-  };
-
   const open = (id: string | null) => {
     location.hash = id ?? "";
     setProjectId(id);
+    setSettingsOpen(false);
   };
 
-  return projectId ? (
-    <StudyView
-      key={projectId}
-      projectId={projectId}
-      health={health}
-      darkMode={darkMode}
-      onToggleDark={toggleDarkMode}
-      onBack={() => open(null)}
-      onSelectProject={(id) => open(id)}
-    />
-  ) : (
-    <ProjectPicker health={health} darkMode={darkMode} onToggleDark={toggleDarkMode} onOpen={open} />
+  if (!settings.onboarded && !projectId) return <Welcome />;
+  return (
+    <>
+      {projectId
+        ? <StudyView key={projectId} projectId={projectId} health={health} settingsOpen={settingsOpen} onOpenSettings={setSettingsOpen} onLeave={() => open(null)} />
+        : <Home health={health} settingsOpen={settingsOpen} onOpenSettings={setSettingsOpen} onOpen={open} />}
+      {settingsOpen && <SettingsSheet health={health} onClose={() => setSettingsOpen(false)} />}
+    </>
   );
 }
+
+export const App = () => <SettingsProvider><Screens /></SettingsProvider>;

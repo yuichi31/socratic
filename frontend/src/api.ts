@@ -1,5 +1,7 @@
 // REST client for backend/api/projects.py.
 
+import { assetUrl } from "./assetUrl";
+
 export interface ProjectSummary {
   project_id: string;
   title: string;
@@ -89,6 +91,25 @@ export interface GenerateRequest {
   title?: string;
   depth?: Depth;
   length?: LectureLength;
+  /** What the opening conversation learned about the student (IntakeStep.student). */
+  student?: string;
+}
+
+/** One exchange of the conversation before a lecture is built. */
+export interface IntakeTurn {
+  question: string;
+  answer: string;
+}
+
+/** The next question (done: false), or what was learned and the settings it suggests. */
+export interface IntakeStep {
+  done: boolean;
+  question: string;
+  choices: string[];
+  student: string;
+  plan: string;
+  depth: Depth;
+  length: LectureLength;
 }
 
 export interface Misconception {
@@ -250,9 +271,9 @@ export interface ItemGrade {
 
 export interface PublicAssignment {
   assignment_id: string;
-  kind: "checkpoint" | "recap" | "final_exam";
+  kind: "checkpoint" | "recap" | "quick_check" | "final_exam";
   chapter_id: string | null;
-  slide_range?: [number, number] | null; // recap: the slides it covers
+  slide_range?: [number, number] | null; // recap, quick_check: the slides it covers
   title: string;
   items: PublicItem[];
   status: "open" | "graded";
@@ -356,6 +377,9 @@ export const api = {
   /** Starts building a lecture deck in the background; poll generationStatus until done or failed. */
   generateProject: (payload: GenerateRequest) =>
     fetch("/api/projects/generate", send("POST", payload)).then((r) => json<{ generation_id: string }>(r)),
+  /** The next question of the opening conversation, or its result. */
+  intake: (prompt: string, notes: string, turns: IntakeTurn[]) =>
+    fetch("/api/intake", send("POST", { prompt, notes, turns })).then((r) => json<IntakeStep>(r)),
   generationStatus: (id: string) =>
     fetch(`/api/generations/${enc(id)}`).then((r) => json<GenerationStatus>(r)),
   renameProject: (id: string, title: string) =>
@@ -388,6 +412,11 @@ export const api = {
   /** The recap quiz for the span of slides containing ``slide`` (the existing one if already written). */
   createRecap: (id: string, slide: number) =>
     fetch(`/api/projects/${enc(id)}/recap?slide=${slide}`, send("POST")).then((r) => json<PublicAssignment>(r)),
+  /** One question on slides ``since..slide``: the existing one if already written, or with ``fresh``, another
+   *  once that one is answered. */
+  createQuickCheck: (id: string, slide: number, since: number, kind: "mcq" | "short_answer", fresh = false) =>
+    fetch(`/api/projects/${enc(id)}/quick-check?slide=${slide}&since=${since}&kind=${kind}&fresh=${fresh}`, send("POST")).then((r) =>
+      json<PublicAssignment>(r)),
   createExam: (id: string, force = false) =>
     fetch(`/api/projects/${enc(id)}/exam${force ? "?force=true" : ""}`, send("POST")).then((r) => json<PublicAssignment>(r)),
   submit: (id: string, assignmentId: string, answers: Record<string, ItemSubmission>) =>
@@ -416,9 +445,9 @@ export const api = {
     ),
   usage: (id: string) => fetch(`/api/projects/${enc(id)}/usage`).then((r) => json<ProjectUsage>(r)),
   extraSlideUrl: (projectId: string, extraId: string) =>
-    `/api/projects/${enc(projectId)}/extras/${enc(extraId)}.png`,
+    assetUrl(`/api/projects/${enc(projectId)}/extras/${enc(extraId)}.png`),
   slideUrl: (projectId: string, index: number, download = false) =>
-    `/api/projects/${enc(projectId)}/slides/${index}.png${download ? "?download=1" : ""}`,
+    assetUrl(`/api/projects/${enc(projectId)}/slides/${index}.png${download ? "?download=1" : ""}`),
   slideHtmlUrl: (projectId: string, index: number, download = false) =>
     `/api/projects/${enc(projectId)}/slides/${index}.html${download ? "?download=1" : ""}`,
   slideSvgUrl: (projectId: string, index: number, download = false) =>

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefOb
 import type { AnnotationColor, SlideAnnotation } from "../protocol";
 import {
   IconArrowUpRight,
-  IconCheck,
   IconCircle,
   IconEraser,
   IconHighlighter,
@@ -443,7 +442,7 @@ export function SlideAnnotator({
       const blob = await new Promise<Blob | null>((resolve) => offscreen.toBlob(resolve, "image/png"));
       if (!blob) return;
       await onSend(blob, `Student drew annotations on slide ${slideIndex + 1}.`);
-      setStatus("Sent to professor.");
+      setStatus("Sent");
     } finally {
       setSending(false);
     }
@@ -612,12 +611,9 @@ export function SlideAnnotator({
           </div>
 
           {onClearProfessorAnnotations && (
-            <div className="prof-ann-pill glass-pill">
-              <span>Professor marked slide</span>
-              <button type="button" className="link small" onClick={onClearProfessorAnnotations}>
-                Clear
-              </button>
-            </div>
+            <button type="button" className="btn compact prof-ann-clear" onClick={onClearProfessorAnnotations}>
+              Clear marks
+            </button>
           )}
         </>
       )}
@@ -640,30 +636,31 @@ export function SlideAnnotator({
       )}
 
       {active && (
-        <div className="annotator-bar glass-pill" role="toolbar" aria-label="Slide annotation tools">
+        <div className="annotator-bar" role="toolbar" aria-label="Slide annotation tools">
           <div className="annotator-tools">
             {(
               [
-                { id: "pen", label: "Pen", icon: <IconPen size={13} /> },
-                { id: "highlight", label: "Highlight", icon: <IconHighlighter size={13} /> },
-                { id: "arrow", label: "Arrow", icon: <IconArrowUpRight size={13} /> },
-                { id: "circle", label: "Circle", icon: <IconCircle size={13} /> },
-                { id: "box", label: "Box", icon: <IconSquare size={13} /> },
-                { id: "laser", label: "Laser", icon: <IconLaser size={13} /> },
+                { id: "pen", label: "Pen", icon: <IconPen size={16} /> },
+                { id: "highlight", label: "Highlight", icon: <IconHighlighter size={16} /> },
+                { id: "arrow", label: "Arrow", icon: <IconArrowUpRight size={16} /> },
+                { id: "circle", label: "Circle", icon: <IconCircle size={16} /> },
+                { id: "box", label: "Box", icon: <IconSquare size={16} /> },
+                { id: "laser", label: "Laser", icon: <IconLaser size={16} /> },
               ] as const
             ).map((t) => (
               <button
                 key={t.id}
                 type="button"
-                className={tool === t.id ? "small toggle-pill on" : "ghost small toggle-pill"}
+                className="icon-btn"
+                aria-pressed={tool === t.id}
+                aria-label={t.label}
+                title={t.label}
                 onClick={() => setTool(t.id)}
               >
                 {t.icon}
-                <span>{t.label}</span>
               </button>
             ))}
           </div>
-          <span className="dock-sep" aria-hidden="true" />
           <div className="annotator-colors">
             {COLORS.map((c) => (
               <button
@@ -676,32 +673,32 @@ export function SlideAnnotator({
               />
             ))}
           </div>
-          <span className="dock-sep" aria-hidden="true" />
           <div className="annotator-widths" role="group" aria-label="Stroke weight">
             {(["fine", "medium", "bold"] as const).map((w) => (
               <button
                 key={w}
                 type="button"
-                className={thickness === w ? "ghost small toggle-pill on" : "ghost small toggle-pill"}
+                className="icon-btn"
+                aria-pressed={thickness === w}
+                aria-label={`${w} line`}
+                title={`${w} line`}
                 onClick={() => setThickness(w)}
-                title={`${w} stroke`}
               >
                 {w === "fine" ? "S" : w === "medium" ? "M" : "L"}
               </button>
             ))}
           </div>
-          <span className="dock-sep" aria-hidden="true" />
-          <button type="button" className="ghost small" onClick={undo} disabled={strokes.length === 0}>
-            <IconUndo size={13} /> Undo
+          <button type="button" className="icon-btn" aria-label="Undo" title="Undo" onClick={undo} disabled={strokes.length === 0}>
+            <IconUndo size={16} />
           </button>
-          <button type="button" className="ghost small" onClick={clear} disabled={strokes.length === 0}>
-            <IconEraser size={13} /> Clear
+          <button type="button" className="icon-btn" aria-label="Clear" title="Clear" onClick={clear} disabled={strokes.length === 0}>
+            <IconEraser size={16} />
           </button>
-          <button type="button" className="small" onClick={() => void share()} disabled={sending}>
-            {sending ? "Sending…" : "Show professor"}
+          <button type="button" className="btn compact primary" onClick={() => void share()} disabled={sending}>
+            {sending ? "Sending" : "Show the tutor"}
           </button>
-          <button type="button" className="ghost small" onClick={onClose}>
-            <IconCheck size={13} /> Done
+          <button type="button" className="btn compact quiet" onClick={onClose}>
+            Done
           </button>
           {status && <span className="annotator-status">{status}</span>}
         </div>
