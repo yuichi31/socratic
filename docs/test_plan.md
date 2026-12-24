@@ -160,6 +160,16 @@ Get `<project_id>` from `curl -s http://127.0.0.1:8000/api/projects`. Expect per
 | 14.8 | `Course` → **Export to Anki (.tsv)**, import in Anki (Basic, tab-separated, allow HTML) | One note per card, tagged `socratic::<deck>` |
 | 14.9 | `uv run python scripts/deck_eval.py --topics btree-indexes` | `data/deck_eval/<timestamp>/report.md` with a score and `index.html` showing every slide |
 
+## 15. Live slides and the knowledge map
+
+| # | Do | Expect |
+|---|---|---|
+| 15.1 | Open a slide with a curve and a slider; drag the slider, then the point | Curve, labels and numbers follow; ask "why did it do that?" and the tutor knows what you moved |
+| 15.2 | **Draw your guess first**, then draw across the axes | The real curve appears with the gap shaded; the tutor says where you were off and asks why, without giving the reason |
+| 15.3 | Type "show me 10%" on a slide with a rate | The slider moves at once and the tutor says what changed |
+| 15.4 | Home → **What you know** (two or more topics) | Topics as islands, ideas filled by how well you know them, links between topics with a reason; "Quiz me on this" opens the lesson on that slide and asks |
+| 15.5 | Ask a question back instead of answering | It is answered, and not marked wrong |
+
 ## Reporting back
 
 For each failed step, record:
