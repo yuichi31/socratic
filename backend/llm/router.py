@@ -6,7 +6,7 @@ On top of routing, every call gets:
   * retries with jittered backoff on ``TransientProviderError`` and timeouts
     (``Settings.model_max_retries``). A stream is only retried if it failed
     before yielding anything, so text is never duplicated;
-  * on the free tier, a stand-in while a model is out of allowance (``Settings.stand_in_for``): for the rest
+  * on the free tier, a stand-in while a model is out of allowance (``Settings.stand_ins_for``): for the rest
     of the day once its daily quota is gone, and for a conversation also through a per-minute limit, because
     the student would otherwise sit and wait;
   * a telemetry record (tokens, cost, latency, attempts), when a
@@ -22,7 +22,7 @@ import random
 import time
 from typing import Any, AsyncIterator, Awaitable, Callable, Optional, Sequence
 
-from backend.config import ROLES, Role, Settings
+from backend.config import ROLES, Role, Settings, ThinkingLevel
 from backend.llm.providers.base import (
     BaseLLMProvider, ProviderError, QuotaExhaustedError, RateLimitedError, TransientProviderError,
 )
@@ -54,6 +54,19 @@ class ModelCallError(ProviderError):
         self.retryable = retryable
 
 
+BACKGROUND_ROLES = frozenset({"author", "deep_grader", "qa_vision", "scribe_fast"})  # nobody waits on their next word
+MAX_RATE_PAUSE_S = 70.0
+
+
+def pause_seconds(role: Role, error: ProviderError, attempt: int) -> float:
+    """How long to wait before trying again. A full minute's allowance comes back when the vendor says it does: work in
+    the background waits for that instead of using up its retries on calls that can't succeed."""
+    ready = getattr(error, "retry_after", None) if isinstance(error, RateLimitedError) else None
+    if ready is not None and role in BACKGROUND_ROLES:
+        return min(ready + random.uniform(0.5, 3.0), MAX_RATE_PAUSE_S)
+    return backoff_seconds(attempt)
+
+
 def backoff_seconds(attempt: int) -> float:
     """Delay before retry number ``attempt`` (1-based): ~0.6 s, ~1.2 s, ~2.4 s ... capped at 8 s."""
     return min(0.6 * 2 ** (attempt - 1), 8.0) + random.uniform(0, 0.3)
@@ -80,13 +93,26 @@ class ModelRouter:
         model = self.settings.model_for(role)
         if not model:
             raise RoutingError(f"no model configured for role {role!r} (set {role.upper()}_MODEL)")
-        if self._resting.get(model, 0.0) > time.monotonic():
-            model = self.settings.stand_in_for(model) or model
+        if self._is_resting(model):
+            model = self._stand_in(model) or model
         return self._provider(self.settings.provider_for(role)), model
+
+    def _thinking(self, role: Role, model: str) -> ThinkingLevel:
+        """A last-resort stand-in answers a conversation without thinking first: the small ones sometimes send their
+        thoughts as the reply."""
+        if role not in BACKGROUND_ROLES and model in self.settings.stand_ins_for(self.settings.cheap_model):
+            return "minimal"
+        return self.settings.thinking_for(role)
+
+    def _is_resting(self, model: str) -> bool:
+        return self._resting.get(model, 0.0) > time.monotonic()
+
+    def _stand_in(self, model: str) -> Optional[str]:
+        return next((m for m in self.settings.stand_ins_for(model) if not self._is_resting(m)), None)
 
     def _rest(self, model: str, error: ProviderError, default_s: float) -> bool:
         """Take ``model`` out of use until its allowance returns. False when nothing can stand in for it."""
-        stand_in = self.settings.stand_in_for(model)
+        stand_in = self._stand_in(model)
         if stand_in is None:
             return False
         pause = getattr(error, "retry_after", None) or default_s
@@ -142,7 +168,7 @@ class ModelRouter:
                         tools=tools,
                         tool_choice=tool_choice,
                         response_schema=response_schema,
-                        thinking_level=self.settings.thinking_for(role),
+                        thinking_level=self._thinking(role, model),
                         grounded=grounded,
                         code_execution=code_execution,
                     ),
@@ -172,7 +198,7 @@ class ModelRouter:
                 return response
             if attempts > self.settings.model_max_retries:
                 raise self._give_up(role, model, start, attempts, purpose, error)
-            await self._sleep(backoff_seconds(attempts))
+            await self._sleep(pause_seconds(role, error, attempts))
 
     async def stream(
         self,
@@ -196,7 +222,7 @@ class ModelRouter:
                 system=system,
                 tools=tools,
                 tool_choice=tool_choice,
-                thinking_level=self.settings.thinking_for(role),
+                thinking_level=self._thinking(role, model),
             ).__aiter__()
             try:
                 while True:

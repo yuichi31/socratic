@@ -265,6 +265,25 @@ async def test_free_tier_uses_the_stand_in_for_the_rest_of_the_day(settings):
     assert [r.model for r in mock.requests] == ["mock-teacher", settings.cheap_model, settings.cheap_model]
 
 
+async def test_when_the_stand_in_runs_out_too_the_next_one_takes_over(settings):
+    out = translate_error(_api_429(PER_DAY))
+    mock = MockProvider().push(_raise(out), _raise(out), reply("still here"), reply("and again"), _raise(out))
+    router = _free_router(settings, mock)
+    assert (await router.generate("author", MSG)).text == "still here"
+    assert (await router.generate("author", MSG)).text == "and again"
+    assert [r.model for r in mock.requests[1:]] == [settings.cheap_model, settings.free_stand_ins, settings.free_stand_ins]
+    assert mock.requests[-1].thinking_level == settings.thinking_for("author")
+    with pytest.raises(QuotaExhaustedError):  # nothing left: say so instead of going round in circles
+        await router.generate("author", MSG)
+
+
+async def test_a_last_resort_talks_without_thinking_first(settings):
+    out = translate_error(_api_429(PER_DAY))
+    mock = MockProvider().push(_raise(out), _raise(out), reply("Hello."))
+    await _free_router(settings, mock).generate("teacher_fast", MSG)
+    assert mock.requests[-1].thinking_level == "minimal"
+
+
 async def test_paid_keys_never_switch_models_silently(settings):
     mock = MockProvider().push(_raise(translate_error(_api_429(PER_DAY))), reply("never"))
     with pytest.raises(QuotaExhaustedError):

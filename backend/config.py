@@ -77,6 +77,8 @@ class Settings(BaseSettings):
     cheap_model: str = "gemini-3.5-flash-lite"
     cheap_thinking_level: ThinkingLevel = "low"
     free_fallback_model: str = "gemini-4-hydrogen"
+    # Free limits are per model, so when one is used up for the day the next takes over. Comma-separated, tried after cheap_model.
+    free_stand_ins: str = "gemini-3.1-flash-lite"
 
     teacher_fast_model: Optional[str] = None
     assessor_fast_model: Optional[str] = None
@@ -188,11 +190,13 @@ class Settings(BaseSettings):
             return "expensive"
         return "free" if self.gemini_free_api_key else "cheap"
 
-    def stand_in_for(self, model: str) -> Optional[str]:
-        """The model to use while ``model`` is out of free-tier allowance. Limits are per model, and the cheap
-        one's is far larger. None outside free mode: paid keys have no such limits, and switching silently would
+    def stand_ins_for(self, model: str) -> list[str]:
+        """The models to use, in order, while ``model`` is out of free-tier allowance. Limits are per model, and the
+        cheap one's is far larger. None outside free mode: paid keys have no such limits, and switching silently would
         change what the user is paying for."""
-        return self.cheap_model if self.free_tier and model != self.cheap_model else None
+        if not self.free_tier:
+            return []
+        return [m for m in dict.fromkeys([self.cheap_model, *(m.strip() for m in self.free_stand_ins.split(","))]) if m and m != model]
 
     @property
     def free_tier(self) -> bool:
