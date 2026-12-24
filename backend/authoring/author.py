@@ -24,7 +24,7 @@ from typing import Optional, Sequence
 from pydantic import BaseModel, Field
 
 from backend.authoring.compute import SlideFacts, facts_brief, facts_only
-from backend.authoring.design import CONTENT_H, SLIDE_W
+from backend.authoring.design import COLORS, CONTENT_H, SLIDE_W
 from backend.authoring.plan import LecturePlan, PlannedSlide
 from backend.llm.router import ModelRouter
 from backend.llm.schemas import ImagePart, TextPart
@@ -51,12 +51,14 @@ DESIGN_BRIEF = f"""CANVAS AND TECHNICAL RULES
   `style="width:{SLIDE_W}px;height:{CONTENT_H}px"` and an outer padding of 44-64px. Nothing may overflow or be clipped.
 - Output an HTML fragment only (no <html>, <head>, <body>). A <style> block is allowed. No <script>, no images,
   no external URLs or fonts.
-- Design tokens (CSS variables already defined): --ink #14171a, --muted #5c6670, --bg #faf9f6, --surface #f2efe9,
-  --line #e0dbd1, --accent #0d6e64 (teal, primary), --accent-soft, --amber #b7791f, --amber-soft, --indigo #4c51bf,
-  --indigo-soft, --rose #c0395a (errors/warnings), --rose-soft; fonts var(--sans), var(--serif) (headlines),
-  var(--mono) (code). Use colour to encode meaning (one colour per idea, consistent across the slide), not decoration.
-- Type scale: headline 36-44px in var(--serif), at most two lines; body 22-28px; diagram labels and table text at
-  least 18px. NOTHING smaller than 18px as rendered.
+- Design tokens (CSS variables already defined): --ink {COLORS["--ink"]}, --muted {COLORS["--muted"]}, --bg {COLORS["--bg"]}, --surface {COLORS["--surface"]},
+  --line {COLORS["--line"]}, --accent {COLORS["--accent"]} (blue, the main idea), --accent-soft, --amber {COLORS["--amber"]}, --amber-soft,
+  --indigo {COLORS["--indigo"]} (a green, for a second idea), --indigo-soft, --rose {COLORS["--rose"]} (errors/warnings), --rose-soft,
+  --mark {COLORS["--mark"]} (a highlighter: put it behind at most ONE phrase or number per slide, the one to remember, with
+  --ink text); fonts var(--sans), var(--serif) (headlines), var(--mono) (code). Use colour to encode meaning (one
+  colour per idea, consistent across the slide), not decoration.
+- Type scale: headline 46-54px in var(--serif), at most two lines; body 26-32px; diagram labels and table text at
+  least 20px. NOTHING smaller than 20px as rendered. No tracked-out capitals and no label line above the headline.
 - SVG text scales with the viewBox. Make each <svg>'s viewBox the same size, in px, as the box it is drawn in
   (for example width:700px;height:420px with viewBox="0 0 700 420"), so font-size="20" renders at 20px.
 - Diagrams, flows, timelines, plots, architecture: inline <svg> with a viewBox, sized by CSS to fill their region.
@@ -74,7 +76,7 @@ DESIGN PRINCIPLES
   calm clarity, intuition, and orientation over cramming details.
 - No template. Choose the layout this content needs: a welcoming big-picture opener, a chapter transition card with
   a guiding question, a large diagram with callouts, a two-column comparison, a simple toy example before general
-  rules, a timeline, a summary card deck... Vary the composition from slide to slide.
+  rules, a timeline, a recap built around one strong picture... Vary the composition from slide to slide.
 - Balanced, readable canvas: aim for ~45-70% visual/content balance on core teaching slides and ~35-55% on intro,
   overview, section_intro, and summary slides. Leave clean whitespace so the slide is easy to scan and feels calm,
   not crammed.
@@ -83,6 +85,12 @@ DESIGN PRINCIPLES
   the progression. Keep running prose concise (~55-70 words max outside diagrams).
 - Socratic scaffolding: on buildup slides, a small 'Pause & think' callout with one guiding question supports the
   Socratic method before the next slide reveals the answer.
+- One picture leads. Give the main diagram, plot, table or worked line about two thirds of the canvas, drawn large
+  directly on the page, and let the text sit beside or under it. The composition reaches the bottom of the box: no
+  empty band taller than about 140px anywhere.
+- Boxes are rare. Use one only for a thing that really is separate (a rule to keep, a warning). Never lay out a slide
+  as a row of similar cards; use position, type size, a line or a table instead.
+- Don't repeat the page number, chapter name or deck title: the shell's footer already has them.
 - Clear hierarchy: one focal point, then supporting detail; align to a grid; generous, consistent gaps (24-40px).
 """
 
@@ -102,7 +110,7 @@ ROLE_IDEAS = {
     "section_intro": "Calm chapter transition: briefly recap where we just came from, state what this chapter solves "
     "in plain English, and leave a 'Pause & think' Socratic question to frame the coming slides.",
     "summary": "Calm end-of-chapter breathing room: 3-4 crisp takeaways connecting the main pieces, with one practical "
-    "rule-of-thumb box.",
+    "rule of thumb.",
     "worked_example": "Step-by-step with simple, round numbers; show each intermediate result clearly; highlight the "
     "final answer and what it means in practice.",
     "misconception": "Myth vs reality: the tempting wrong belief, why it is tempting, a clear counter-example that "

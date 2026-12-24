@@ -45,8 +45,9 @@ from typing import AsyncIterator, Optional, Sequence, Union
 
 from backend.agents.context import TurnContext, update_whiteboard, user_message
 from backend.agents.directives import directive_text
-from backend.agents.policy import Transition, apply_assessment, next_mode_after_reply
+from backend.agents.policy import Transition, apply_assessment, help_directive, next_mode_after_reply
 from backend.agents.sentences import SentenceSplitter
+from backend.agents.style import disabled_tools
 from backend.agents.tools import ASSESS, CALIBRATE, ToolExecutor, parse_args, tool_definitions
 from backend.curriculum.progress import record_concept_evidence, record_misconception
 from backend.jobs.registry import JobRegistry
@@ -67,7 +68,7 @@ from backend.llm.schemas import (
 )
 from backend.state.manager import StateManager
 from backend.state.models import (
-    MAX_RECENT_TURNS, Assessment, ExtraSlide, ProjectState, SessionState, SlideAnnotation, TutorMode,
+    MAX_RECENT_TURNS, Assessment, ExtraSlide, HelpKind, ProjectState, SessionState, SlideAnnotation, TutorMode,
 )
 
 MAX_REPLY_STEPS = 4
@@ -173,6 +174,7 @@ class TeacherAgent:
         covered_slides: Optional[Sequence[int]] = None,
         turn_id: Optional[str] = None,
         on_screen_extra: Optional[ExtraSlide] = None,
+        help_kind: Optional[HelpKind] = None,
     ) -> AsyncIterator[TurnEvent]:
         session = session_state
         turn_id = turn_id or f"turn_{uuid.uuid4().hex[:10]}"
@@ -193,9 +195,12 @@ class TeacherAgent:
         )
 
         finished = False
-        before = (session.mode, session.probe_attempts)
+        before = (session.mode, session.probe_attempts, session.hints_given)
         try:
-            if session.mode == TutorMode.SOCRATIC_PROBE:
+            if help_kind is not None:
+                # A request for help, not an answer: nothing to assess.
+                turn.result.directive = help_directive(session, help_kind)
+            elif session.mode == TutorMode.SOCRATIC_PROBE:
                 await self._assessment_phase(turn)
             async for sentence in self._reply_phase(turn):
                 yield sentence
@@ -204,7 +209,7 @@ class TeacherAgent:
             if not turn.spoken:
                 # Nothing was said: forget the turn so a retry starts clean.
                 turn.result.failed = True
-                session.mode, session.probe_attempts = before
+                session.mode, session.probe_attempts, session.hints_given = before
                 session.last_whiteboard_hash, session.last_whiteboard_summary = before_wb
                 session.active_turn_id = None
             raise
@@ -278,12 +283,16 @@ class TeacherAgent:
 
     async def _reply_phase(self, turn: _Turn) -> AsyncIterator[Union[SentenceEvent, SlideAnnotationEvent, SlideChangeEvent]]:
         tools = tool_definitions(exclude=frozenset({ASSESS}))
+        off = disabled_tools(turn.ctx.session.style)
+        tools = [t for t in tools if t.name not in off]
         pending_annotations: list[SlideAnnotation] = []
         pending_slides: list[int] = []
 
         def handle(call: ToolCallPart) -> dict:
             if call.name == ASSESS:
                 return {"status": "error", "error": "assessment already recorded this turn"}
+            if call.name in off:
+                return {"status": "error", "error": "the student has turned this off"}
             outcome = self.tools.execute(call, turn.ctx.project, turn.ctx.session)
             if call.name == CALIBRATE and outcome.get("status") == "calibrated":
                 turn.result.calibrated = True
@@ -303,12 +312,14 @@ class TeacherAgent:
         for step in range(MAX_REPLY_STEPS):
             choice: ToolChoice = "none" if step == MAX_REPLY_STEPS - 1 else "auto"
             splitter = SentenceSplitter()
-            parser = CadenceParser() if not turn.spoken and turn.result.cadence is None else None
+            # Until something is spoken, any step may open with a tag: a step that only calls tools comes first
+            # when the tutor draws on the slide before talking.
+            parser = CadenceParser() if not turn.spoken else None
             message: Optional[CanonicalMessage] = None
             async for event in self._stream(turn, turn.result.directive, tools, choice):
                 if isinstance(event, TextDelta):
                     chunk = parser.feed(event.text) if parser is not None else event.text
-                    if parser is not None and parser.cadence and turn.result.cadence is None:
+                    if parser is not None and parser.cadence:
                         turn.result.cadence = parser.cadence
                     if chunk:
                         turn.in_flight += chunk
@@ -328,9 +339,9 @@ class TeacherAgent:
                 raise ProviderError("provider stream ended without a final ModelResponse")
             if parser is not None:
                 parsed, message = self._strip_message_cadence(message)
-                if parsed and turn.result.cadence is None:
+                if parsed:
                     turn.result.cadence = parsed
-            if turn.result.cadence is None:
+            if turn.result.cadence is None and turn.spoken:
                 turn.result.cadence = fallback_cadence
             turn.messages.append(message)
             turn.in_flight = ""
@@ -353,6 +364,8 @@ class TeacherAgent:
         if new_mode != TutorMode.SOCRATIC_PROBE:
             session.probe_attempts = 0
         session.mode = new_mode
+        if result.directive != "HINT":
+            session.hints_given = 0  # the question the hints belonged to is no longer the open one
         # Stored history never keeps image bytes; the next turn attaches fresh ones.
         trimmed = trim_and_sanitize_turns(session.recent_turns + turn.messages, MAX_RECENT_TURNS)
         session.recent_turns = [strip_images(m) for m in trimmed]

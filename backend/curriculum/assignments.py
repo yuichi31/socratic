@@ -1,4 +1,4 @@
-"""Generate chapter checkpoints, recap quizzes and the final exam.
+"""Generate chapter checkpoints, recap quizzes, one-question quick checks and the final exam.
 
 The model fills a flat item schema; ``build_items`` turns that into validated
 AssignmentItems, drops malformed ones, orders them by difficulty, and checks
@@ -8,12 +8,14 @@ the mix the spec asks for. Structural rules live here, not in the prompt.
 from __future__ import annotations
 
 import copy
+import random
 import uuid
 from datetime import datetime, timezone
-from typing import Optional, Sequence
+from typing import Literal, Optional, Sequence
 
 from pydantic import BaseModel, Field, ValidationError
 
+from backend.config import Role
 from backend.curriculum import prompts
 from backend.curriculum.models import Assignment, AssignmentItem, Blank
 from backend.ingestion.slides import Slide
@@ -27,6 +29,10 @@ MAX_ITEMS = 6
 MIN_RECAP_ITEMS, MAX_RECAP_ITEMS = 5, 10
 MAX_EXAM_MISCONCEPTIONS = 3
 MAX_CHAPTER_CHARS = 8000
+_rng = random.Random()
+QUICK_CHECK_ROLE: Role = "teacher_fast"  # the student is waiting for this one: speed over depth
+
+QuickCheckKind = Literal["mcq", "short_answer"]
 
 
 class GeneratedBlank(BaseModel):
@@ -136,6 +142,21 @@ def build_items(
     return items[:max_items], dropped
 
 
+def shuffle_options(item: AssignmentItem, rng: random.Random) -> AssignmentItem:
+    """The same question with its options in random order. Models put the right one first far too often, and
+    asking them to vary it doesn't help (seen live: 4 of 5)."""
+    if item.kind != "mcq" or item.correct is None:
+        return item
+    order = list(range(len(item.options)))
+    rng.shuffle(order)
+    return item.model_copy(update={
+        "options": [item.options[i] for i in order],
+        "explanations": [item.explanations[i] for i in order],
+        "option_misconceptions": [item.option_misconceptions[i] for i in order],
+        "correct": order.index(item.correct),
+    })
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -211,6 +232,32 @@ async def generate_recap(
     )
 
 
+async def generate_quick_check(
+    router: ModelRouter, project: ProjectState, chapter: Optional[SyllabusNode], slides: Sequence[Slide],
+    first: int, last: int, kind: QuickCheckKind = "mcq",
+) -> Assignment:
+    """One question on slides ``first..last``, for a card in the conversation. Works without an outline too."""
+    chapter_id = chapter.chapter_id if chapter else None
+    title = chapter.title if chapter else project.title or project.project_id
+    misconceptions = [f"{m.concept}: {m.description}" for m in project.open_misconceptions if m.chapter_id == chapter_id]
+    previous = [i.prompt for a in project.assignments if a.chapter_id == chapter_id for i in a.items]
+    prompt = prompts.quick_check_prompt(
+        title, chapter.depth if chapter else project.target_depth or "intuition", first, last, kind,
+        chapter.key_concepts if chapter else [], recap_text(slides, first, last), misconceptions, previous,
+    )
+    items = await _generate_items(router, prompt, {kind}, max_items=1, min_items=1, schema=RECAP_SCHEMA,
+                                  role=QUICK_CHECK_ROLE)
+    return Assignment(
+        assignment_id=f"qck_{uuid.uuid4().hex[:8]}",
+        kind="quick_check",
+        chapter_id=chapter_id,
+        slide_range=(first, last),
+        title="Quick check",
+        items=items,
+        created_at=_now(),
+    )
+
+
 async def generate_exam(router: ModelRouter, project: ProjectState) -> Assignment:
     chapters = "\n".join(f"- {c.title}: {c.summary} (key terms: {', '.join(c.key_concepts)})" for c in project.syllabus)
     misconceptions = [f"{m.concept}: {m.description}" for m in project.open_misconceptions][:MAX_EXAM_MISCONCEPTIONS]
@@ -229,16 +276,17 @@ async def generate_exam(router: ModelRouter, project: ProjectState) -> Assignmen
 
 async def _generate_items(
     router: ModelRouter, prompt: str, allowed: set[str], max_items: int = MAX_ITEMS, min_items: int = MIN_ITEMS,
-    schema: dict = SCHEMA,
+    schema: dict = SCHEMA, role: Role = "deep_grader",
 ) -> list[AssignmentItem]:
     try:
         generated = await generate_json(
-            router, "deep_grader", [TextPart(text=prompt)], schema, GeneratedAssignment,
+            router, role, [TextPart(text=prompt)], schema, GeneratedAssignment,
             system=prompts.CURRICULUM_SYSTEM, purpose="curriculum.assignment",
         )
     except StructuredOutputError as exc:
         raise AssignmentGenerationError(str(exc)) from exc
     items, dropped = build_items(generated.items, allowed, max_items)
+    items = [shuffle_options(item, _rng) for item in items]
     if len(items) < min_items:
         raise AssignmentGenerationError(f"only {len(items)} usable items ({'; '.join(dropped) or 'none dropped'})")
     return items

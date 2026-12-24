@@ -39,7 +39,7 @@ import base64
 import logging
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Awaitable, Callable, Optional
 
 from pydantic import BaseModel
@@ -51,7 +51,9 @@ from backend.llm.router import ModelCallError
 from backend.services import Services
 from backend.speech.base import SpeechError
 from backend.speech.cadence import VALID_VOICES, style_for_cadence
-from backend.state.models import Diagram, ExtraSlide, NotesMode, ProjectState, SessionState, TutorMode
+from backend.state.models import (
+    Diagram, ExtraSlide, HelpKind, NotesMode, ProjectState, SessionState, TutorMode, TutorStyle,
+)
 from backend.telemetry import TurnTimings, tag
 from backend.voice import protocol as p
 from backend.voice.timeline import SpokenTimeline
@@ -62,6 +64,11 @@ log = logging.getLogger(__name__)
 Send = Callable[[BaseModel], Awaitable[None]]
 RENDER_TIMEOUT_S = 30
 CLOSE_TIMEOUT_S = 40  # final notes + summary when the session ends
+HELP_TEXT: dict[str, str] = {  # what a help request looks like in the transcript and the model's history
+    "hint": "Can I have a hint?",
+    "explain": "Just explain it to me.",
+}
+MAX_NOTICE_CHARS = 200
 RECAP_LEAD_SLIDES = 1  # start writing a recap this many slides before its breakpoint
 
 
@@ -90,6 +97,13 @@ def _one_line(slide) -> Optional[str]:
     return text[:120] if text else None
 
 
+def _first_sentence(exc: Exception) -> str:
+    """Vendor errors run to a paragraph of links; the student gets the first sentence, the log gets it all."""
+    text = " ".join(str(exc).split()) or type(exc).__name__
+    head = text.split(". ")[0].rstrip(".")
+    return (head if len(head) <= MAX_NOTICE_CHARS else head[: MAX_NOTICE_CHARS - 1] + "…") + "."
+
+
 class VoiceSession:
     def __init__(self, services: Services, project: ProjectState, session: SessionState, send: Send) -> None:
         self.services = services
@@ -104,6 +118,7 @@ class VoiceSession:
         self._whiteboard_summary: Optional[str] = None
         self._tts_broken = False
         self._turn_tts_failed = False
+        self._tts_pause_told = False
         self._renders: dict[tuple[str, int], asyncio.Future] = {}
         self._log: list[LogLine] = []  # the whole session's conversation, for notes and the summary
         self._noted_upto = 0  # _log index of the first line the Scribe hasn't seen
@@ -114,6 +129,8 @@ class VoiceSession:
         self._deck_outline: Optional[str] = None
         self._voice: Optional[str] = None
         self._auto_flip: bool = False
+        self._speak_replies: bool = True
+        self._write_recaps: bool = True
         self._notes_mode: NotesMode = project.notes_mode
         self._recaps_requested: set[tuple[str, int, int]] = set()
 
@@ -265,9 +282,30 @@ class VoiceSession:
         self._voice = voice
         self._tts_broken = False
 
-    async def on_preferences(self, auto_flip: Optional[bool] = None, notes_mode: Optional[NotesMode] = None) -> None:
+    async def on_help(self, kind: HelpKind) -> None:
+        """A hint, or the explanation, instead of an answer. The turn skips the assessment (see ``policy``)."""
+
+        async def request(turn_id: str) -> str:
+            return HELP_TEXT[kind]
+
+        await self._begin_turn(request, help_kind=kind)
+
+    async def on_preferences(
+        self,
+        auto_flip: Optional[bool] = None,
+        notes_mode: Optional[NotesMode] = None,
+        speak: Optional[bool] = None,
+        recaps: Optional[bool] = None,
+        style: Optional[TutorStyle] = None,
+    ) -> None:
         if auto_flip is not None:
             self._auto_flip = bool(auto_flip)
+        if speak is not None:
+            self._speak_replies = speak
+        if recaps is not None:
+            self._write_recaps = recaps
+        if style is not None:
+            self.session.style = style
         if notes_mode is not None:
             self._notes_mode = notes_mode
             self.project.notes_mode = notes_mode
@@ -359,7 +397,10 @@ class VoiceSession:
 
     # turn pipeline
 
-    async def _begin_turn(self, get_text: Callable[[str], Awaitable[Optional[str]]], announce: bool = True) -> None:
+    async def _begin_turn(
+        self, get_text: Callable[[str], Awaitable[Optional[str]]], announce: bool = True,
+        help_kind: Optional[HelpKind] = None,
+    ) -> None:
         """Start a turn as a background task. ``announce=False`` skips echoing the
         user text as a transcript line (for turns the app starts, like a debrief)."""
         if self._task and not self._task.done():
@@ -371,9 +412,11 @@ class VoiceSession:
         self._turn_start = time.perf_counter()
         self._timings = TurnTimings(session_id=self.session.session_id, project_id=self.session.project_id,
                                     turn_id=turn_id)
-        self._task = asyncio.create_task(self._run_turn(turn_id, get_text, announce))
+        self._task = asyncio.create_task(self._run_turn(turn_id, get_text, announce, help_kind))
 
-    async def _run_turn(self, turn_id: str, get_text, announce: bool = True) -> None:
+    async def _run_turn(
+        self, turn_id: str, get_text, announce: bool = True, help_kind: Optional[HelpKind] = None
+    ) -> None:
         timings = self._timings
         text: Optional[str] = None
         with tag(session_id=self.session.session_id, project_id=self.session.project_id, turn_id=turn_id):
@@ -384,7 +427,7 @@ class VoiceSession:
                 self._refresh_project()  # pick up outline / grading changes made over REST
                 if announce:
                     await self.send(p.TranscriptMessage(turn_id=turn_id, text=text))
-                await self._generate_and_speak(turn_id, text)
+                await self._generate_and_speak(turn_id, text, help_kind)
             except asyncio.CancelledError:
                 if timings is not None:
                     timings.interrupted = True
@@ -409,7 +452,7 @@ class VoiceSession:
             return None
         return transcript.text
 
-    async def _generate_and_speak(self, turn_id: str, user_text: str) -> None:
+    async def _generate_and_speak(self, turn_id: str, user_text: str, help_kind: Optional[HelpKind] = None) -> None:
         idx = self.session.current_slide_index
         slide = self.services.slides.get(self.session.user_id, self.session.project_id, idx)
         prev_slide = self.services.slides.get(self.session.user_id, self.session.project_id, idx - 1) if idx > 0 else None
@@ -446,6 +489,7 @@ class VoiceSession:
                     deck_outline=deck_outline,
                     covered_slides=covered,
                     turn_id=turn_id,
+                    help_kind=help_kind,
                 ):
                     if isinstance(event, SentenceEvent):
                         emitted_any = True
@@ -469,6 +513,15 @@ class VoiceSession:
         async def speak() -> None:
             while (sentence := await queue.get()) is not None:
                 await self._speak(turn_id, sentence)
+                if self.services.settings.speech_batching:
+                    break
+            else:
+                return
+            rest: list[SentenceEvent] = []
+            while (sentence := await queue.get()) is not None:
+                rest.append(sentence)
+            if rest:
+                await self._speak(turn_id, replace(rest[0], text=" ".join(s.text for s in rest)))
 
         try:
             await asyncio.gather(produce(), speak())
@@ -487,14 +540,14 @@ class VoiceSession:
         self._log.append(LogLine(turn_id, "Tutor", result.reply_text, slide_index=current_idx))
         await self.send(
             p.TurnEnd(turn_id=turn_id, mode=self.session.mode, probe_attempts=self.session.probe_attempts,
-                      tool_calls=result.tool_calls)
+                      tool_calls=result.tool_calls, assessment=result.assessment)
         )
         self._turns_since_notes += 1
         if self._turns_since_notes >= NOTES_EVERY_TURNS:
             self._take_notes(self.session.active_chapter_id, slide_index=current_idx)
 
     async def _speak(self, turn_id: str, sentence: SentenceEvent) -> None:
-        if self._tts_broken or self._turn_tts_failed:
+        if not self._speak_replies or self._tts_broken or self._turn_tts_failed:
             return
         try:
             style = style_for_cadence(sentence.cadence, self.services.settings.tts_style)
@@ -510,12 +563,17 @@ class VoiceSession:
                                    data=base64.b64encode(chunk.pcm).decode("ascii"))
                 )
         except Exception as exc:
+            log.warning("TTS unavailable: %s", exc)
             if isinstance(exc, SpeechError) and exc.retryable:
                 self._turn_tts_failed = True
+                first_time, self._tts_pause_told = not self._tts_pause_told, True
+                if not first_time:
+                    return  # said once per session: the text is on screen either way
+                notice = "The voice hit a rate limit, so this reply is text only. It comes back by itself."
             else:
                 self._tts_broken = True  # don't retry permanently misconfigured TTS
-            log.warning("TTS unavailable: %s", exc)
-            await self.send(p.ErrorMessage(message=f"Speech output unavailable, showing text only: {exc}"))
+                notice = f"The voice isn't available, so replies are text only. {_first_sentence(exc)}"
+            await self.send(p.ErrorMessage(message=notice))
 
     # scribe
 
@@ -540,6 +598,8 @@ class VoiceSession:
 
     def _prepare_recap(self, index: int) -> None:
         """Start writing the recap for the span the student is finishing (once per span, in the background)."""
+        if not self._write_recaps:
+            return
         found = recap_span(self.project, index)
         if found is None:
             return
@@ -603,9 +663,9 @@ class VoiceSession:
     @staticmethod
     def _explain(exc: Exception) -> str:
         if isinstance(exc, ModelCallError):
-            return f"The tutor couldn't answer: {exc}"
+            return f"The tutor couldn't answer. {_first_sentence(exc)}"
         if isinstance(exc, SpeechError):
-            return f"Couldn't understand the recording: {exc}"
+            return f"The recording couldn't be understood. {_first_sentence(exc)}"
         return str(exc) or type(exc).__name__
 
     async def _send_stats(self, timings: Optional[TurnTimings]) -> None:

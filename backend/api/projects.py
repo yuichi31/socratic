@@ -36,6 +36,7 @@ from backend.authoring.persist import (
 )
 from backend.authoring.pipeline import Progress, brief_from_plan, build_deck, chapters_from_plan
 from backend.authoring.plan import LectureLength, LecturePlan
+from backend.authoring.plan_prompts import request_with_student
 from backend.authoring.render import RendererUnavailable
 from backend.authoring.tracker import contiguous_prefix
 from backend.ingestion import IngestionError, LibreOfficeNotFound, convert_pptx_to_pdf, ingest_pdf, merge_pdfs
@@ -129,6 +130,7 @@ class GenerateProjectRequest(BaseModel):
     title: Optional[str] = Field(default=None, max_length=120)
     depth: Depth = "intuition"
     length: LectureLength = "medium"  # short 5-10 slides, medium 10-20, long 20-30
+    student: str = Field(default="", max_length=4000)  # what the opening conversation learned (api/intake.py)
 
 
 class GenerationStarted(BaseModel):
@@ -202,8 +204,8 @@ def _heuristic_title(slides, filenames: list[str]) -> str:
             line = " ".join(raw_line.split()).strip(" -|•·:")
             if 4 <= len(line) <= 64 and any(ch.isalpha() for ch in line):
                 return line
-    stems = [Path(n).stem.strip() for n in filenames if Path(n).stem.strip()]
-    return (" & ".join(stems)[:64] or "Untitled Topic")
+    stems = [s for s in (Path(n).stem.strip() for n in filenames) if s and not re.sub(r"[\s_\-]+", "", s).isdigit()]
+    return (" & ".join(stems)[:64] or "Untitled deck")
 
 
 async def _llm_suggest_title(svc: Services, slides, filenames: list[str]) -> Optional[str]:
@@ -431,7 +433,7 @@ async def generate_project(body: GenerateProjectRequest, request: Request):
             with tag(project_id=project_id):
                 async with renderer as r:
                     deck = await build_deck(
-                        svc.router, r, prompt=prompt, notes=notes, depth=body.depth, length=body.length,
+                        svc.router, r, prompt=request_with_student(prompt, body.student), notes=notes, depth=body.depth, length=body.length,
                         parallel=svc.settings.deck_parallel,
                         progress=lambda p: svc.generations.progress(generation_id, p),
                         on_plan=on_plan, on_slide=on_slide,
@@ -482,6 +484,7 @@ def _open_generated(svc: Services, project_id: str, plan, body: GenerateProjectR
         def apply(p: ProjectState) -> None:
             p.title = title
             p.target_depth = body.depth
+            p.baseline = body.student.strip()
             p.brief = brief_from_plan(plan)
             p.syllabus = chapters_from_plan(plan, body.depth)
             if notes:
@@ -570,7 +573,7 @@ def upload_project(
         raise HTTPException(422, str(exc))
 
     custom_title = (title or "").strip() or None
-    initial_title = custom_title or Path(filenames[0]).stem or "Untitled Topic"
+    initial_title = custom_title or Path(filenames[0]).stem or "Untitled deck"
     project_id = _slug(custom_title or filenames[0])
     svc.state.create_project(project_id, USER_ID, title=initial_title)
     try:

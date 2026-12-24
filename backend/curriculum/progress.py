@@ -227,12 +227,31 @@ def existing_recap(project: ProjectState, chapter_id: str, first: int, last: int
     )
 
 
+def existing_quick_check(project: ProjectState, first: int, last: int, open_only: bool = False) -> Optional[Assignment]:
+    """The latest quick check on slides ``first..last``; with ``open_only``, only one still to be answered."""
+    return next(
+        (a for a in reversed(project.assignments)
+         if a.kind == "quick_check" and a.slide_range == (first, last) and (a.status == "open" or not open_only)),
+        None,
+    )
+
+
+MIN_QUICK_CHECKS_FOR_MASTERY = 3  # one or two single questions say too little about a whole chapter
+
+
 def chapter_mastery_evidence(project: ProjectState, graded: Assignment) -> Optional[float]:
     """The score that counts toward chapter mastery after ``graded``, or None if it doesn't count yet.
 
     A checkpoint covers the whole chapter, so it counts as is. A recap covers one span, so the chapter only
-    counts once its last span is graded, as the mean of each span's latest graded recap.
+    counts once its last span is graded, as the mean of each span's latest graded recap. Quick checks are single
+    questions: they count, as their mean, once there are MIN_QUICK_CHECKS_FOR_MASTERY of them.
     """
+    if graded.kind == "quick_check":
+        done = [a for a in project.assignments
+                if a.kind == "quick_check" and a.chapter_id == graded.chapter_id and a.status == "graded"]
+        if len(done) < MIN_QUICK_CHECKS_FOR_MASTERY:
+            return None
+        return sum(a.score or 0.0 for a in done) / len(done)
     if graded.kind != "recap":
         return graded.score
     chapter = project.chapter(graded.chapter_id) if graded.chapter_id else None

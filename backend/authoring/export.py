@@ -13,28 +13,13 @@ import json
 import re
 from typing import Callable, Optional, Sequence
 
-from backend.authoring.design import BASE_CSS, SLIDE_H, SLIDE_W, TOKENS_CSS, sanitize_fragment
+from backend.authoring.design import BASE_CSS, COLORS, SLIDE_H, SLIDE_W, TOKENS_CSS, sanitize_fragment
 from backend.authoring.slide_build import MAX_FOOTER_TITLE
 from backend.ingestion.slides import Slide
 from backend.state.models import ProjectState
 from backend.storage.base import StorageBackend
 
 _SVG_TOKEN = re.compile(r"<svg(?=[\s>])|</svg\s*>", re.I)
-_SVG_COLORS = {
-    "--bg": "#faf9f6",
-    "--surface": "#f2efe9",
-    "--line": "#e0dbd1",
-    "--ink": "#14171a",
-    "--muted": "#5c6670",
-    "--accent": "#0d6e64",
-    "--accent-soft": "#e8f4f2",
-    "--amber": "#b7791f",
-    "--amber-soft": "#fdf3e1",
-    "--indigo": "#4c51bf",
-    "--indigo-soft": "#ebecfb",
-    "--rose": "#c0395a",
-    "--rose-soft": "#fbe9ee",
-}
 _VAR_RE = re.compile(r"var\(\s*(--[a-z0-9-]+)(?:\s*,\s*([^)]+))?\s*\)", re.I)
 
 
@@ -94,8 +79,8 @@ def extract_slide_svg(fragment: str) -> Optional[str]:
 
     def _resolve_var(m: re.Match[str]) -> str:
         name = m.group(1).lower()
-        if name in _SVG_COLORS:
-            return _SVG_COLORS[name]
+        if name in COLORS:
+            return COLORS[name]
         return m.group(0)
 
     open_tag = _VAR_RE.sub(_resolve_var, open_tag)
@@ -209,7 +194,7 @@ body.deck-viewer {{
 }}
 .deck-btn:hover:not(:disabled) {{ background: rgba(255, 255, 255, 0.16); }}
 .deck-btn:disabled {{ opacity: 0.4; cursor: default; }}
-.deck-btn.primary {{ background: #0d6e64; border-color: #0d6e64; color: #fff; font-weight: 600; }}
+.deck-btn.primary {{ background: #ffe45c; border-color: #ffe45c; color: #15181e; font-weight: 600; }}
 .deck-main {{
   flex: 1;
   display: flex;
@@ -246,14 +231,14 @@ body.deck-viewer {{
   line-height: 1.5;
 }}
 .notes-drawer.hidden {{ display: none; }}
-.notes-drawer h2 {{ margin: 0 0 10px; font-size: 15px; color: #9dd6cf; }}
+.notes-drawer h2 {{ margin: 0 0 10px; font-size: 15px; color: #a7b6ff; }}
 .notes-drawer h3 {{ margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #a8b0b8; }}
 .notes-drawer ul {{ margin: 4px 0 0; padding-left: 18px; }}
 .notes-drawer pre {{ white-space: pre-wrap; font-family: inherit; margin: 4px 0 0; color: #d8dee4; }}
 .deck-brief-box {{ margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.12); font-size: 13px; color: #c9cfd6; }}
 @media print {{
   @page {{ size: {SLIDE_W}px {SLIDE_H}px; margin: 0; }}
-  body.deck-viewer {{ background: #faf9f6 !important; display: block !important; }}
+  body.deck-viewer {{ background: #ffffff !important; display: block !important; }}
   .deck-toolbar, .notes-drawer {{ display: none !important; }}
   .deck-main {{ display: block !important; padding: 0 !important; }}
   .deck-stage {{ display: block !important; }}
@@ -342,6 +327,7 @@ body.deck-viewer {{
 }})();
 """
 
+    brief_box = f"<div class='deck-brief-box'><h3>Course brief</h3>{brief_html}</div>" if brief_html else ""
     return (
         "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
         f"<title>{esc_title} — Socratic Slides</title>"
@@ -360,7 +346,7 @@ body.deck-viewer {{
         f"<div id='deck-stage' class='deck-stage'>{''.join(slide_cards)}</div>"
         "<aside id='notes-drawer' class='notes-drawer hidden'>"
         "<div id='slide-notes-body'></div>"
-        f"{f'<div class=\"deck-brief-box\"><h3>Course brief</h3>{brief_html}</div>' if brief_html else ''}"
+        f"{brief_box}"
         "</aside></main>"
         f"<script>{script}</script>"
         "</body></html>"

@@ -24,6 +24,7 @@ from backend.curriculum.progress import (
     MASTERY_THRESHOLD,
     apply_calibration,
     chapter_mastery_evidence,
+    existing_quick_check,
     existing_recap,
     record_concept_evidence,
     recap_span,
@@ -39,6 +40,7 @@ from backend.telemetry import tag
 
 log = logging.getLogger(__name__)
 
+MAX_QUICK_CHECK_SPAN = 6  # slides one question can sensibly cover
 EXAM_CHAPTER = "final_exam"  # chapter_id that exam misconceptions are filed under
 MAX_SUBMISSION_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_SUBMISSION_AUDIO_BYTES = 25 * 1024 * 1024
@@ -147,6 +149,38 @@ class CurriculumService:
 
         def store(p: ProjectState) -> Assignment:
             already = existing_recap(p, chapter.chapter_id, first, last)  # a concurrent request won
+            if already is not None:
+                return already
+            p.assignments.append(assignment)
+            return assignment
+
+        _, stored = self._update(project_id, store)
+        return stored
+
+    async def create_quick_check(
+        self, project_id: str, slide_index: int, since: int, kind: gen.QuickCheckKind = "mcq", fresh: bool = False
+    ) -> Assignment:
+        """One question on the slides taught since the last check (``since..slide_index``), kept inside the
+        current chapter. Idempotent per span, so a reload shows the same card instead of paying for another.
+        ``fresh``: the student asked for another question, so an answered one no longer counts."""
+        project = self._project(project_id)
+        if project.total_slides and not 0 <= slide_index < project.total_slides:
+            raise CurriculumError(f"slide {slide_index} is out of range")
+        chapter = project.chapter_for_slide(slide_index)
+        earliest = max(chapter.slide_range[0] if chapter else 0, slide_index - MAX_QUICK_CHECK_SPAN + 1)
+        first = min(max(since, earliest), slide_index)
+        existing = existing_quick_check(project, first, slide_index, open_only=fresh)
+        if existing is not None:
+            return existing
+        slides = self.s.slides.list(self.user_id, project_id)
+        if not any(first <= s.index <= slide_index and s.text.strip() for s in slides):
+            raise CurriculumError("there is no text on these slides to ask about")
+        with tag(project_id=project_id):
+            assignment = await gen.generate_quick_check(
+                self.s.router, project, chapter, slides, first, slide_index, kind)
+
+        def store(p: ProjectState) -> Assignment:
+            already = existing_quick_check(p, first, slide_index, open_only=fresh)
             if already is not None:
                 return already
             p.assignments.append(assignment)

@@ -21,6 +21,9 @@ Assessment = Literal["correct", "partial", "incorrect", "no_idea"]
 AnnotationKind = Literal["circle", "box", "highlight", "arrow", "callout", "spotlight"]
 AnnotationColor = Literal["teal", "red", "amber", "blue"]
 NotesMode = Literal["auto", "manual"]
+HelpKind = Literal["hint", "explain"]
+
+MAX_ABOUT_CHARS = 600
 
 MAX_RECENT_TURNS = 8
 
@@ -325,6 +328,19 @@ def extras_after(project: ProjectState, index: int) -> list[ExtraSlide]:
 TurnRecord = CanonicalMessage
 
 
+class TutorStyle(BaseModel):
+    """How the student wants to be taught, from the settings page. The defaults are the tutor's normal manner."""
+
+    questioning: Literal["explain", "balanced", "ask"] = "balanced"
+    # Misses in a row before the tutor stops asking and explains; None = ``policy.BREAKER_THRESHOLD``.
+    patience: Optional[int] = Field(default=None, ge=1, le=4)
+    length: Literal["brief", "normal", "detailed"] = "normal"
+    about: str = Field(default="", max_length=MAX_ABOUT_CHARS)
+    slide_marks: bool = True  # the tutor may draw on the slide
+    diagrams: bool = True  # the tutor may make diagrams
+    fact_checks: bool = True  # the tutor may check slide claims on the web
+
+
 class SessionState(BaseModel):
     session_id: str
     project_id: str
@@ -339,4 +355,6 @@ class SessionState(BaseModel):
     pending_events: list[str] = Field(default_factory=list)
     recent_turns: list[TurnRecord] = Field(default_factory=list)
     debrief_assignment_id: Optional[str] = None  # set while in ASSIGNMENT_DEBRIEF
+    style: TutorStyle = Field(default_factory=TutorStyle)
+    hints_given: int = 0  # hints on the question that is open now (each one gives away a little more)
     viewing_extra_id: Optional[str] = None  # the extra slide the student has open, if any (not persisted)

@@ -6,6 +6,8 @@ exhaustively and changed in one place:
 * ``apply_assessment``: the anti-loop circuit breaker. A wrong or "no idea"
   answer moves through PROBE_NARROW (attempt 1) to EXPLAIN_DIRECT (attempt 2,
   breaker trips, counter resets). A correct answer resets the counter.
+* ``help_directive``: the student pressed "hint" or "just tell me". Asking for help is not a wrong answer, so
+  neither one touches the breaker count.
 * ``next_mode_after_reply``: switches between EXPLAIN and SOCRATIC_PROBE
   after each reply.
 
@@ -18,9 +20,10 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
-from backend.state.models import Assessment, SessionState, TutorMode
+from backend.state.models import Assessment, HelpKind, SessionState, TutorMode
 
-BREAKER_THRESHOLD = 2  # misses in a row before the tutor stops quizzing and explains
+BREAKER_THRESHOLD = 2  # misses in a row before the tutor stops quizzing and explains (default; see TutorStyle.patience)
+MAX_HINTS = 3  # hints on one question before the next request gets the explanation
 
 
 @dataclass(frozen=True)
@@ -41,11 +44,23 @@ def apply_assessment(session: SessionState, assessment: Assessment) -> Transitio
 
     session.probe_attempts += 1
     attempt = session.probe_attempts
-    if attempt >= BREAKER_THRESHOLD:
+    if attempt >= (session.style.patience or BREAKER_THRESHOLD):
         session.mode = TutorMode.EXPLAIN
         session.probe_attempts = 0
         return Transition(assessment, "EXPLAIN_DIRECT", tripped=True, attempt=attempt)
     return Transition(assessment, "PROBE_NARROW", tripped=False, attempt=attempt)
+
+
+def help_directive(session: SessionState, kind: HelpKind) -> str:
+    """The directive key for a help request, updating ``hints_given``. Past MAX_HINTS a hint would repeat
+    itself, so the tutor explains instead."""
+    if kind == "hint" and session.hints_given < MAX_HINTS:
+        session.hints_given += 1
+        return "HINT"
+    session.hints_given = 0
+    session.probe_attempts = 0
+    session.mode = TutorMode.EXPLAIN
+    return "EXPLAIN_DIRECT"
 
 
 _SENTENCE = re.compile(r"[^.!?]*[.!?]+[\"')\]]*|[^.!?]+$")
@@ -67,7 +82,7 @@ def next_mode_after_reply(
     """Mode for the next turn, given the reply the tutor just gave.
 
     * A tripped breaker always lands in EXPLAIN.
-    * After PROBE_NARROW the probe continues whatever the wording, so a reply
+    * After PROBE_NARROW or HINT the probe continues whatever the wording, so a reply
       that trails off after its question can't silently reset the counter.
     * EXPLAIN and SOCRATIC_PROBE flip on whether the tutor just asked a question.
     * CALIBRATE ends once ``set_calibration`` succeeded this turn.
@@ -78,7 +93,7 @@ def next_mode_after_reply(
         return TutorMode.EXPLAIN
     if mode == TutorMode.CALIBRATE and calibrated:
         return TutorMode.EXPLAIN
-    if directive == "PROBE_NARROW":
+    if directive in ("PROBE_NARROW", "HINT"):
         return TutorMode.SOCRATIC_PROBE
     if mode in (TutorMode.EXPLAIN, TutorMode.SOCRATIC_PROBE):
         return TutorMode.SOCRATIC_PROBE if asks_question(reply_text) else TutorMode.EXPLAIN

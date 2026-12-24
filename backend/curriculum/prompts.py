@@ -104,6 +104,42 @@ def recap_prompt(
     return "\n".join(lines)
 
 
+QUICK_CHECK_KINDS = {
+    "mcq": "- One `mcq`: 3 or 4 options, exactly one correct (`correct` = its 0-based index; vary its position and "
+    "don't make it the longest). Every wrong option is what a student holding one specific misconception would pick. "
+    "Give, for every option in order, `explanations` (one sentence with the reason itself; never open with "
+    "'Correct' or 'Incorrect', the card already says so) and "
+    "`option_misconceptions` (the wrong belief that leads to it; \"\" for the correct option). `rubric` is \"\".",
+    "short_answer": "- One `short_answer` that a sentence or two can answer: predict, explain why, compute or "
+    "diagnose. `rubric` = the points a full-credit answer makes. Leave `options`, `explanations` and "
+    "`option_misconceptions` empty and set `correct` to -1.",
+}
+
+
+def quick_check_prompt(
+    chapter_title: str, depth: str, first: int, last: int, kind: str, key_concepts: list[str], slide_text: str,
+    misconceptions: list[str], previous_prompts: list[str],
+) -> str:
+    span = f"slide {first + 1}" if first == last else f"slides {first + 1}-{last + 1}"
+    lines = [
+        f"Write exactly 1 question on {span} of \"{chapter_title}\", at {DEPTH_GUIDE.get(depth, depth)} depth. It "
+        "appears as a card in the middle of the lesson, right after the student was taught this.",
+        "Purpose: find out whether the one idea that matters most here has landed, before moving on. Ask them to "
+        "predict or apply it in a small NEW situation with new numbers, not to recall wording. It must be answerable "
+        "in under a minute. The question is at most 45 words; each option at most 18 words.",
+        QUICK_CHECK_KINDS[kind],
+        "- concept: the key concept it tests"
+        + (f", using one of these names if it fits: {', '.join(key_concepts)}." if key_concepts else "."),
+        "Compute every number you use and check it. Only use facts consistent with the slides or standard knowledge.",
+    ]
+    if misconceptions:
+        lines.append("The student showed these misconceptions; test one if it fits:\n- " + "\n- ".join(misconceptions))
+    if previous_prompts:
+        lines.append("Do not repeat these earlier questions:\n- " + "\n- ".join(previous_prompts[-20:]))
+    lines.append(f"\nJust taught:\n{slide_text}")
+    return "\n".join(lines)
+
+
 def exam_prompt(deck_title: str, chapters: str, misconceptions: list[str], depth: str) -> str:
     lines = [
         f"Write the final exam for \"{deck_title}\" at {DEPTH_GUIDE.get(depth, depth)} depth.",

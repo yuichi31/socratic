@@ -1,4 +1,4 @@
-"""REST routes for Phase 2: outline, calibration, depth, checkpoints, recaps, final exam.
+"""REST routes for Phase 2: outline, calibration, depth, checkpoints, recaps, quick checks, final exam.
 
 Thin: validates input, calls CurriculumService, maps its errors to HTTP codes.
 Answers and rubrics never leave the server before grading (``Assignment.public``).
@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from backend.api.projects import USER_ID, services
-from backend.curriculum.assignments import AssignmentGenerationError
+from backend.curriculum.assignments import AssignmentGenerationError, QuickCheckKind
 from backend.curriculum.service import CurriculumError, CurriculumService, InvalidSubmissionError, Submission
 from backend.llm.providers.base import ProviderError
 from backend.llm.structured import StructuredOutputError
@@ -105,6 +105,14 @@ async def create_checkpoint(project_id: str, chapter_id: str, request: Request):
 async def create_recap(project_id: str, request: Request, slide: int = 0):
     """The recap quiz for the span of slides containing ``slide`` (the existing one if already written)."""
     return (await _call(curriculum(request).create_recap(project_id, slide))).public()
+
+
+@router.post("/quick-check", status_code=201)
+async def create_quick_check(
+    project_id: str, request: Request, slide: int, since: int = 0, kind: QuickCheckKind = "mcq", fresh: bool = False
+):
+    """One question on slides ``since..slide``, for a card in the conversation (the existing one if written)."""
+    return (await _call(curriculum(request).create_quick_check(project_id, slide, since, kind, fresh))).public()
 
 
 @router.post("/exam", status_code=201)

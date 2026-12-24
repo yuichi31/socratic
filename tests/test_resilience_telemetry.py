@@ -8,7 +8,7 @@ from google.genai import errors as genai_errors
 
 from backend.db import init_db, make_engine
 from backend.llm.providers import MockProvider
-from backend.llm.providers.base import ProviderError, TransientProviderError
+from backend.llm.providers.base import ProviderError, QuotaExhaustedError, TransientProviderError
 from backend.llm.providers.gemini import translate_error
 from backend.llm.providers.mock import reply
 from backend.llm.router import ModelCallError, ModelRouter
@@ -225,6 +225,56 @@ def test_free_tier_per_minute_429_is_transient():
         "Please retry in 20s."
     )
     assert isinstance(translate_error(per_minute), TransientProviderError)
+
+
+def test_per_minute_429_that_mentions_billing_is_still_transient():
+    """The real free-tier message (seen live): it advises checking billing, but clears within a minute."""
+    message = (
+        "You exceeded your current quota, please check your plan and billing details. * Quota exceeded for metric: "
+        "generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 3, model: gemini-3.8-flash-lite-tts, "
+        "description: Generate content requests per minute limit exceeded on Free Tier. Please retry in 24.2s."
+    )
+    assert isinstance(translate_error(_api_429(message)), TransientProviderError)
+
+
+PER_DAY = (
+    "You exceeded your current quota, please check your plan and billing details. * Quota exceeded for metric: "
+    "generate_content_free_tier_requests, limit: 20, model: gemini-4-hydrogen, description: Generate content requests "
+    "per day limit exceeded on Free Tier. Please retry in 14h43m45.27s."
+)
+PER_MINUTE = "Quota exceeded: generate content requests per minute limit exceeded on Free Tier, limit: 3. Please retry in 24.2s."
+
+
+def test_daily_quota_is_its_own_error_and_says_when_it_returns():
+    error = translate_error(_api_429(PER_DAY))
+    assert isinstance(error, QuotaExhaustedError) and not isinstance(error, TransientProviderError)
+    assert error.retry_after == pytest.approx(14 * 3600 + 43 * 60 + 45.27)
+    assert translate_error(_api_429(PER_MINUTE)).retry_after == pytest.approx(24.2)
+
+
+def _free_router(settings, mock) -> ModelRouter:
+    settings.gemini_free_api_key = "free"
+    return ModelRouter(settings, {"mock": mock}, sleep=_no_sleep)
+
+
+async def test_free_tier_uses_the_stand_in_for_the_rest_of_the_day(settings):
+    mock = MockProvider().push(_raise(translate_error(_api_429(PER_DAY))), reply("one"), reply("two"))
+    router = _free_router(settings, mock)
+    assert (await router.generate("teacher_fast", MSG)).text == "one"
+    assert (await router.generate("teacher_fast", MSG)).text == "two"
+    assert [r.model for r in mock.requests] == ["mock-teacher", settings.cheap_model, settings.cheap_model]
+
+
+async def test_paid_keys_never_switch_models_silently(settings):
+    mock = MockProvider().push(_raise(translate_error(_api_429(PER_DAY))), reply("never"))
+    with pytest.raises(QuotaExhaustedError):
+        await ModelRouter(settings, {"mock": mock}, sleep=_no_sleep).generate("teacher_fast", MSG)
+
+
+async def test_a_conversation_does_not_wait_out_a_per_minute_limit(settings):
+    mock = MockProvider().push(_raise(translate_error(_api_429(PER_MINUTE))), reply("Right away."))
+    events = [e async for e in _free_router(settings, mock).stream("teacher_fast", MSG)]
+    assert events[-1].text == "Right away." and mock.requests[-1].model == settings.cheap_model
 
 
 def test_free_tier_zero_limit_and_billing_429_are_permanent():

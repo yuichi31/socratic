@@ -393,6 +393,7 @@ async def test_slide_author_failure_retries_and_falls_back_cleanly(settings):
 
 
 def test_extract_slide_svg_picks_largest_adds_xmlns_and_tokens():
+    from backend.authoring.design import COLORS
     from backend.authoring.export import extract_slide_svg
 
     assert extract_slide_svg("<div><h1>No graphic here</h1></div>") is None
@@ -405,8 +406,8 @@ def test_extract_slide_svg_picks_largest_adds_xmlns_and_tokens():
     svg = extract_slide_svg(frag)
     assert svg is not None
     assert 'xmlns="http://www.w3.org/2000/svg"' in svg
-    assert "--accent: #0d6e64" in svg
-    assert 'fill="#f2efe9"' in svg and 'stroke="#0d6e64"' in svg
+    assert f"--accent: {COLORS['--accent']}" in svg
+    assert f'fill="{COLORS["--surface"]}"' in svg and f'stroke="{COLORS["--accent"]}"' in svg
     assert "Hit rate curve" in svg and "<script" not in svg
 
 

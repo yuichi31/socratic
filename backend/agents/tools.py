@@ -47,7 +47,8 @@ class RecordTurnAssessment(BaseModel):
     reason: str = ""
     misconception: str = Field(
         default="",
-        description="only when the answer is incorrect: the specific wrong belief it shows, in one sentence; "
+        description="only when the answer is incorrect: the specific wrong belief it shows, in one sentence, stated as "
+        "the belief itself ('The price stays fixed because the payments do'), not 'the student thinks...'; "
         "otherwise empty",
     )
     concept: str = Field(default="", description="optional key concept name being assessed")

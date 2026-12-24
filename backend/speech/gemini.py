@@ -24,7 +24,7 @@ from typing import AsyncIterator, Optional, Sequence
 from google import genai
 from google.genai import types
 
-from backend.llm.providers.base import TransientProviderError
+from backend.llm.providers.base import QuotaExhaustedError, TransientProviderError
 from backend.llm.providers.gemini import tokens_from, translate_error
 from backend.speech.audio import rate_from_mime, split_wav
 from backend.speech.base import AudioChunk, SpeechError, STTProvider, Transcript, TTSProvider
@@ -36,6 +36,8 @@ RETRY_DELAYS = (0.5, 1.5)
 
 def speech_error(what: str, exc: BaseException) -> SpeechError:
     translated = translate_error(exc)
+    if isinstance(translated, QuotaExhaustedError):
+        return SpeechError(f"{what} is out of free allowance for today")
     return SpeechError(f"{what} failed: {translated}", retryable=isinstance(translated, TransientProviderError))
 
 

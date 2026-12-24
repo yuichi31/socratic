@@ -120,6 +120,22 @@ REAL_WORLD = (
 )
 
 
+MAX_REQUEST_CHARS = 2000  # of the student's request that reaches the planner
+MAX_STUDENT_CHARS = 700
+
+
+def request_with_student(prompt: str, student: str) -> str:
+    """The request the planner sees, with what the opening conversation learned about the student
+    (``curriculum/intake.py``) placed first so a long request can't push it past MAX_REQUEST_CHARS."""
+    student = " ".join(student.split())[:MAX_STUDENT_CHARS]
+    if not student:
+        return prompt
+    return (
+        f"[About this student: {student} Start from what they already have right, spend the most time on the gaps "
+        f"named here, and don't teach what they showed they know beyond a one-line reminder.]\n{prompt.strip()}"
+    ).strip()
+
+
 def _sources(prompt: str, notes: str) -> list[str]:
     parts: list[str] = []
     if notes.strip():
@@ -131,7 +147,7 @@ def _sources(prompt: str, notes: str) -> list[str]:
             notes.strip()[:16000],
         ]
     if prompt.strip():
-        parts += ["", f"STUDENT'S REQUEST: {prompt.strip()[:2000]}"]
+        parts += ["", f"STUDENT'S REQUEST: {prompt.strip()[:MAX_REQUEST_CHARS]}"]
     return parts
 
 

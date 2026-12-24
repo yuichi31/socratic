@@ -116,6 +116,10 @@ class Settings(BaseSettings):
     # Slides of one deck written at once (free-tier mode lowers this unless set).
     deck_parallel: int = 5
 
+    # Speak the first sentence at once and the rest of the reply as one more request, instead of one request
+    # per sentence. Free mode turns this on: the free tier allows only a few speech requests a minute.
+    speech_batching: bool = False
+
     # Speech (Phase 1). Same GEMINI_API_KEY; the speech models need the v1beta API.
     stt_provider: str = "gemini"
     tts_provider: str = "gemini"
@@ -174,6 +178,8 @@ class Settings(BaseSettings):
             self.deck_parallel = FREE_MODE_DECK_PARALLEL
         if "model_max_retries" not in self.model_fields_set:
             self.model_max_retries = FREE_MODE_MAX_RETRIES
+        if "speech_batching" not in self.model_fields_set:
+            self.speech_batching = True
 
     @property
     def profile(self) -> ModelProfile:
@@ -181,6 +187,12 @@ class Settings(BaseSettings):
         if self.model_profile == "expensive":
             return "expensive"
         return "free" if self.gemini_free_api_key else "cheap"
+
+    def stand_in_for(self, model: str) -> Optional[str]:
+        """The model to use while ``model`` is out of free-tier allowance. Limits are per model, and the cheap
+        one's is far larger. None outside free mode: paid keys have no such limits, and switching silently would
+        change what the user is paying for."""
+        return self.cheap_model if self.free_tier and model != self.cheap_model else None
 
     @property
     def free_tier(self) -> bool:

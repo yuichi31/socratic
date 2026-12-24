@@ -6,6 +6,9 @@ On top of routing, every call gets:
   * retries with jittered backoff on ``TransientProviderError`` and timeouts
     (``Settings.model_max_retries``). A stream is only retried if it failed
     before yielding anything, so text is never duplicated;
+  * on the free tier, a stand-in while a model is out of allowance (``Settings.stand_in_for``): for the rest
+    of the day once its daily quota is gone, and for a conversation also through a per-minute limit, because
+    the student would otherwise sit and wait;
   * a telemetry record (tokens, cost, latency, attempts), when a
     ``UsageRecorder`` is attached. Session / turn / purpose come from
     ``backend.telemetry.tag`` scopes set by the caller.
@@ -14,12 +17,15 @@ On top of routing, every call gets:
 from __future__ import annotations
 
 import asyncio
+import logging
 import random
 import time
 from typing import Any, AsyncIterator, Awaitable, Callable, Optional, Sequence
 
 from backend.config import ROLES, Role, Settings
-from backend.llm.providers.base import BaseLLMProvider, ProviderError, TransientProviderError
+from backend.llm.providers.base import (
+    BaseLLMProvider, ProviderError, QuotaExhaustedError, RateLimitedError, TransientProviderError,
+)
 from backend.llm.schemas import (
     CanonicalMessage,
     ModelResponse,
@@ -29,6 +35,11 @@ from backend.llm.schemas import (
     ToolDefinition,
 )
 from backend.telemetry.recorder import CallOutcome, UsageRecorder
+
+log = logging.getLogger(__name__)
+
+DEFAULT_QUOTA_PAUSE_S = 3600.0  # when the vendor doesn't say how long a daily quota needs
+DEFAULT_BURST_PAUSE_S = 60.0
 
 
 class RoutingError(ProviderError):
@@ -61,6 +72,7 @@ class ModelRouter:
         self.recorder = recorder
         self._providers: dict[str, BaseLLMProvider] = dict(providers or {})
         self._sleep = sleep
+        self._resting: dict[str, float] = {}  # model -> monotonic time its allowance is back
 
     def resolve(self, role: Role) -> tuple[BaseLLMProvider, str]:
         if role not in ROLES:
@@ -68,7 +80,19 @@ class ModelRouter:
         model = self.settings.model_for(role)
         if not model:
             raise RoutingError(f"no model configured for role {role!r} (set {role.upper()}_MODEL)")
+        if self._resting.get(model, 0.0) > time.monotonic():
+            model = self.settings.stand_in_for(model) or model
         return self._provider(self.settings.provider_for(role)), model
+
+    def _rest(self, model: str, error: ProviderError, default_s: float) -> bool:
+        """Take ``model`` out of use until its allowance returns. False when nothing can stand in for it."""
+        stand_in = self.settings.stand_in_for(model)
+        if stand_in is None:
+            return False
+        pause = getattr(error, "retry_after", None) or default_s
+        self._resting[model] = time.monotonic() + pause
+        log.warning("%s is out of free allowance for %.0f s; using %s meanwhile", model, pause, stand_in)
+        return True
 
     def _provider(self, name: str) -> BaseLLMProvider:
         if name not in self._providers:
@@ -126,6 +150,12 @@ class ModelRouter:
                 )
             except asyncio.TimeoutError:
                 error: ProviderError = TransientProviderError(f"no response within {timeout:.0f} s")
+            except QuotaExhaustedError as exc:
+                self._record(role, model, start, attempts, purpose, ok=False, error=str(exc))
+                if not self._rest(model, exc, DEFAULT_QUOTA_PAUSE_S):
+                    raise
+                provider, model = self.resolve(role)
+                continue
             except TransientProviderError as exc:
                 error = exc
             except asyncio.CancelledError:
@@ -182,6 +212,18 @@ class ModelRouter:
                     yield event
             except asyncio.TimeoutError:
                 error: ProviderError = TransientProviderError(f"stream stalled for {timeout:.0f} s")
+            except (QuotaExhaustedError, RateLimitedError) as exc:
+                burst = isinstance(exc, RateLimitedError)
+                if yielded or not self._rest(model, exc, DEFAULT_BURST_PAUSE_S if burst else DEFAULT_QUOTA_PAUSE_S):
+                    if not burst:
+                        self._record(role, model, start, attempts, purpose, ok=False, error=str(exc),
+                                     first_token_ms=first_token_ms)
+                        raise
+                    error = exc
+                else:
+                    self._record(role, model, start, attempts, purpose, ok=False, error=str(exc))
+                    provider, model = self.resolve(role)
+                    continue
             except TransientProviderError as exc:
                 error = exc
             except (asyncio.CancelledError, GeneratorExit):

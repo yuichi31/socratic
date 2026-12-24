@@ -3,6 +3,7 @@
 * ``system_prompt``: BASE rules + one compact directive + a short context
   block (slide, chapter, earlier sessions, open misconceptions, whiteboard
   summary, background-job updates).
+  The student's teaching preferences (``style.py``) sit between the directive and the context.
 * ``user_message``: the student's words plus image bytes for this turn only.
 * ``update_whiteboard``: the whiteboard persistence rule. Attach when the
   sketch changed, or always while in WHITEBOARD_CRITIQUE.
@@ -16,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from backend.agents.directives import BASE, directive_text
+from backend.agents.style import style_lines
 from backend.curriculum.models import Answer, Assignment, AssignmentItem
 from backend.llm.schemas import CanonicalMessage, ImagePart, TextPart
 from backend.state.models import ExtraSlide, ProjectState, SessionState, TutorMode
@@ -24,6 +26,7 @@ MAX_CONTEXT_MISCONCEPTIONS = 5
 MAX_SLIDE_TEXT_CHARS = 1200
 MAX_DEBRIEF_FIELD_CHARS = 300  # per question / answer / feedback in the debrief block
 MAX_TEACHING_NOTES_CHARS = 1500
+MAX_BASELINE_CHARS = 700
 
 
 def whiteboard_hash(png: bytes) -> str:
@@ -74,7 +77,10 @@ class TurnContext:
 
     def system_prompt(self, directive: str, misconception_logged: bool = False) -> str:
         lines = "\n".join(f"- {line}" for line in self._context_lines())
-        return f"{BASE}\n\n{directive_text(directive, misconception_logged)}\n\nContext:\n{lines}"
+        style = "".join(f"\n- {line}" for line in style_lines(self.session.style))
+        if style:
+            style = f"\n\nThis student's preferences:{style}"
+        return f"{BASE}\n\n{directive_text(directive, misconception_logged)}{style}\n\nContext:\n{lines}"
 
     @staticmethod
     def _on_screen_line(extra: ExtraSlide) -> str:
@@ -125,6 +131,9 @@ class TurnContext:
         if self.covered_slides:
             covered = ", ".join(str(i + 1) for i in sorted(set(self.covered_slides)))
             lines.append(f"Slides covered this session: {covered}.")
+        baseline = " ".join(p.baseline.split())[:MAX_BASELINE_CHARS]
+        if baseline:
+            lines.append(f"What the student already knew at the start: {baseline}")
         if p.rolling_summary:
             lines.append(f"Earlier sessions: {p.rolling_summary}")
         if p.open_misconceptions:

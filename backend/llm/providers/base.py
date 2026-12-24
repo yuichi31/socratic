@@ -21,6 +21,22 @@ class TransientProviderError(ProviderError):
     """Worth retrying: rate limit (429), server error (5xx), timeout, dropped connection."""
 
 
+class RateLimitedError(TransientProviderError):
+    """A burst limit on this model. ``retry_after``: seconds until it clears, when the vendor says."""
+
+    def __init__(self, message: str, *, retry_after: Optional[float] = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+class QuotaExhaustedError(ProviderError):
+    """This model's allowance for the day is used up. Retrying won't help; another model has its own allowance."""
+
+    def __init__(self, message: str, *, retry_after: Optional[float] = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
 class BaseLLMProvider(ABC):
     """Translates canonical messages to one vendor's API and back.
 

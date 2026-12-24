@@ -7,6 +7,7 @@ payloads (audio, PNG) are base64 strings.
 Turn flow:
   client  utterance | text
   server  transcript -> sentence(seq 0) -> audio(seq 0)... -> sentence(seq 1) -> ... -> turn_end
+  client  help {kind: hint | explain}      (instead of answering: runs a turn, never assessed as an answer)
   client  interrupt {turn_id, spoken_ms}   (student spoke over the tutor)
   server  interrupted {turn_id, heard_text}
   server  stats                              (after each turn: session cost, last turn's latency)
@@ -28,7 +29,7 @@ from typing import Annotated, Literal, Optional, Union
 
 from pydantic import BaseModel, Field, TypeAdapter
 
-from backend.state.models import NotesMode, SlideAnnotation, TutorMode
+from backend.state.models import Assessment, HelpKind, NotesMode, SlideAnnotation, TutorMode, TutorStyle
 
 # client -> server
 
@@ -66,9 +67,21 @@ class SetVoice(BaseModel):
 
 
 class SetPreferences(BaseModel):
+    """The student's settings that the server acts on. Every field is optional: only what is sent changes."""
+
     type: Literal["preferences"] = "preferences"
     auto_flip: Optional[bool] = None
     notes_mode: Optional[NotesMode] = None
+    speak: Optional[bool] = None  # False: replies arrive as text only, with no speech calls
+    recaps: Optional[bool] = None  # False: don't write recap quizzes in the background
+    style: Optional[TutorStyle] = None
+
+
+class Help(BaseModel):
+    """The student asks for a hint on the open question, or for the answer to be explained."""
+
+    type: Literal["help"] = "help"
+    kind: HelpKind
 
 
 class Whiteboard(BaseModel):
@@ -109,7 +122,7 @@ class DiagramRendered(BaseModel):
 ClientMessage = Annotated[
     Union[
         Utterance, UserText, Interrupt, SetSlide, StartLecture, SetVoice, SetPreferences,
-        Whiteboard, SetMode, Debrief, DiagramRendered, ViewExtra,
+        Whiteboard, SetMode, Debrief, DiagramRendered, ViewExtra, Help,
     ],
     Field(discriminator="type"),
 ]
@@ -165,6 +178,8 @@ class TurnEnd(BaseModel):
     mode: TutorMode
     probe_attempts: int
     tool_calls: list[str] = Field(default_factory=list)
+    # How the student's answer was judged, when this turn answered a question (else None).
+    assessment: Optional[Assessment] = None
 
 
 class Interrupted(BaseModel):
@@ -263,7 +278,7 @@ ServerMessage = Union[
 
 CLIENT_TYPES = (
     "utterance", "text", "interrupt", "slide", "start_lecture", "voice", "preferences",
-    "whiteboard", "mode", "debrief", "diagram_rendered", "view_extra",
+    "whiteboard", "mode", "debrief", "diagram_rendered", "view_extra", "help",
 )
 SERVER_TYPES = (
     "session", "state", "transcript", "sentence", "audio", "turn_end", "interrupted", "error",

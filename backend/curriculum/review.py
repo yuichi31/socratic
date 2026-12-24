@@ -27,7 +27,7 @@ if TYPE_CHECKING:  # typing only: avoids an import cycle with the authoring pack
     from backend.state.models import SyllabusNode
 
 SLIDE_CHECK = "slide_check"
-ASSIGNMENT_MISS_SOURCE = {"recap": "recap_miss", "checkpoint": "checkpoint_miss", "final_exam": "exam_miss"}
+ASSIGNMENT_MISS_SOURCE = {"recap": "recap_miss", "quick_check": "recap_miss", "checkpoint": "checkpoint_miss", "final_exam": "exam_miss"}
 OPTION_LETTERS = "ABCDEFGHIJ"  # mcq takes at most 5 options; letters keep the card readable
 
 

@@ -12,7 +12,8 @@ Item kinds (each maps to one frontend widget):
   mcq           one correct option; each wrong option encodes a specific misconception (graded by rule)
 
 Assignment kinds: ``checkpoint`` (on demand, per chapter), ``recap`` (5-10 questions at a breakpoint,
-covering ``slide_range``, set in new situations), ``final_exam``.
+covering ``slide_range``, set in new situations), ``quick_check`` (one question on the slides just taught,
+shown as a card in the conversation), ``final_exam``.
 
 Hidden from the student until graded: ``rubric``, blank answers, the correct option and the per-option
 explanations and misconceptions.
@@ -26,7 +27,7 @@ from pydantic import BaseModel, Field, model_validator
 
 ItemKind = Literal["short_answer", "fill_blank", "whiteboard", "teach_back", "mcq"]
 Verdict = Literal["correct", "partial", "incorrect"]
-AssignmentKind = Literal["checkpoint", "recap", "final_exam"]
+AssignmentKind = Literal["checkpoint", "recap", "quick_check", "final_exam"]
 MIN_MCQ_OPTIONS, MAX_MCQ_OPTIONS = 3, 5
 HIDDEN_FIELDS = {"rubric", "blanks", "correct", "explanations", "option_misconceptions"}
 
@@ -117,7 +118,7 @@ class Assignment(BaseModel):
     assignment_id: str
     kind: AssignmentKind
     chapter_id: Optional[str] = None  # None for the final exam
-    slide_range: Optional[tuple[int, int]] = None  # recap: the slides it covers (0-based, inclusive)
+    slide_range: Optional[tuple[int, int]] = None  # recap, quick_check: the slides it covers (0-based, inclusive)
     title: str
     items: list[AssignmentItem]
     status: Literal["open", "graded"] = "open"

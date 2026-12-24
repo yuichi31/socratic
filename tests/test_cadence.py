@@ -12,11 +12,11 @@ from sqlmodel import Session
 from backend.agents.teacher import SentenceEvent, TeacherAgent
 from backend.jobs.registry import JobRegistry
 from backend.llm.providers import MockProvider
-from backend.llm.providers.mock import reply
+from backend.llm.providers.mock import reply, tool_call
 from backend.llm.router import ModelRouter
 from backend.speech.cadence import CADENCE_STYLES, CadenceParser, default_cadence, strip_cadence_tag
 from backend.state import TutorMode
-from backend.state.models import SyllabusNode
+from backend.state.models import ProjectState, SessionState, SyllabusNode
 from backend.services import Services
 from backend.voice.session import VoiceSession
 from tests.fakes import FakeSTT, FakeTTS
@@ -116,3 +116,16 @@ async def test_voice_session_routes_cadence_style_and_voice_switch(settings):
     await voice.on_voice("NotARealVoice")
     assert sent[-1].type == "error"
     await voice.close()
+
+
+async def test_tag_is_stripped_when_the_tutor_draws_before_speaking(settings):
+    """Seen live: a tool-only first step left the tag in the reply, shown and spoken as "[measured]"."""
+    mock = MockProvider(script=[
+        tool_call("annotate_slide", kind="circle", x=500, y=500),
+        reply("[measured] Look at the circle. It is the mask."),
+    ])
+    agent = TeacherAgent(ModelRouter(settings, {"mock": mock}), JobRegistry())
+    session = SessionState(session_id="s", project_id="p", mode=TutorMode.EXPLAIN)
+    result = await agent.run_turn(ProjectState(project_id="p"), session, "explain", None)
+    assert result.reply_text == "Look at the circle. It is the mask."
+    assert result.cadence == "measured"

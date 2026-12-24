@@ -19,6 +19,7 @@ Errors: SDK and HTTP errors are translated (``translate_error``) into
 from __future__ import annotations
 
 import base64
+import re
 import uuid
 from typing import Any, AsyncIterator, Optional, Sequence
 
@@ -26,7 +27,9 @@ from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
 
-from backend.llm.providers.base import BaseLLMProvider, ProviderError, TransientProviderError
+from backend.llm.providers.base import (
+    BaseLLMProvider, ProviderError, QuotaExhaustedError, RateLimitedError, TransientProviderError,
+)
 from backend.llm.schemas import (
     CanonicalMessage,
     ForcedTool,
@@ -52,6 +55,32 @@ _NON_RETRYABLE_429_MARKERS = (
     "exceeded your current quota",
     "limit: 0",
 )
+# A burst limit clears by itself within a minute, but its message also says "check your plan and billing".
+_PER_MINUTE_429_MARKERS = ("per minute", "perminute")
+_PER_DAY_429_MARKERS = ("per day", "perday")
+_RETRY_IN = re.compile(r"retry in (?:(\d+)h)?(?:(\d+)m)?([\d.]+)s")
+
+
+def _retry_after(message: str) -> Optional[float]:
+    """Seconds from Gemini's "Please retry in 14h43m45.27s"."""
+    match = _RETRY_IN.search(message.lower())
+    if match is None:
+        return None
+    hours, minutes, seconds = match.groups()
+    return int(hours or 0) * 3600 + int(minutes or 0) * 60 + float(seconds)
+
+
+def _translate_429(message: str) -> ProviderError:
+    text = message.lower()
+    if "limit: 0" not in text:  # zero means the model isn't on this plan at all
+        if any(marker in text for marker in _PER_MINUTE_429_MARKERS):
+            return RateLimitedError(message, retry_after=_retry_after(message))
+        if any(marker in text for marker in _PER_DAY_429_MARKERS):
+            return QuotaExhaustedError(message, retry_after=_retry_after(message))
+    if any(marker in text for marker in _NON_RETRYABLE_429_MARKERS):
+        return ProviderError(
+            f"{message} (raise your spend cap in Google AI Studio / Cloud Billing, or switch to a cheaper model in .env)")
+    return RateLimitedError(message, retry_after=_retry_after(message))
 
 
 def translate_error(exc: BaseException) -> ProviderError:
@@ -63,9 +92,8 @@ def translate_error(exc: BaseException) -> ProviderError:
         if exc.code == 402:
             message += " (top up prepaid credits in AI Studio -> Billing)"
             return ProviderError(message)
-        if exc.code == 429 and any(marker in message.lower() for marker in _NON_RETRYABLE_429_MARKERS):
-            message += " (raise your spend cap in Google AI Studio / Cloud Billing, or switch to a cheaper model in .env)"
-            return ProviderError(message)
+        if exc.code == 429:
+            return _translate_429(message)
         cls = TransientProviderError if exc.code in RETRYABLE_CODES else ProviderError
         return cls(message)
     if _is_transport_error(exc):

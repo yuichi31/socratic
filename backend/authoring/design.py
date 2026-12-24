@@ -20,10 +20,17 @@ SLIDE_W, SLIDE_H = 1600, 900
 FOOTER_H = 44  # the strip the shell reserves for the deck title and slide number
 CONTENT_H = SLIDE_H - FOOTER_H
 
-TOKENS_CSS = """:root {
-  --bg: #faf9f6; --surface: #f2efe9; --line: #e0dbd1; --ink: #14171a; --muted: #5c6670;
-  --accent: #0d6e64; --accent-soft: #e8f4f2; --amber: #b7791f; --amber-soft: #fdf3e1;
-  --indigo: #4c51bf; --indigo-soft: #ebecfb; --rose: #c0395a; --rose-soft: #fbe9ee;
+# The app's own colours (frontend/src/styles/tokens.css): white paper, near-black ink, pen blue, and a
+# highlighter for the one thing that matters most. The names are older than the values and stay as they are,
+# because the HTML of every saved slide refers to them.
+COLORS: dict[str, str] = {
+    "--bg": "#ffffff", "--surface": "#f3f4f8", "--line": "#d5d9e2", "--ink": "#15181e", "--muted": "#4c5361",
+    "--accent": "#2a45cc", "--accent-soft": "#e8ecfc", "--amber": "#96600a", "--amber-soft": "#fbf0d6",
+    "--indigo": "#1a6848", "--indigo-soft": "#e2f1ea", "--rose": "#b3302a", "--rose-soft": "#fbe9e7",
+    "--mark": "#ffe45c",
+}
+
+TOKENS_CSS = ":root {\n  " + " ".join(f"{name}: {value};" for name, value in COLORS.items()) + """
   --sans: "Segoe UI", "Inter", "Helvetica Neue", "DejaVu Sans", Arial, sans-serif;
   --serif: Georgia, "Iowan Old Style", "DejaVu Serif", serif;
   --mono: "Cascadia Code", Consolas, "JetBrains Mono", "DejaVu Sans Mono", monospace;
@@ -31,7 +38,7 @@ TOKENS_CSS = """:root {
 
 BASE_CSS = (
     "\n*, *::before, *::after { box-sizing: border-box; }\n"
-    "html, body { margin: 0; padding: 0; background: #faf9f6; }\n"
+    "html, body { margin: 0; padding: 0; background: #ffffff; }\n"
     + TOKENS_CSS
     + """
 .slide-frame { width: 1600px; height: 900px; position: relative; overflow: hidden; background: var(--bg);
