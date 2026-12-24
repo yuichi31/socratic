@@ -13,11 +13,12 @@ _Last updated 2026-12-25. Owner: Yunqi. Update this file when a stage is finishe
 | Phase 4b: lecture length presets (short/medium/long), two-step parallel planning, recap quizzes at chapter ends and breakpoints (MCQ + open-ended, new situations), professor-planned lecture authoring (why / prerequisites / objectives, per-slide HTML+SVG+MathML, browser render + audit + vision review + repair, background generation), professor-framed outline for uploaded decks, teaching notes in tutor context | Done 2026-12-10 (`docs/phase4b_notes.md`) |
 | Phase 5 (v2): numbers computed by code, slide quality log + fresh second attempt, saved plan + Redo slide, open the lecture once the first slides are ready, mid-session extra slides (5a), spaced-repetition review cards + Anki export, lecture quality suite (15 topics) | Built 2026-12-12, **not yet run with the real models** (`docs/phase5_notes.md`) |
 | Phase 6: redesign (three layouts, settings and presets, quiz cards in the conversation, opening questions, hint ladder, command palette, wrap-up), free-tier resilience, new slide design, hosted demo | Built 2026-12-25; one real lesson and one real lecture build run on the free tier (`docs/phase6_notes.md`) |
+| Phase 7: motion system, type and hand-drawn marks, QA pass over every flow | Done 2026-12-25 (`docs/phase7_notes.md`) |
 | Real API | Every model path verified with real calls (`scripts/live_check.py` 11/11; diagrams rendered in Chrome and checked) |
 | Full session in the real UI with the real API | **Not yet: the one-shot test (`docs/test_plan.md`)** |
 | Spec validation gate (two 30-minute sessions, 48-hour recall) | Not yet |
 
-Offline checks: **513 backend tests**, **7/7 mock evals**, **9/9 mutants**, **87 frontend tests**, **16/16 UI smoke checks**.
+Offline checks: **513 backend tests**, **7/7 mock evals**, **9/9 mutants**, **94 frontend tests**, **19/19 UI smoke checks**.
 
 ### Models (see `.env.example`; policy: newest stable model per role)
 

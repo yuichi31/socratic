@@ -22,7 +22,7 @@ scripts/check_all.sh --live
 ```
 
 Expected: every line in the summary is `PASS`.
-- **Offline part:** 513 backend tests, 7/7 mock evals, 9/9 mutants, 87 frontend tests, types + build, and 16/16 browser UI smoke checks (`scripts/ui_smoke.py`).
+- **Offline part:** 513 backend tests, 7/7 mock evals, 9/9 mutants, 94 frontend tests, types + build, and 19/19 browser UI smoke checks (`scripts/ui_smoke.py`).
 - **`live preflight`:** 11/11.
 - **`live evals`:** 7 fixtures. One judge failure on a borderline reply is worth noting but isn't a blocker.
 

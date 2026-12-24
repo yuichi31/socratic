@@ -44,7 +44,7 @@ The lesson shows the slide, the conversation, one place to answer, and at most o
 
 ## Checked
 
-* Offline: 513 backend tests, 7/7 mock evals, 9/9 mutants, 87 frontend tests, types, both builds, 16/16 in `scripts/ui_smoke.py` (fake microphone, voice detection and a sent sketch included).
+* Offline: 513 backend tests, 7/7 mock evals, 9/9 mutants, 87 frontend tests at the time, types, both builds, 16/16 in `scripts/ui_smoke.py` (fake microphone, voice detection and a sent sketch included).
 * Real Gemini, free tier (`scripts/live_session.py`): explanation, wrong answer, hint, right answer, quiz card, talking it through; the opening questions; one 8-slide lecture (first three slides after about a minute, all eight after 134 s).
 * Looked at in Chromium at 1366 px and 390 px, light and dark.
 
