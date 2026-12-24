@@ -596,13 +596,15 @@ export function SlideAnnotator({
             {professorAnnotations.map((ann) => {
               if (!ann.label?.trim()) return null;
               const geom = computeProfShape(ann);
+              // On a box, a tab on its top right corner: over the line, not over what the box is about.
+              const tab = ann.kind === "box" || ann.kind === "highlight";
               const leftPct = Math.max(8, Math.min(92, (ann.kind === "arrow" ? geom.rx : geom.cx) / 10));
               const topPct = Math.max(7, Math.min(94, ((ann.kind === "circle" ? geom.cy - geom.ry : geom.cy) / 10) - 2));
               return (
                 <span
                   key={`${ann.annotation_id}:lbl`}
-                  className={`prof-ann-label color-${ann.color}`}
-                  style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+                  className={`prof-ann-label color-${ann.color}${tab ? " tab" : ""}`}
+                  style={tab ? { left: `${Math.min(99, (geom.rx + geom.rw) / 10)}%`, top: `${Math.max(3, geom.ry / 10)}%` } : { left: `${leftPct}%`, top: `${topPct}%` }}
                 >
                   {ann.label}
                 </span>

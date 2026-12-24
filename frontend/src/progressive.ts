@@ -41,7 +41,7 @@ export function buildLine(project: Pick<ProjectDetail, "building" | "pending_sli
   const pending = project.pending_slides ?? [];
   if (project.building) {
     const { ready_slides: ready, total } = project.building;
-    return { state: "building", text: `Building the rest of the lecture · ${ready} / ${total} ready` };
+    return { state: "building", text: `Drawing the rest, ${ready} of ${total} slides ready` };
   }
   if (pending.length === 0) return { state: "none" };
   if (project.build_error) return { state: "failed", text: project.build_error };

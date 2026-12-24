@@ -77,10 +77,8 @@
 .past-slide > span { display: grid; font-weight: 550; line-height: 1.35; }
 .past-slide .muted { font-weight: 400; }
 
-.status-line {
-  position: fixed; z-index: 30; left: 1rem; bottom: 0.9rem; display: flex; align-items: center; gap: 0.55rem; max-width: 24rem;
-  padding: 0.4rem 0.8rem; border-radius: 10px; background: var(--paper); box-shadow: var(--float); font: var(--aside);
-}
+.study-status { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--ink-2); } .study-status > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.study-status .spinner { width: 0.8125rem; height: 0.8125rem; }
 
 .slide-group + .slide-group { margin-top: 1.4rem; }
 .slide-group h3 { font: var(--aside); font-size: 1.0313rem; margin-bottom: 0.55rem; }
@@ -111,7 +109,7 @@
 .stats-pop dl { display: grid; grid-template-columns: 1fr auto; gap: 0.2rem 1rem; } .stats-pop dd { font-variant-numeric: tabular-nums; } .stats-pop dt { color: var(--ink-2); }
 
 @media (max-width: 860px) {
-  .study-chapter { display: none; }
+  .study-chapter:not(.study-status) { display: none; } .study-status > span:last-child { display: none; }
   .layout-split > main { flex-direction: column; }
   .layout-split .slide-side { width: 100%; height: auto; flex: none; padding: 0.7rem 0.7rem 0.4rem; gap: 0.25rem; }
   .layout-split .stage { container-type: inline-size; flex: none; display: block; }
@@ -129,5 +127,4 @@
   .head-tools { gap: 0; } .head-tools .choice { display: none; } /* in Settings and the command list */
   .head-tools .icon-btn { width: 2.4rem; height: 2.4rem; }
   .title-btn svg { display: none; }
-  .status-line { bottom: 5.2rem; }
 }

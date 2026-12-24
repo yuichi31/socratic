@@ -31,7 +31,7 @@ describe("build status line", () => {
       pending_slides: [5, 6, 7, 8, 9, 10, 11],
       build_error: null,
     });
-    expect(line).toEqual({ state: "building", text: "Building the rest of the lecture · 5 / 12 ready" });
+    expect(line).toEqual({ state: "building", text: "Drawing the rest, 5 of 12 slides ready" });
   });
 
   it("shows a failed build's message, and nothing when every slide is there", () => {

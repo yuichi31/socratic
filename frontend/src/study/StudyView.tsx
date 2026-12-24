@@ -401,7 +401,7 @@ export function StudyView({ projectId, health, settingsOpen, onOpenSettings, onL
   return (
     <div className={`study layout-${layout}`} style={{ "--split": `${split.pct}%` } as CSSProperties}>
       <StudyHeader
-        title={title} chapter={chapter?.title ?? null} connected={view.connected} offline={view.lost} stats={view.stats}
+        title={title} chapter={chapter?.title ?? null} status={status} connected={view.connected} offline={view.lost} stats={view.stats}
         layout={layout} tools={tools} panel={panel} boardOpen={boardOpen} settingsOpen={settingsOpen}
         onLeave={onLeave} onOpen={setModal} onFinish={() => void finish()} onReconnect={session.reconnect} onLayout={(next) => update({ layout: next })}
         onPanel={togglePanel} onBoard={drawing.toggleBoard} onSettings={() => onOpenSettings(!settingsOpen)}
@@ -443,7 +443,6 @@ export function StudyView({ projectId, health, settingsOpen, onOpenSettings, onL
         )}
       </main>
 
-      {status && <Leaving className="status-line" role="status"><span className="spinner" /> {status}</Leaving>}
 
       {panel === "outline" && project && !settingsOpen && (
         <Sheet title="Outline" onClose={() => setPanel(null)}>

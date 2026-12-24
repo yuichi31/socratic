@@ -13,6 +13,8 @@ import type { Modal, Panel } from "./commands";
 interface Props {
   title: string;
   chapter: string | null;
+  /** What is happening in the background, in words; it takes the chapter's place. */
+  status: string | null;
   connected: boolean;
   /** It was connected and lost the server. */
   offline: boolean;
@@ -48,7 +50,9 @@ export function StudyHeader(p: Props) {
             </>
           )}
         </Menu>
-        {p.chapter && <span className="study-chapter">{p.chapter}</span>}
+        {p.status
+          ? <span key="status" className="study-chapter study-status" role="status" title={p.status}><span className="spinner" /> <span>{p.status}</span></span>
+          : p.chapter && <span key={p.chapter} className="study-chapter">{p.chapter}</span>}
       </div>
       {p.offline && (
         <span className="offline" role="status">Reconnecting <button type="button" className="link" onClick={p.onReconnect}>Try now</button></span>

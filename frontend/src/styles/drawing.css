@@ -11,6 +11,7 @@
 .color-dot.selected { box-shadow: 0 0 0 2px var(--ink); }
 .prof-annotations-svg, .prof-labels-layer { position: absolute; pointer-events: none; z-index: 6; overflow: visible; }
 .prof-ann-label { position: absolute; transform: translate(-50%, -100%); padding: 0.15rem 0.5rem; border-radius: 5px; font-size: 0.75rem; font-weight: 600; color: #fff; white-space: nowrap; }
+.prof-ann-label.tab { transform: translate(calc(-100% - 0.7rem), -50%); }
 .prof-ann-label.color-red { background: #b3302a; } .prof-ann-label.color-teal { background: #0d6e64; } .prof-ann-label.color-amber { background: #96600a; } .prof-ann-label.color-blue { background: #2a45cc; }
 /* Pointing at the slide shows what is under a label, and the way to wipe the marks. */
 .prof-ann-label { transition: opacity var(--t-small); } .slide-frame:hover .prof-ann-label { opacity: 0.12; }
