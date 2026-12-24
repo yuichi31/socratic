@@ -44,6 +44,6 @@ The author model used to write HTML and SVG for every slide. It drew badly (gues
 
 ## Checked
 
-The numbers of this round's checks are in the commit message of the last commit. With the real free models: five lectures built (7 to 19 slides, about 2 minutes each), 21 explanations, a drawn guess, a wrong answer, "show me 10%", moving the slider and asking why, quiz cards, and the linker.
+592 backend tests, 117 frontend tests, types, all builds, mock evals 7/7, mutants 9/9, `scripts/ui_smoke.py` 19/19, axe-core on the new screens in light and dark (nothing left in the app), 390 px and 1366 px. Decks and progress from before this phase open as they did: their slides are pictures. With the real free models: five lectures built (7 to 19 slides, about 2 minutes each), 21 explanations, a drawn guess, a wrong answer, "show me 10%", moving the slider and asking why, quiz cards, and the linker.
 
 Not checked: the voice in the new screens and a real microphone (the free speech allowance was used up), and the paid models.
