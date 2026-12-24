@@ -89,7 +89,7 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
         ) : error ? (
           <div className="intake-stage">
             <h1>Let's just start.</h1>
-            <p className="lead">The opening questions didn't work this time. {error}</p>
+            <p className="lead">{error}</p>
             <div className="row-actions">
               <button type="button" className="btn primary large" onClick={skip}>Build the lecture</button>
               <button type="button" className="btn large" onClick={() => { moveTo("step", () => setError(null)); void next(turns); }}>Try the questions again</button>
@@ -109,7 +109,7 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
               <input autoFocus value={answer} placeholder="Or in your own words" aria-label="Your answer" onChange={(e) => setAnswer(e.target.value)} />
               <button type="submit" className="send-btn" aria-label="Answer" disabled={!answer.trim()}><IconArrowUp size={18} strokeWidth={2.2} /></button>
             </form>
-            <button type="button" className="link" onClick={skip}>Skip the questions and build it</button>
+            <button type="button" className="link" onClick={skip}>Skip to the lecture</button>
           </div>
         )}
         {asking && turns.length > 0 && !step?.done && (
@@ -133,7 +133,7 @@ function Plan({ step, onBuild }: { step: IntakeStep; onBuild: (student: string, 
         <div><span>Length</span><Choice label="Length" value={length} onChange={setLength} options={LENGTHS} /></div>
         <div><span>Teach it through</span><Choice label="Depth" value={depth} onChange={setDepth} options={DEPTH_OPTIONS} /></div>
         <details>
-          <summary>What I'll keep in mind about you</summary>
+          <summary>What I know about you</summary>
           <textarea className="field" rows={4} value={student} aria-label="What the tutor keeps in mind" onChange={(e) => setStudent(e.target.value)} />
         </details>
       </div>
@@ -173,9 +173,9 @@ function Building({ build, onOpen, onRetry }: { build: LectureBuild; onOpen: (pr
         <i style={{ transform: `scaleX(${share})` }} />
         <span role="status">{ready ? "Let's go" : `${STAGE_LINE[status?.stage ?? "queued"]}${status?.stage === "writing" ? `, ${status.done} of ${status.total}` : ""}`}</span>
       </button>
-      {!ready && <p className="muted">You can start after the first three slides. The rest are drawn while you learn.</p>}
+      {!ready && <p className="muted">You can start after three slides.</p>}
       {plan && plan.syllabus.length > 0 && (
-        <ol className="plan-chapters">{plan.syllabus.map((c) => <li key={c.chapter_id}><strong>{c.title}</strong>{c.why && <span>{c.why}</span>}</li>)}</ol>
+        <ol className="plan-chapters">{plan.syllabus.map((c) => <li key={c.chapter_id}><strong>{c.title}</strong></li>)}</ol>
       )}
       {refreshers.length > 0 && (
         <section className="refreshers">

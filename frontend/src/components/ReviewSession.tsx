@@ -103,7 +103,7 @@ export function ReviewSession({ projectId, title, onClose, onChanged }: Props) {
     body = (
       <>
         <p className="wrap-line">
-          {reviewed === 0 ? "Nothing is due today. Cards come back on the day you're about to forget them." : `${reviewed} card${reviewed === 1 ? "" : "s"} done. Each one comes back when it's due.`}
+          {reviewed === 0 ? "Nothing is due today." : `${reviewed} card${reviewed === 1 ? "" : "s"} done. Each one comes back when it's due.`}
         </p>
         <div className="dialog-actions">
           {remaining > 0 && <button type="button" className="btn" onClick={fetchBatch}>{Math.min(remaining, BATCH_SIZE)} more</button>}

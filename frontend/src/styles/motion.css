@@ -45,6 +45,9 @@
 
 /* --- Slides: the new one is drawn over the old one, in the direction of travel --- */
 .slide-img { position: relative; z-index: 1; }
+.live-slide.leaving { z-index: 1; animation: hold 0.95s forwards; }
+.live-slide.forward:not(.leaving) { animation: drawn-on 0.95s cubic-bezier(0.4, 0.05, 0.2, 1); }
+.live-slide.back:not(.leaving) { animation: drawn-back 0.95s cubic-bezier(0.4, 0.05, 0.2, 1); }
 .slide-img.leaving { position: absolute; inset: 0; z-index: 0; animation: hold 0.95s forwards; }
 .slide-img.forward:not(.leaving) { animation: drawn-on 0.95s cubic-bezier(0.4, 0.05, 0.2, 1); }
 .slide-img.back:not(.leaving) { animation: drawn-back 0.95s cubic-bezier(0.4, 0.05, 0.2, 1); }

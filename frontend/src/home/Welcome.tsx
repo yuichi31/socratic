@@ -10,7 +10,7 @@ export function Welcome() {
   return (
     <main className="welcome">
       <h1>How do you like to learn?</h1>
-      <p className="lead">Pick the closest one. You can switch at any time, and turn off anything you don't want to see.</p>
+      <p className="lead">Pick one. You can change everything later.</p>
       <div className="welcome-grid">
         {PRESETS.map((p, i) => (
           <button key={p.id} type="button" className="welcome-card" style={{ "--n": i } as CSSProperties} onClick={() => replace(merge(applyPreset(settings, p), { onboarded: true }))}>

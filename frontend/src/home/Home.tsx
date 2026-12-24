@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from "react";
 import { api, type Health, type ProjectSummary } from "../api";
 import {
-  IconArrowUp, IconCards, IconChevronDown, IconFilePlus, IconMore, IconPaperclip, IconPencil, IconSearch, IconSettings, IconTrash, IconUpload, IconX,
+  IconArrowUp, IconCards, IconChevronDown, IconFilePlus, IconMap, IconMore, IconPaperclip, IconPencil, IconSearch, IconSettings, IconTrash, IconUpload, IconX,
 } from "../components/Icons";
 import { ReviewSession } from "../components/ReviewSession";
 import { hasThumbnail } from "../progressive";
@@ -28,13 +28,14 @@ interface Props {
   settingsOpen: boolean;
   onOpenSettings: (open: boolean) => void;
   onOpen: (projectId: string) => void;
+  onMap: () => void;
   /** Something to say on arrival. */
   notice: string | null;
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-export function Home({ health, settingsOpen, onOpenSettings, onOpen, notice }: Props) {
+export function Home({ health, settingsOpen, onOpenSettings, onOpen, onMap, notice }: Props) {
   const { settings, update } = useSettings();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [due, setDue] = useState(0);
@@ -87,7 +88,7 @@ export function Home({ health, settingsOpen, onOpenSettings, onOpen, notice }: P
     const texts = files.filter((f) => NOTES.test(f.name));
     if (texts.length) void addNotes(texts);
     if (slides.length) void upload(slides);
-    if (!slides.length && !texts.length) setError("That file type isn't supported. Use PDF or PowerPoint slides, or .md and .txt notes.");
+    if (!slides.length && !texts.length) setError("Use a PDF, PowerPoint, .md or .txt file.");
   };
   const onPick = (e: ChangeEvent<HTMLInputElement>) => {
     take(Array.from(e.target.files ?? []));
@@ -122,6 +123,7 @@ export function Home({ health, settingsOpen, onOpenSettings, onOpen, notice }: P
         {settings.tools.reviewCards && due > 0 && (
           <button type="button" className="btn quiet" onClick={() => setReviewing(true)}><IconCards size={18} /> {plural(due, "card")} to review</button>
         )}
+        {(projects?.length ?? 0) > 0 && <button type="button" className="btn quiet" onClick={onMap} aria-label="What you know"><IconMap size={18} /> <span className="roomy">What you know</span></button>}
         <button type="button" className="icon-btn" aria-label="Settings" title="Settings" aria-pressed={settingsOpen} onClick={() => onOpenSettings(!settingsOpen)}><IconSettings size={18} /></button>
       </header>
 
@@ -204,7 +206,7 @@ export function Home({ health, settingsOpen, onOpenSettings, onOpen, notice }: P
       {renaming && <Rename project={renaming} onClose={() => setRenaming(null)} onSave={async (title) => { await api.renameProject(renaming.project_id, title).catch((e) => setError(message(e))); void loadProjects(); }} />}
       {deleting && (
         <Dialog title={`Delete “${topicTitle(deleting.title)}”?`} onClose={() => setDeleting(null)}>
-          <p>Its slides, notes, quiz results and review cards are deleted from this computer. This can't be undone.</p>
+          <p>This deletes its slides, notes and review cards. It can't be undone.</p>
           <div className="dialog-actions">
             <button type="button" className="btn quiet" data-autofocus onClick={() => setDeleting(null)}>Keep it</button>
             <button type="button" className="btn danger" onClick={async () => {

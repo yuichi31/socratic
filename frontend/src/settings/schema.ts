@@ -141,7 +141,7 @@ export const PRESETS: readonly Preset[] = [
   {
     id: "seminar",
     name: "Seminar",
-    summary: "Slides on one side, a conversation on the other. A quick question every few slides.",
+    summary: "Slides beside a conversation, and a quick question now and then.",
     patch: {
       layout: "split",
       tutor: { questioning: "balanced", patience: 2, length: "normal" },
@@ -153,7 +153,7 @@ export const PRESETS: readonly Preset[] = [
   {
     id: "chat",
     name: "Conversation",
-    summary: "One thread, in writing. Slides and quiz cards appear inside it as you go.",
+    summary: "One written thread, with slides and quiz cards inside it.",
     patch: {
       layout: "chat",
       tutor: { questioning: "ask", patience: 2, length: "normal" },
@@ -165,7 +165,7 @@ export const PRESETS: readonly Preset[] = [
   {
     id: "lecture",
     name: "Lecture",
-    summary: "Sit back. The tutor talks through the slides by itself and quizzes you after each chapter.",
+    summary: "Sit back while the tutor talks. A quiz after each chapter.",
     patch: {
       layout: "slides",
       tutor: { questioning: "explain", patience: 2, length: "normal" },
@@ -177,7 +177,7 @@ export const PRESETS: readonly Preset[] = [
   {
     id: "drill",
     name: "Drill",
-    summary: "Short, fast and demanding. A question on every slide and more tries before you get the answer.",
+    summary: "A question on every slide, and more tries before you get the answer.",
     patch: {
       layout: "chat",
       tutor: { questioning: "ask", patience: 3, length: "brief" },

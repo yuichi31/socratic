@@ -12,6 +12,7 @@ import "./styles/home.css";
 import "./styles/study.css";
 import "./styles/thread.css";
 import "./styles/panels.css";
+import "./styles/map.css";
 import "./styles/drawing.css";
 import "./styles/motion.css";
 import { App } from "./App";

@@ -186,6 +186,18 @@ export interface DeckQuality {
 }
 
 /** An extra slide made mid-session, shown after deck slide ``after_index`` (0-based) as "<n>a", "<n>b"... */
+/** The knowledge map (backend/knowledge/graph.py). */
+export interface ConceptPlace {
+  project_id: string; topic: string; chapter_id: string; chapter: string; slide: number; name: string; score: number; attempts: number;
+}
+export interface MapConcept {
+  id: string; name: string; places: ConceptPlace[]; score: number; attempts: number; tier: "new" | "shaky" | "growing" | "solid"; mistakes: string[];
+}
+export interface MapLink { a: string; b: string; kind: "builds_on" | "like"; why: string }
+export interface MapTopic { project_id: string; title: string; concepts: string[] }
+export interface KnowledgeMapData { topics: MapTopic[]; concepts: MapConcept[]; links: MapLink[] }
+export interface Knowledge { map: KnowledgeMapData; pending: number }
+
 export interface ExtraSlideInfo {
   extra_id: string;
   after_index: number;
@@ -197,7 +209,7 @@ export interface ExtraSlideInfo {
 
 export interface ProjectDetail extends ProjectSummary {
   extra_slides?: ExtraSlideInfo[];
-  slides: { index: number; text: string; has_html?: boolean; has_svg?: boolean }[];
+  slides: { index: number; text: string; has_html?: boolean; has_svg?: boolean; live?: boolean }[];
   rolling_summary: string;
   open_misconceptions: number;
   syllabus: Chapter[];
@@ -469,6 +481,10 @@ export const api = {
     assetUrl(`/api/projects/${enc(projectId)}/extras/${enc(extraId)}.png`),
   slideUrl: (projectId: string, index: number, download = false) =>
     assetUrl(`/api/projects/${enc(projectId)}/slides/${index}.png${download ? "?download=1" : ""}`),
+  knowledge: () => fetch("/api/knowledge").then(json<Knowledge>),
+  findConnections: () => fetch("/api/knowledge/refresh", { method: "POST" }).then(json<Knowledge>),
+  slideSpecUrl: (projectId: string, index: number) => `/api/projects/${enc(projectId)}/slides/${index}.json`,
+  extraSpecUrl: (projectId: string, extraId: string) => `/api/projects/${enc(projectId)}/extras/${enc(extraId)}.json`,
   slideHtmlUrl: (projectId: string, index: number, download = false) =>
     `/api/projects/${enc(projectId)}/slides/${index}.html${download ? "?download=1" : ""}`,
   slideSvgUrl: (projectId: string, index: number, download = false) =>

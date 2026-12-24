@@ -70,7 +70,6 @@ export function SettingsSheet({ health, onClose }: { health: Health | null; onCl
 
       {section("Style", (
         <>
-          <p className="set-intro">Start from a way of working, then change anything below.</p>
           <div className="presets" role="radiogroup" aria-label="Way of working">
             {PRESETS.map((p) => (
               <button
@@ -96,18 +95,14 @@ export function SettingsSheet({ health, onClose }: { health: Health | null; onCl
 
       {section("Tutor", (
         <>
-          <Row label="How much it asks" hint={{
-            explain: "Teaches first, and only checks what is easy to get wrong.",
-            balanced: "Explains, then asks you to use the idea.",
-            ask: "Asks you to work things out before it explains them.",
-          }[s.tutor.questioning]} stacked>
+          <Row label="How much it asks" stacked>
             {() => (
               <Choice fill label="How much it asks" value={s.tutor.questioning}
                 onChange={(questioning) => update({ tutor: { questioning } })}
                 options={[{ id: "explain", label: "Mostly explain" }, { id: "balanced", label: "Balanced" }, { id: "ask", label: "Mostly ask" }]} />
             )}
           </Row>
-          <Row label="Tries before it explains" hint="Hints don't count as a try." stacked>
+          <Row label="Tries before it explains" stacked>
             {() => (
               <Choice fill label="Tries before it explains" value={s.tutor.patience}
                 onChange={(patience) => update({ tutor: { patience } })}
@@ -121,25 +116,21 @@ export function SettingsSheet({ health, onClose }: { health: Health | null; onCl
                 options={[{ id: "brief", label: "Brief" }, { id: "normal", label: "Normal" }, { id: "detailed", label: "Detailed" }]} />
             )}
           </Row>
-          <Row label="About you" hint="The tutor uses this to pick examples and pace." stacked>
+          <Row label="About you" stacked>
             {(id) => (
               <textarea className="field" aria-labelledby={id} rows={3} maxLength={ABOUT_MAX} value={s.tutor.about}
-                placeholder="I know Python well, my calculus is rusty, and I remember things best through real systems."
+                placeholder="I know Python well. My calculus is rusty. I like real systems as examples."
                 onChange={(e) => update({ tutor: { about: e.target.value } })} />
             )}
           </Row>
-          {toggle("Ask what I know first", "Two or three questions before a new lecture is built, so it starts in the right place.",
+          {toggle("Ask what I know first", "Two or three questions before a new lecture.",
             s.tutor.askFirst, (askFirst) => update({ tutor: { askFirst } }))}
         </>
       ))}
 
       {section("Quizzes", (
         <>
-          <Row label="Where they appear" hint={{
-            chat: "Single questions, as cards in the conversation.",
-            chapter: "A set of 5 to 10 questions at the end of each chapter.",
-            off: "No quizzes unless you ask for one.",
-          }[s.quizzes.where]} stacked>
+          <Row label="Where they appear" stacked>
             {() => (
               <Choice fill label="Where quizzes appear" value={s.quizzes.where}
                 onChange={(where) => update({ quizzes: { where } })}
@@ -162,13 +153,13 @@ export function SettingsSheet({ health, onClose }: { health: Health | null; onCl
               </Row>
             </>
           )}
-          {tool("reviewCards", "Review cards", "What you miss comes back on later days, spaced out.")}
+          {tool("reviewCards", "Review cards", "What you miss comes back on later days.")}
         </>
       ))}
 
       {section("Voice", (
         <>
-          {toggle("Speak replies", s.voice.speak ? undefined : "Text only. No speech is generated.", s.voice.speak, (speak) => update({ voice: { speak } }))}
+          {toggle("Speak replies", undefined, s.voice.speak, (speak) => update({ voice: { speak } }))}
           {s.voice.speak && (
             <>
               <Row label="Voice">
@@ -188,9 +179,9 @@ export function SettingsSheet({ health, onClose }: { health: Health | null; onCl
             </>
           )}
           <Row label="How you talk to it" hint={{
-            hold: "Hold Space, or the microphone button, while you speak.",
-            handsfree: "The microphone listens and sends when you pause. Interrupt whenever you like.",
-            off: "Typing only. The microphone button is hidden.",
+            hold: "Hold Space or the microphone.",
+            handsfree: "It sends when you pause. Interrupt any time.",
+            off: undefined,
           }[s.voice.input]} stacked>
             {() => (
               <Choice fill label="How you talk to it" value={s.voice.input} onChange={(input) => update({ voice: { input } })}
@@ -199,21 +190,20 @@ export function SettingsSheet({ health, onClose }: { health: Health | null; onCl
           </Row>
           {toggle("Explain each slide on arrival", undefined, s.voice.narrate,
             (narrate) => update({ voice: narrate ? { narrate } : { narrate, advance: false } }))}
-          {toggle("Move on by itself", "Goes to the next slide when the explanation ends.", s.voice.advance,
+          {toggle("Move on by itself", undefined, s.voice.advance,
             (advance) => update({ voice: advance ? { advance, narrate: true } : { advance } }))}
         </>
       ))}
 
       {section("Tools", (
         <>
-          <p className="set-intro">Anything you turn off disappears from the screen, shortcuts included.</p>
-          {tool("outline", "Outline", "Chapters, what you've understood, and what to fix.")}
+          {tool("outline", "Outline")}
           {tool("notes", "Notes")}
           {tool("autoNotes", "The tutor takes notes for you", undefined, !s.tools.notes)}
           {tool("notesUnderSlide", "Note lines under the slide", undefined, !s.tools.notes)}
-          {tool("sketchpad", "Sketchpad", "Draw what you think is going on and have it checked.")}
+          {tool("sketchpad", "Sketchpad", "Draw your idea and have it checked.")}
           {tool("markup", "Draw on slides")}
-          {tool("tutorMarks", "The tutor points at the slide", "Circles and arrows while it explains.")}
+          {tool("tutorMarks", "The tutor points at the slide")}
           {tool("diagrams", "The tutor draws diagrams")}
           {tool("factChecks", "Check slide claims on the web")}
           {tool("cost", "Show cost and response time")}
@@ -228,7 +218,7 @@ export function SettingsSheet({ health, onClose }: { health: Health | null; onCl
                 options={[{ id: "system", label: "Match device" }, { id: "light", label: "Light" }, { id: "dark", label: "Dark" }]} />
             )}
           </Row>
-          <Row label="Your ink" hint="The colour of your words in a conversation.">
+          <Row label="Your ink" hint="The colour of your words">
             {(id) => (
               <div className="inks" role="radiogroup" aria-labelledby={id}>
                 {(["blue", "green", "plum", "graphite"] as const).map((ink) => (
@@ -259,7 +249,7 @@ export function SettingsSheet({ health, onClose }: { health: Health | null; onCl
       ))}
 
       <footer className="set-foot">
-        {models && <p className="muted small" title={models.tooltip}>Running on {models.label.toLowerCase()}. Start the server with --expensive for the full models.</p>}
+        {models && <p className="muted small" title={models.tooltip}>Running on {models.label.toLowerCase()}</p>}
         <button type="button" className="btn" onClick={() => replace(merge(DEFAULTS, { onboarded: true }))}>Reset everything</button>
       </footer>
     </Sheet>

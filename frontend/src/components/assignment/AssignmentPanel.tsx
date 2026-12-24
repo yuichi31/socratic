@@ -59,8 +59,8 @@ export function AssignmentPanel({ assignment, onSubmit, onDebrief, onClose, onHi
         ) : (
           <p className="muted">
             {assignment.kind === "recap"
-              ? "The same ideas in new situations. Try it without looking back at the slides."
-              : "Answer from memory. The slide is covered while you sketch."}
+              ? "The same ideas in new situations."
+              : "Answer from memory."}
           </p>
         )}
       </div>

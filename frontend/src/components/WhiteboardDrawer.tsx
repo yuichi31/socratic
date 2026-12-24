@@ -43,7 +43,7 @@ export function WhiteboardDrawer({ open, onClose, onSend, pending, onPlaced }: P
       return;
     }
     await onSend(png);
-    setStatus("Sent. Say what you'd like checked.");
+    setStatus("Sent. What should I check?");
   };
 
   return (

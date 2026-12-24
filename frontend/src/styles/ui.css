@@ -29,7 +29,7 @@
 .icon-btn:disabled { opacity: 0.35; }
 .icon-btn[aria-pressed="true"], .icon-btn[aria-expanded="true"] { background: var(--pen-wash); color: var(--pen); }
 
-.link { color: var(--pen); text-decoration: underline; text-underline-offset: 0.2em; text-decoration-thickness: 1px; text-decoration-color: color-mix(in oklab, var(--pen) 40%, transparent); transition: text-decoration-color var(--t-touch), text-underline-offset var(--t-small) var(--ease); }
+.link { padding-block: 0.16rem; color: var(--pen); text-decoration: underline; text-underline-offset: 0.2em; text-decoration-thickness: 1px; text-decoration-color: color-mix(in oklab, var(--pen) 40%, transparent); transition: text-decoration-color var(--t-touch), text-underline-offset var(--t-small) var(--ease); }
 .link:hover { text-decoration-color: currentColor; text-underline-offset: 0.28em; }
 
 .field {
