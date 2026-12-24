@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from typing import Optional, Sequence
 
 from backend.curriculum.models import Assignment
+from backend.knowledge.names import same_concept
 from backend.state.models import (
     ConceptMastery, Depth, ExtraSlide, Misconception, NotesMode, ProjectState, SyllabusNode,
 )
@@ -76,10 +77,24 @@ def _recompute_chapter_score(chapter: SyllabusNode) -> None:
         chapter.mastery_score = max(chapter.mastery_score, mean_score) if chapter.mastery_status == "mastered" else mean_score
 
 
+def _concept_meant(chapter: SyllabusNode, name: str) -> Optional[ConceptMastery]:
+    """The chapter's concept a name or a description stands for: the same words, a known synonym, or the best overlap."""
+    lower = name.lower()
+    for c in chapter.concepts:
+        mine = c.name.strip().lower()
+        if mine == lower or lower in mine or mine in lower or same_concept(c.name, name):
+            return c
+    said = set(re.findall(r"\w{4,}", lower))
+    share = lambda c: len(said & (own := set(re.findall(r"\w{4,}", c.name.lower())))) / max(1, len(own))  # noqa: E731
+    best = max(chapter.concepts, key=share, default=None)
+    return best if best is not None and share(best) >= 0.5 else None
+
+
 def record_concept_evidence(
-    project: ProjectState, chapter_id: Optional[str], concept_name: str, score: float
+    project: ProjectState, chapter_id: Optional[str], concept_name: str, score: float, *, add: bool = False
 ) -> dict:
-    """Record probe or checkpoint evidence for one subtopic/concept inside a chapter."""
+    """Record probe or checkpoint evidence for one subtopic/concept inside a chapter. ``add``: a name the chapter doesn't
+    have yet joins it (a chapter quiz found an idea the outline missed); otherwise such evidence is left out."""
     chapter = project.chapter(chapter_id) if chapter_id else (project.syllabus[0] if project.syllabus else None)
     if chapter is None:
         return {"status": "no_chapter"}
@@ -88,11 +103,9 @@ def record_concept_evidence(
     if not needle:
         return {"status": "skipped"}
 
-    lower = needle.lower()
-    target = next(
-        (c for c in chapter.concepts if c.name.strip().lower() == lower or lower in c.name.strip().lower() or c.name.strip().lower() in lower),
-        None,
-    )
+    target = _concept_meant(chapter, needle)
+    if target is None and chapter.key_concepts and not (add and len(needle.split()) <= 4):
+        return {"status": "no_match"}
     if target is None:
         cid = _concept_slug(needle)
         if any(c.concept_id == cid for c in chapter.concepts):

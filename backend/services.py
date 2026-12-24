@@ -22,6 +22,7 @@ from backend.curriculum.review import ReviewStore
 from backend.db import init_db, make_engine
 from backend.ingestion.slides import SlideStore
 from backend.jobs.registry import JobRegistry
+from backend.knowledge.store import KnowledgeStore
 from backend.llm.router import ModelRouter
 from backend.speech.base import STTProvider, TTSProvider
 from backend.speech.factory import build_stt, build_tts
@@ -47,6 +48,7 @@ class Services:
     router: ModelRouter
     usage: UsageRecorder
     reviews: ReviewStore
+    knowledge: KnowledgeStore
     generations: GenerationTracker = field(default_factory=GenerationTracker)
     _stt: Optional[STTProvider] = field(default=None, repr=False)
     _tts: Optional[TTSProvider] = field(default=None, repr=False)
@@ -80,6 +82,7 @@ class Services:
             router=router or ModelRouter(settings, recorder=usage),
             usage=usage,
             reviews=ReviewStore(engine),
+            knowledge=KnowledgeStore(engine),
             _stt=stt,
             _tts=tts,
             _renderer_factory=renderer_factory,

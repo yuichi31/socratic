@@ -32,11 +32,13 @@ from backend.authoring.export import (
     sync_local_notes,
 )
 from backend.authoring.persist import (
-    begin_deck, delete_quality_rows, finish_deck, html_key, load_plan, plan_key, save_built_slide,
+    begin_deck, delete_quality_rows, extra_key, finish_deck, html_key, load_plan, plan_key, save_built_slide, spec_key,
 )
 from backend.authoring.pipeline import Progress, brief_from_plan, build_deck, chapters_from_plan
 from backend.authoring.plan import LectureLength, LecturePlan
 from backend.authoring.plan_prompts import request_with_student
+from backend.knowledge.graph import record
+from backend.knowledge.service import link_pending, read_map
 from backend.authoring.render import RendererUnavailable
 from backend.authoring.tracker import contiguous_prefix
 from backend.ingestion import IngestionError, LibreOfficeNotFound, convert_pptx_to_pdf, ingest_pdf, merge_pdfs
@@ -86,6 +88,7 @@ class SlideInfo(BaseModel):
     text: str
     has_html: bool = False
     has_svg: bool = False
+    live: bool = False  # it can be drawn in the lesson from its spec, not only shown as a picture
 
 
 class ExtraSlideInfo(BaseModel):
@@ -307,7 +310,8 @@ def get_project(project_id: str, request: Request):
                 has_svg = extract_slide_svg(raw_html) is not None
             except Exception:
                 has_svg = False
-        slides.append(SlideInfo(index=s.index, text=s.text, has_html=has_html, has_svg=has_svg))
+        slides.append(SlideInfo(index=s.index, text=s.text, has_html=has_html, has_svg=has_svg,
+                                live=svc.storage.exists(spec_key(USER_ID, project_id, s.index))))
     has_pdf = bool(project.deck_asset_key and svc.storage.exists(project.deck_asset_key))
     has_html_deck = any(si.has_html for si in slides)
     saved = {si.index for si in slides}
@@ -354,7 +358,7 @@ def project_usage(project_id: str, request: Request) -> dict:
 GENERATION_ROLES = ("deep_grader", "author", "qa_vision")  # plan, write, review
 
 
-def _llm_ready(svc: Services) -> Optional[str]:
+def llm_problem(svc: Services) -> Optional[str]:
     """Why deck generation can't call the models, or None when it can."""
     for role in GENERATION_ROLES:
         if not svc.settings.model_for(role):
@@ -381,7 +385,7 @@ async def generate_project(body: GenerateProjectRequest, request: Request):
     prompt, notes = body.prompt.strip(), body.notes.strip()
     if not prompt and not notes:
         raise HTTPException(422, "Give a topic, or paste notes, to build a lecture from.")
-    problem = _llm_ready(svc)
+    problem = llm_problem(svc)
     if problem:
         raise HTTPException(503, problem)
     try:
@@ -433,7 +437,7 @@ async def generate_project(body: GenerateProjectRequest, request: Request):
             with tag(project_id=project_id):
                 async with renderer as r:
                     deck = await build_deck(
-                        svc.router, r, prompt=request_with_student(prompt, body.student), notes=notes, depth=body.depth, length=body.length,
+                        svc.router, r, prompt=request_with_student(prompt, body.student, record(read_map(svc, USER_ID))), notes=notes, depth=body.depth, length=body.length,
                         parallel=svc.settings.deck_parallel,
                         progress=lambda p: svc.generations.progress(generation_id, p),
                         on_plan=on_plan, on_slide=on_slide,
@@ -441,6 +445,7 @@ async def generate_project(body: GenerateProjectRequest, request: Request):
             svc.generations.progress(generation_id, Progress("saving", len(deck.slides), len(deck.slides), "Saving"))
             await asyncio.to_thread(_finish_generated, svc, project_id, deck.plan)
             svc.generations.finish(generation_id, project_id)
+            await link_pending(svc, USER_ID)  # the new topic takes its place on the knowledge map
         except Exception as exc:  # reported to the UI through the generation status
             log.exception("deck generation %s failed", generation_id)
             await asyncio.gather(*writes, return_exceptions=True)
@@ -617,6 +622,7 @@ def _cleanup_failed_upload(svc: Services, project_id: str) -> None:
         while svc.storage.exists(slide_key(USER_ID, project_id, idx)):
             svc.storage.delete(slide_key(USER_ID, project_id, idx))
             svc.storage.delete(html_key(USER_ID, project_id, idx))
+            svc.storage.delete(spec_key(USER_ID, project_id, idx))
             idx += 1
     except Exception:
         pass
@@ -644,9 +650,11 @@ def delete_project(project_id: str, request: Request):
     for slide in slides:
         svc.storage.delete(slide.image_key)
         svc.storage.delete(html_key(USER_ID, project_id, slide.index))  # generated decks only
+        svc.storage.delete(spec_key(USER_ID, project_id, slide.index))
     for extra in project.extra_slides:
         svc.storage.delete(extra.image_key)
         svc.storage.delete(extra.html_key)
+        svc.storage.delete(extra_key(USER_ID, project_id, extra.extra_id, "json"))
     if project.deck_asset_key:
         svc.storage.delete(project.deck_asset_key)
     svc.storage.delete(notes_key(USER_ID, project_id))
@@ -659,6 +667,7 @@ def delete_project(project_id: str, request: Request):
             if answer.image_key:
                 svc.storage.delete(answer.image_key)
     svc.reviews.delete_project(USER_ID, project_id)
+    svc.knowledge.forget(USER_ID, project_id)
 
 
 def _convert_to_pdf(data: bytes, suffix: str) -> bytes:
@@ -715,6 +724,16 @@ def slide_png(project_id: str, index: int, request: Request, download: bool = Fa
     return Response(svc.slides.png(slide), media_type="image/png", headers=headers)
 
 
+@router.get("/projects/{project_id}/slides/{index}.json")
+def slide_spec(project_id: str, index: int, request: Request):
+    """What the live slide is drawn from. 404 for uploads and older lectures, which are shown as pictures."""
+    svc = services(request)
+    key = spec_key(USER_ID, project_id, index)
+    if not svc.storage.exists(key):
+        raise HTTPException(404, "this slide is a picture")
+    return Response(svc.storage.load_bytes(key), media_type="application/json", headers={"Cache-Control": "max-age=3600"})
+
+
 @router.get("/projects/{project_id}/slides/{index}.html")
 def slide_html(project_id: str, index: int, request: Request, download: bool = False):
     svc = services(request)
@@ -736,7 +755,7 @@ def slide_html(project_id: str, index: int, request: Request, download: bool = F
     )
     headers = {
         "Cache-Control": "max-age=3600",
-        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:",
     }
     if download:
         fname = safe_download_filename(project.title, project_id, f"-slide-{index + 1}.html")
@@ -760,7 +779,7 @@ def slide_svg(project_id: str, index: int, request: Request, download: bool = Fa
         raise HTTPException(404, "this slide has no inline SVG diagram")
     headers = {
         "Cache-Control": "max-age=3600",
-        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; font-src data:",
     }
     if download:
         fname = safe_download_filename(project.title, project_id, f"-slide-{index + 1}.svg")

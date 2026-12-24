@@ -145,3 +145,27 @@ class ReviewCardRecord(SQLModel, table=True):
     lapses: int = 0
     last_reviewed_at: Optional[str] = None
     suspended: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default="0"))
+
+
+class ConceptLinkRecord(SQLModel, table=True):
+    """A connection between concepts of two topics that the linker found (``backend/knowledge``)."""
+
+    __tablename__ = "concept_links"
+
+    user_id: str = Field(default="local", primary_key=True)
+    a_project: str = Field(primary_key=True)
+    a_name: str = Field(primary_key=True)
+    b_project: str = Field(primary_key=True)
+    b_name: str = Field(primary_key=True)
+    kind: str  # same | builds_on | like
+    why: str = Field(default="", sa_column=Column(Text, nullable=False, server_default=""))
+
+
+class LinkedTopicRecord(SQLModel, table=True):
+    """A topic the linker has looked at, and the concepts it had then."""
+
+    __tablename__ = "linked_topics"
+
+    user_id: str = Field(default="local", primary_key=True)
+    project_id: str = Field(primary_key=True)
+    fingerprint: str

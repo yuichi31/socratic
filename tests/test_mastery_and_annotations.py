@@ -40,6 +40,11 @@ def test_concept_scoring_readiness_and_misconception_resolution():
     res2 = record_concept_evidence(project, "ch_1", "Recovery Value", 0.3)
     assert res2["score"] == 30
     assert project.syllabus[0].mastery_status == "in_progress"
+    # A description still finds its concept, and a name from nowhere doesn't become one.
+    said = record_concept_evidence(project, "ch_1", "Thinks a higher recovery value makes the spread wider", 0.3)
+    assert said["concept_id"] == res2["concept_id"]
+    assert record_concept_evidence(project, "ch_1", "arbitrage", 0.9)["status"] == "no_match"
+    assert [c.name for c in project.syllabus[0].concepts] == ["Hazard Rate", "Recovery Value", "Upfront Spread"]
 
     logged = record_misconception(project, "ch_1", "Recovery Value", "Assumed higher recovery widens CDS spread")
     assert logged["status"] == "logged"

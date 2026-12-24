@@ -16,7 +16,7 @@ from typing import Optional
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from backend.api import authoring, curriculum, extras, intake, projects, review, ws
+from backend.api import authoring, curriculum, extras, intake, knowledge, projects, review, ws
 from backend.config import Settings, get_settings
 from backend.services import Services
 
@@ -41,6 +41,7 @@ def create_app(services: Optional[Services] = None, settings: Optional[Settings]
     app.include_router(extras.router)
     app.include_router(curriculum.router)
     app.include_router(review.router)
+    app.include_router(knowledge.router)
     app.include_router(ws.router)
     if FRONTEND_DIST.is_dir():
         app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")

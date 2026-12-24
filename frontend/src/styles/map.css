@@ -1,0 +1,67 @@
+/* The knowledge map */
+.map-screen { height: 100dvh; display: flex; flex-direction: column; background: var(--desk); }
+.map-screen > main { flex: 1; min-height: 0; display: flex; }
+.map-title { font: 560 1.1875rem/1.3 var(--serif); letter-spacing: -0.016em; }
+.map-empty { margin: auto; padding: 2rem; max-width: 30rem; text-align: center; font: var(--aside); font-size: 1.125rem; }
+.map-chart { position: relative; flex: 1; min-width: 0; }
+.map-chart > svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.map-chart > svg:active { cursor: grabbing; }
+.map-zoom { position: absolute; left: 1rem; bottom: 1rem; display: flex; align-items: center; gap: 0.15rem; padding: 0.2rem 0.7rem 0.2rem 0.3rem; border-radius: 12px; background: var(--paper); box-shadow: var(--lift); }
+.map-zoom .icon-btn { font-size: 1.125rem; }
+
+.island path { fill: var(--paper); stroke: color-mix(in oklab, var(--pen) 14%, var(--rule)); stroke-width: 1.5; mix-blend-mode: multiply; }
+:root[data-theme="dark"] .island path { mix-blend-mode: normal; fill-opacity: 0.75; }
+.island-name { font: italic 500 28px/1 var(--serif); letter-spacing: -0.015em; text-anchor: middle; fill: var(--ink-2); paint-order: stroke; stroke: var(--desk); stroke-width: 7px; stroke-linejoin: round; animation: s-map-in 1s var(--ease) both; pointer-events: none; }
+.island { animation: s-map-in 1s var(--ease) both; }
+.thread { fill: none; stroke: var(--rule-strong); stroke-width: 1.5; stroke-dasharray: 1; animation: s-map-draw 0.9s var(--ease) both; transition: opacity var(--t-small); }
+.bridge { fill: none; stroke: color-mix(in oklab, var(--pen) 62%, var(--paper)); stroke-width: 2.5; stroke-linecap: round; transition: opacity var(--t-small), stroke var(--t-small), stroke-width var(--t-small); }
+.bridge.lit { stroke: var(--pen); stroke-width: 3.5; }
+.bridge.builds_on { stroke-dasharray: 1; animation: s-map-draw 1.3s var(--ease-travel) both; }
+.bridge.like { stroke-dasharray: 1 9; animation: s-map-in 1.3s both; }
+
+.concept { cursor: pointer; outline: none; transition: opacity var(--t-small); }
+.concept.dim { opacity: 0.3; }
+.concept text { font: 500 17px/1 var(--sans); text-anchor: middle; fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; }
+.concept .hit { fill: transparent; }
+.concept-in { animation: s-map-in 0.8s var(--ease) both; }
+.concept circle, .level circle { transition: stroke-width var(--t-small); }
+svg.level { background: none; }
+.far .concept:not(.lit) text { display: none; }
+.far .island-name { font-size: 42px; }
+.far .lit text { font-size: 30px; }
+.cup { fill: var(--paper); }
+.rim { fill: none; stroke: var(--ink-3); stroke-width: 2; }
+.shared { fill: none; stroke: var(--pen); stroke-width: 2; }
+.solid .ink { fill: var(--right); } .solid .rim { stroke: var(--right); }
+.growing .ink { fill: var(--pen); } .growing .rim { stroke: var(--pen); }
+.shaky .ink { fill: var(--partly); } .shaky .rim { stroke: var(--partly); }
+.concept:hover .rim, .concept:focus-visible .rim, .concept.picked .rim { stroke-width: 4; }
+.concept.picked text { font-weight: 700; }
+
+.map-side { flex: 0 0 22rem; overflow-y: auto; padding: 1.4rem 1.4rem 3rem; background: var(--paper); border-left: 1px solid var(--rule); animation: s-map-in 0.6s var(--ease) both; }
+.map-side section { margin-top: 1.8rem; }
+.map-side h2, .map-side h3 { font: 560 1.0625rem/1.3 var(--serif); letter-spacing: -0.012em; }
+.map-sum { font: 440 1.5rem/1.3 var(--serif); letter-spacing: -0.02em; }
+.map-key { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; margin-top: 0.9rem; font-size: 0.875rem; color: var(--ink-2); }
+.map-key li, .map-state { display: flex; align-items: center; gap: 0.45rem; }
+.map-list { margin-top: 0.35rem; }
+.map-pair { padding: 0.7rem 0; border-bottom: 1px solid var(--rule); }
+.map-pair > span { color: var(--ink-2); font: var(--aside); font-size: 0.9688rem; }
+.map-pair p { margin-top: 0.15rem; line-height: 1.6; }
+.map-list li { border-bottom: 1px solid var(--rule); }
+.map-list button { display: grid; gap: 0.15rem; width: 100%; padding: 0.65rem 0; text-align: left; }
+.map-list strong { font-weight: 600; transition: color var(--t-touch); } .map-list button:hover strong { color: var(--pen); }
+.map-list span { color: var(--ink-2); font: var(--aside); font-size: 0.9688rem; }
+.map-about { display: flex; align-items: start; justify-content: space-between; gap: 0.5rem; }
+.map-about h2 { font: 480 1.75rem/1.16 var(--serif); letter-spacing: -0.024em; }
+.map-state { margin: 0.7rem 0 1.2rem; color: var(--ink-2); }
+.map-mistake { margin: 0 0 1.2rem; padding-left: 0.8rem; border-left: 3px solid var(--partly); }
+
+@keyframes s-map-in { from { opacity: 0; } }
+@keyframes s-map-draw { from { stroke-dashoffset: 1; } }
+
+@media (max-width: 760px) {
+  .map-screen > main { flex-direction: column; }
+  .map-side { flex: 0 0 44%; border-left: 0; border-top: 1px solid var(--rule); }
+  .map-screen .search input { width: 7rem; }
+}

@@ -1,0 +1,46 @@
+{
+  "about": "Topics with the connections a good teacher would draw between them. good = should be found, fine = also right if found, anything else counts as wrong. [concept, concept, kind]: for builds_on the first rests on the second; 'any' accepts every kind. Written before the prompt; tune on 'tune', report 'held_out', and don't edit a list to make a score go up.",
+  "tune": {
+    "topics": {
+      "How transformer self-attention works": ["Query matrix", "Key matrix", "Value matrix", "Dot product", "Softmax", "Multi-head attention", "Causal mask"],
+      "LLM serving": ["Prefill phase", "Decode phase", "KV cache", "Continuous batching", "Prefix caching", "Eviction policy", "Memory bandwidth"],
+      "Caching strategies": ["Hit ratio", "Temporal locality", "LRU", "Write-through", "Cache stampede", "Effective access time", "TTL expiration"],
+      "Why bond prices fall when rates rise": ["Present value", "Coupon payment", "Yield to maturity", "Duration", "Convexity", "Par value"],
+      "Black-Scholes and delta hedging": ["Payoff", "No-arbitrage", "Risk-neutral pricing", "Volatility", "Normal distribution", "Delta", "Gamma"],
+      "The French Revolution": ["Estates General", "Bread prices", "National Assembly", "Reign of Terror", "Tennis Court Oath"]
+    },
+    "good": [
+      ["KV cache", "Key matrix", "builds_on"], ["Prefix caching", "Temporal locality", "builds_on"], ["Eviction policy", "LRU", "any"],
+      ["Delta", "Duration", "like"], ["Gamma", "Convexity", "like"], ["Risk-neutral pricing", "Present value", "builds_on"]
+    ],
+    "fine": [
+      ["KV cache", "Value matrix", "builds_on"], ["KV cache", "Causal mask", "builds_on"], ["Decode phase", "Causal mask", "builds_on"], ["KV cache", "Multi-head attention", "builds_on"],
+      ["Prefix caching", "Hit ratio", "builds_on"], ["Eviction policy", "Temporal locality", "builds_on"], ["Eviction policy", "TTL expiration", "any"], ["Prefix caching", "LRU", "builds_on"],
+      ["Eviction policy", "Hit ratio", "builds_on"], ["KV cache", "Temporal locality", "any"], ["KV cache", "Effective access time", "like"], ["Prefill phase", "Query matrix", "builds_on"], ["Prefill phase", "Dot product", "builds_on"],
+      ["Prefill phase", "Multi-head attention", "builds_on"], ["Decode phase", "Softmax", "builds_on"], ["Memory bandwidth", "Effective access time", "any"], ["Prefill phase", "Key matrix", "builds_on"],
+      ["Risk-neutral pricing", "Yield to maturity", "like"], ["No-arbitrage", "Present value", "builds_on"], ["Present value", "No-arbitrage", "builds_on"], ["Softmax", "Normal distribution", "like"], ["KV cache", "Query matrix", "builds_on"], ["KV cache", "Hit ratio", "any"]
+    ]
+  },
+  "held_out": {
+    "topics": {
+      "Bayes' theorem for medical tests": ["Prior probability", "Likelihood", "Posterior probability", "False positive rate", "Sensitivity", "Base rate neglect"],
+      "Logistic regression": ["Sigmoid function", "Log-odds", "Maximum likelihood", "Cross-entropy loss", "Decision threshold", "Precision and recall", "Regularization"],
+      "Why gradient descent sometimes diverges": ["Learning rate", "Gradient", "Convex function", "Momentum", "Local minimum", "Chain rule"],
+      "Backpropagation": ["Computational graph", "Local derivative", "Vanishing gradient", "Weight update", "Activation function"],
+      "How epidemics spread": ["Reproduction number", "Exponential growth", "Herd immunity", "Doubling time", "SIR model"],
+      "Compound interest": ["Principal", "Compounding period", "Rule of 72", "Effective annual rate", "Continuous compounding"],
+      "Reading a sonnet": ["Volta", "Iambic pentameter", "Rhyme scheme", "Quatrain"]
+    },
+    "good": [
+      ["Doubling time", "Rule of 72", "any"], ["Exponential growth", "Continuous compounding", "any"], ["Maximum likelihood", "Likelihood", "builds_on"], ["Local derivative", "Chain rule", "any"],
+      ["Vanishing gradient", "Chain rule", "builds_on"], ["Weight update", "Learning rate", "builds_on"], ["Weight update", "Gradient", "builds_on"], ["Activation function", "Sigmoid function", "any"], ["Precision and recall", "Sensitivity", "any"]
+    ],
+    "fine": [
+      ["Decision threshold", "False positive rate", "any"], ["Precision and recall", "False positive rate", "any"], ["Regularization", "Prior probability", "like"], ["Cross-entropy loss", "Likelihood", "builds_on"], ["Vanishing gradient", "Sigmoid function", "builds_on"],
+      ["Log-odds", "Prior probability", "any"], ["Log-odds", "Posterior probability", "any"], ["Log-odds", "Likelihood", "any"], ["Sigmoid function", "Posterior probability", "any"], ["Precision and recall", "Base rate neglect", "any"], ["Computational graph", "Chain rule", "builds_on"],
+      ["Vanishing gradient", "Gradient", "builds_on"], ["Local derivative", "Gradient", "any"], ["Cross-entropy loss", "Convex function", "any"], ["Cross-entropy loss", "Gradient", "any"], ["Reproduction number", "Compounding period", "like"], ["Reproduction number", "Effective annual rate", "like"], ["Gradient", "Maximum likelihood", "any"],
+      ["Reproduction number", "Learning rate", "like"], ["Exponential growth", "Effective annual rate", "any"], ["Exponential growth", "Rule of 72", "any"], ["Doubling time", "Continuous compounding", "any"], ["Exponential growth", "Compounding period", "any"], ["Vanishing gradient", "Exponential growth", "like"], ["Decision threshold", "Posterior probability", "any"], ["Decision threshold", "Sensitivity", "any"], ["Weight update", "Momentum", "builds_on"],
+      ["Exponential growth", "Principal", "any"], ["Gradient", "Local derivative", "any"], ["Weight update", "Local minimum", "any"], ["Maximum likelihood", "Gradient", "any"], ["Vanishing gradient", "Learning rate", "any"], ["Maximum likelihood", "Posterior probability", "any"], ["Regularization", "Weight update", "any"], ["Cross-entropy loss", "Weight update", "any"], ["Local minimum", "Cross-entropy loss", "any"]
+    ]
+  }
+}
