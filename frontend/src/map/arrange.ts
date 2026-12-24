@@ -52,8 +52,8 @@ export function arrange(map: KnowledgeMapData, measure: (text: string) => number
   for (const c of map.concepts) if ((homes.get(c.id)?.length ?? 0) > 1) tie(c.id, c.id, 0.94);
   for (let step = 0; step < 300; step++) {
     discs.forEach((a, i) => {
-      a.x *= 0.995;
-      a.y *= 0.985; // a wide map fits a screen better than a tall one
+      a.x *= 0.999;
+      a.y *= 0.965; // a wide map fits a screen better than a tall one
       discs.forEach((b, j) => {
         if (j <= i) return;
         const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
@@ -122,6 +122,10 @@ export function arrange(map: KnowledgeMapData, measure: (text: string) => number
   });
   // Each title goes above or below its island, wherever it covers the least.
   const placed: Box[] = [];
+  const grounds = map.topics.map((t): Box => {
+    const mine = t.concepts.map((id) => spots.get(id)!), x = Math.min(...mine.map((s) => s.x - s.w / 2)), y = Math.min(...mine.map((s) => s.y)) - DOT;
+    return { x, y, w: Math.max(...mine.map((s) => s.x + s.w / 2)) - x, h: Math.max(...mine.map((s) => s.y - DOT + s.h)) - y };
+  });
   map.topics.forEach((t, i) => {
     const mine = t.concepts.map((id) => spots.get(id)!), w = measure(t.title) * 1.62 + 20;
     const left = Math.min(...mine.map((s) => s.x - s.w / 2)), right = Math.max(...mine.map((s) => s.x + s.w / 2));
@@ -129,7 +133,8 @@ export function arrange(map: KnowledgeMapData, measure: (text: string) => number
     let best: Point = { x: (left + right) / 2, y: top }, least = Infinity;
     for (const y of [top, bottom]) for (const u of [0.5, 0.3, 0.7, 0.1, 0.9]) {
       const x = left + (right - left) * u, box = { x: x - w / 2, y: y - 26, w, h: 34 };
-      const cost = [...all.map((s) => ({ x: s.x - s.w / 2, y: s.y - DOT, w: s.w, h: s.h })), ...placed].reduce((s, o) => s + covered(box, o), 0) + (y === bottom ? 900 : 0) + Math.abs(u - 0.5) * 700;
+      const cost = [...all.map((s) => ({ x: s.x - s.w / 2, y: s.y - DOT, w: s.w, h: s.h })), ...placed].reduce((s, o) => s + covered(box, o), 0) + (y === bottom ? 250 : 0) + Math.abs(u - 0.5) * 700
+        + grounds.reduce((s, g, j) => s + (j === i ? 0 : covered(box, g) * 0.3), 0);
       if (cost < least) [least, best] = [cost, { x, y }];
     }
     islands[i].label = best;

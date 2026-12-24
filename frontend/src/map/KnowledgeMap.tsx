@@ -9,6 +9,7 @@ import { arrange, DOT, LINE, type Spot } from "./arrange";
 
 const TIER: Record<MapConcept["tier"], string> = { solid: "Solid", growing: "Getting there", shaky: "Shaky", new: "Not tested yet" };
 const MIN_ZOOM = 0.5, MAX_ZOOM = 5;
+const READABLE = 0.52; // screen pixels per unit of the map, below which the ideas' names are too small to read
 
 export interface Arrival { slide: number; ask?: string }
 
@@ -211,8 +212,16 @@ function Chart({ map, picked, onPick, hover, onHover: setHover, found }: {
 
   // From far away only the topics and what they share are named; the rest comes as you go closer.
   const [fit, setFit] = useState(1);
+  const zoomTo = useRef<(by: number) => void>(() => undefined);
   useEffect(() => {
-    const seen = new ResizeObserver(([e]) => setFit(Math.min(e.contentRect.width / plan.box.w, e.contentRect.height / plan.box.h)));
+    let first = true;
+    const seen = new ResizeObserver(([e]) => {
+      const all = Math.min(e.contentRect.width / plan.box.w, e.contentRect.height / plan.box.h);
+      setFit(all);
+      // Nearly readable: open a little closer rather than without names. The edges are mostly margin.
+      if (first && all < READABLE && all > READABLE * 0.78) zoomTo.current(READABLE * 1.01 / all);
+      first = false;
+    });
     seen.observe(svg.current!);
     return () => seen.disconnect();
   }, [plan]);
@@ -242,6 +251,7 @@ function Chart({ map, picked, onPick, hover, onHover: setHover, found }: {
   };
   const wheel = useRef(zoom);
   wheel.current = zoom;
+  zoomTo.current = zoom;
   useEffect(() => {
     const node = svg.current!;
     const onWheel = (e: WheelEvent) => {
@@ -277,7 +287,7 @@ function Chart({ map, picked, onPick, hover, onHover: setHover, found }: {
   return (
     <div className="map-chart">
       <svg
-        ref={svg} className={fit * look.k < 0.52 ? "far" : undefined} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="group" aria-label="Map of what you know"
+        ref={svg} className={fit * look.k < READABLE ? "far" : undefined} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="group" aria-label="Map of what you know"
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={() => travelled.current < 5 && onPick(null)}
       >
         <g transform={`translate(${look.x} ${look.y}) scale(${look.k})`}>
