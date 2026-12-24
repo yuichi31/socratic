@@ -40,7 +40,7 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
   const [step, setStep] = useState<IntakeStep | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
-  const asking = ask && !build.running;
+  const asking = ask && !build.running && !build.error; // a build that failed is shown where it was being waited for
   const subject = topic.title || topic.prompt || "your notes";
 
   const next = useCallback(async (soFar: IntakeTurn[]) => {
@@ -54,7 +54,7 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
 
   const begun = useRef(false);
   const start = (student: string, depth: Depth, length: LectureLength) =>
-    build.start({ prompt: topic.prompt || undefined, notes: topic.notes || undefined, title: topic.title || undefined, depth, length, student });
+    moveTo("step", () => build.start({ prompt: topic.prompt || undefined, notes: topic.notes || undefined, title: topic.title || undefined, depth, length, student }));
   useEffect(() => {
     if (begun.current || build.running) return;
     begun.current = true;
@@ -85,7 +85,7 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
 
       <div className="intake-body">
         {!asking ? (
-          <Building build={build} onOpen={onOpen} onRetry={skip} />
+          <Building build={build} onOpen={onOpen} onRetry={build.retry} />
         ) : error ? (
           <div className="intake-stage">
             <h1>Let's just start.</h1>
@@ -128,7 +128,7 @@ function Plan({ step, onBuild }: { step: IntakeStep; onBuild: (student: string, 
   const [student, setStudent] = useState(step.student);
   return (
     <div className="intake-stage">
-      <h1>{step.plan || "I know where to start."}</h1>
+      <h1 className="plan-line">{step.plan || "I know where to start."}</h1>
       <div className="plan-rows">
         <div><span>Length</span><Choice label="Length" value={length} onChange={setLength} options={LENGTHS} /></div>
         <div><span>Teach it through</span><Choice label="Depth" value={depth} onChange={setDepth} options={DEPTH_OPTIONS} /></div>

@@ -136,9 +136,9 @@ body:has(.study) .sheet { top: 4rem; }
   border-top-color: var(--ink); animation: spin 0.8s linear infinite;
 }
 
-/* Toast: errors and short confirmations, above the composer */
+/* Toast: errors and short confirmations. At the top, because the newest words and buttons are at the bottom. */
 .toast {
-  position: fixed; z-index: 80; left: 0; right: 0; bottom: 6.5rem; margin-inline: auto; width: fit-content;
+  position: fixed; z-index: 80; left: 0; right: 0; top: 4.25rem; margin-inline: auto; width: fit-content;
   display: flex; align-items: center; gap: 0.75rem; max-width: min(38rem, calc(100vw - 2rem));
   padding: 0.6rem 0.7rem 0.6rem 1rem; border-radius: 12px; background: var(--ink); color: var(--paper);
   box-shadow: var(--float);

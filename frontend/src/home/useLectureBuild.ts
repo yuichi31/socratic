@@ -34,6 +34,8 @@ export interface LectureBuild {
   running: boolean;
   error: string | null;
   start: (request: GenerateRequest) => void;
+  /** Try the last request once more. */
+  retry: () => void;
   reset: () => void;
 }
 
@@ -44,6 +46,7 @@ export function useLectureBuild(): LectureBuild {
   const [plan, setPlan] = useState<ProjectDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const planFor = useRef<string | null>(null);
+  const last = useRef<GenerateRequest | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -80,6 +83,7 @@ export function useLectureBuild(): LectureBuild {
   }, [id]);
 
   const start = useCallback((request: GenerateRequest) => {
+    last.current = request;
     setError(null);
     setStatus(null);
     setPlan(null);
@@ -102,5 +106,7 @@ export function useLectureBuild(): LectureBuild {
     setError(null);
   }, []);
 
-  return { status, plan, running: starting || id !== null, error, start, reset };
+  const retry = useCallback(() => last.current && start(last.current), [start]);
+
+  return { status, plan, running: starting || id !== null, error, start, retry, reset };
 }

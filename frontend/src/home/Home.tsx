@@ -174,7 +174,7 @@ export function Home({ health, settingsOpen, onOpenSettings, onOpen, notice }: P
         </form>
 
         {uploading && <p className="muted" role="status">Reading your slides</p>}
-        {(error ?? notice) && <p className="error-text" role="alert">{error ?? notice}</p>}
+        {(error ?? build.error ?? notice) && <p className="error-text" role="alert">{error ?? build.error ?? notice}</p>}
         {!canBuild && <p className="key-notice">New lectures need a Gemini key: add <code>GEMINI_API_KEY</code> to <code>.env</code> and restart. You can open slides of your own without one.</p>}
 
         {projects?.length === 0 && (

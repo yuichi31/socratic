@@ -48,6 +48,8 @@ import { WrapUp } from "./WrapUp";
 
 const NotesPanel = lazy(() => import("./NotesPanel").then((m) => ({ default: m.NotesPanel }))); // Markdown is only needed here
 
+const NOTICE_MS = 10_000;
+
 interface Props {
   projectId: string;
   health: Health | null;
@@ -388,6 +390,13 @@ export function StudyView({ projectId, health, settingsOpen, onOpenSettings, onL
     course.clearError();
     setNotice(null);
   };
+  // Nothing to do about it: it goes by itself. With a "Try again" it waits.
+  useEffect(() => {
+    if (!error || view.retryText) return;
+    const timer = window.setTimeout(dismissError, NOTICE_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per message
+  }, [error, view.retryText]);
 
   return (
     <div className={`study layout-${layout}`} style={{ "--split": `${split.pct}%` } as CSSProperties}>

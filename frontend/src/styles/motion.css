@@ -86,8 +86,12 @@ line.prof-ann-stroke { animation: draw 0.7s cubic-bezier(0.5, 0, 0.25, 1) 0.15s 
 .menu.leaving { animation: fold 0.2s ease-in forwards; }
 @keyframes unfold { from { opacity: 0; transform: scale(0.94) translateY(-0.4rem); } }
 @keyframes fold { to { opacity: 0; transform: scale(0.97); } }
-.toast, .status-line, .to-end, .stage-note { animation: settle var(--t-enter) var(--ease); }
-.toast.leaving, .status-line.leaving, .to-end.leaving, .stage-note.leaving { animation: sink var(--t-leave) ease-in forwards; }
+.status-line, .to-end, .stage-note { animation: settle var(--t-enter) var(--ease); }
+.toast { animation: lower var(--t-enter) var(--ease); }
+@keyframes lower { from { opacity: 0; transform: translateY(-1.4rem) scale(0.975); } }
+.toast.leaving { animation: lift-off var(--t-leave) ease-in forwards; }
+@keyframes lift-off { to { opacity: 0; transform: translateY(-0.8rem) scale(0.985); } }
+.status-line.leaving, .to-end.leaving, .stage-note.leaving { animation: sink var(--t-leave) ease-in forwards; }
 .key-notice { animation: appear var(--t-enter); }
 .review-back { animation: rise var(--t-enter) var(--ease); }
 details::details-content { block-size: 0; opacity: 0; overflow: clip; transition: block-size var(--t-enter) var(--ease), opacity var(--t-small), content-visibility var(--t-enter) allow-discrete; }
