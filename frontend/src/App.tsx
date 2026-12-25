@@ -52,7 +52,11 @@ function Screens() {
     return () => window.removeEventListener("hashchange", onHash);
   }, [show]);
 
+  // Opened from the map or a tree, a lesson leads back there.
+  const [from, setFrom] = useState<string | null>(null);
   const open = useCallback((id: string | null, say?: string, at: Arrival | null = null) => {
+    const here = shown.current;
+    setFrom(id && !id.startsWith("/") && here?.startsWith("/") ? here.split("/").slice(0, 3).join("/") : null);
     show(id, say);
     setArrival(at);
     location.hash = id ?? "";
@@ -69,7 +73,7 @@ function Screens() {
         : treeId
         ? <SkillTree key={projectId} treeId={treeId} skillId={skillId ?? null} health={health} onLeave={leave} onOpen={(id, at) => open(id, undefined, at)} onGone={gone} />
         : projectId
-        ? <StudyView key={projectId} arrival={arrival} projectId={projectId} health={health} settingsOpen={settingsOpen} onOpenSettings={setSettingsOpen} onLeave={leave} onTree={(at) => open(`${TREE}${at}`)} onMissing={() => open(null, "That topic isn't here any more.")} />
+        ? <StudyView key={projectId} arrival={arrival} projectId={projectId} health={health} settingsOpen={settingsOpen} onOpenSettings={setSettingsOpen} onLeave={leave} onBack={() => open(from)} backTo={!from ? "your topics" : from === MAP ? "the map" : "the tree"} onTree={(at) => open(`${TREE}${at}`)} onMissing={() => open(null, "That topic isn't here any more.")} />
         : <Home health={health} settingsOpen={settingsOpen} onOpenSettings={setSettingsOpen} onOpen={open} onMap={() => open(MAP)} onTree={(id) => open(`${TREE}${id}`)} notice={notice} />}
       {settingsOpen && <SettingsSheet health={health} onClose={() => setSettingsOpen(false)} />}
     </>

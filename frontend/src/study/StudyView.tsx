@@ -59,13 +59,16 @@ interface Props {
   settingsOpen: boolean;
   onOpenSettings: (open: boolean) => void;
   onLeave: () => void;
+  /** Where the lesson was opened from, which is not always home. */
+  onBack: () => void;
+  backTo: string;
   /** Go to a skill tree: its id, or "id/skill" to be tested on that skill. */
   onTree: (at: string) => void;
   /** The topic in the address doesn't exist. */
   onMissing: () => void;
 }
 
-export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSettings, onLeave, onTree, onMissing }: Props) {
+export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSettings, onLeave, onBack, backTo, onTree, onMissing }: Props) {
   const { settings, update, dark } = useSettings();
   const { layout, tools, voice, quizzes, tutor } = settings;
   const canAsk = Boolean(health?.llm_configured);
@@ -431,7 +434,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
       <StudyHeader
         title={title} chapter={chapter?.title ?? null} status={status} connected={view.connected} offline={view.lost} stats={view.stats}
         layout={layout} tools={tools} panel={panel} boardOpen={boardOpen} settingsOpen={settingsOpen}
-        onLeave={onLeave} onOpen={setModal} onFinish={() => void finish()} onReconnect={session.reconnect} onLayout={(next) => update({ layout: next })}
+        onBack={onBack} backTo={backTo} onOpen={setModal} onFinish={() => void finish()} onReconnect={session.reconnect} onLayout={(next) => update({ layout: next })}
         onPanel={togglePanel} onBoard={drawing.toggleBoard} onSettings={() => onOpenSettings(!settingsOpen)}
       />
 

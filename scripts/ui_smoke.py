@@ -174,7 +174,7 @@ async def run(url: str, out: Path, chrome: str | None) -> list[tuple[str, bool, 
         await page.wait_for_selector(".sheet .note-text:has-text('Keys and values are kept')", timeout=10000)
         check("a note survives a reload", True)
         await page.screenshot(path=out / "4_notes.png")
-        await page.click("button[aria-label='All topics']")
+        await page.click("button[aria-label='Back to your topics']")
         await page.wait_for_selector(".topic", timeout=10000)
         await page.go_back()
         await page.wait_for_selector(".study", timeout=10000)

@@ -24,7 +24,8 @@ interface Props {
   panel: Panel | null;
   boardOpen: boolean;
   settingsOpen: boolean;
-  onLeave: () => void;
+  onBack: () => void;
+  backTo: string;
   onOpen: (modal: Modal) => void;
   onFinish: () => void;
   onReconnect: () => void;
@@ -37,7 +38,7 @@ interface Props {
 export function StudyHeader(p: Props) {
   return (
     <header className="study-head">
-      <button type="button" className="icon-btn" aria-label="All topics" title="All topics" onClick={p.onLeave}><IconArrowLeft size={18} /></button>
+      <button type="button" className="icon-btn" aria-label={`Back to ${p.backTo}`} title={`Back to ${p.backTo}`} onClick={p.onBack}><IconArrowLeft size={18} /></button>
       <div className="study-title">
         <Menu label="This topic" icon={<h1>{p.title}</h1>} text={<IconChevronDown size={14} />} align="start" className="title-btn">
           {(close) => (

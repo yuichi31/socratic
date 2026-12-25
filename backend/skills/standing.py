@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from backend.curriculum.models import Assignment
 from backend.knowledge.graph import GROWING, SOLID, Concept, KnowledgeMap, Tier, tier_of
 from backend.knowledge.names import keys, same_concept
+from backend.skills.placement import MAX_QUESTIONS, asked, undecided
 from backend.skills.tree import Skill, SkillTree, levels, under
 
 Because = Literal["test", "lessons", "placement", "above"]
@@ -57,6 +58,7 @@ class TreeView(BaseModel):
     next_id: Optional[str] = None
     solid: int
     placed: bool  # a placement question has been answered
+    unknown: int  # skills that placement questions could still settle; 0 when it is over
 
 
 def latest_graded(skill: Skill) -> Optional[Assignment]:
@@ -150,8 +152,10 @@ def read_tree(tree: SkillTree, knowledge: KnowledgeMap) -> TreeView:
         v.ready = not v.missing
 
     order = [views[s.id] for s in tree.skills]
+    have = {v.id for v in order if _RANK[v.tier] >= _RANK["growing"]}
+    left = len(undecided(tree, have)) if asked(tree) < MAX_QUESTIONS else 0
     return TreeView(tree_id=tree.tree_id, goal=tree.goal, title=tree.title, skills=order, next_id=_next(order, beneath),
-                    solid=sum(v.tier == "solid" for v in order), placed=any(s.probed is not None for s in tree.skills))
+                    solid=sum(v.tier == "solid" for v in order), placed=asked(tree) > 0, unknown=left)
 
 
 def _next(views: Sequence[SkillView], beneath: dict[str, set[str]]) -> Optional[str]:

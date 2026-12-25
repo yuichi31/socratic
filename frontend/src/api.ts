@@ -217,6 +217,8 @@ export interface TreeSkill {
 }
 export interface SkillTreeData {
   tree_id: string; goal: string; title: string; skills: TreeSkill[]; next_id: string | null; solid: number; placed: boolean;
+  /** Skills that placement questions could still settle. */
+  unknown: number;
 }
 export interface PlacementQuestion { skill_id: string; name: string; prompt: string; options: string[]; number: number; at_most: number }
 export interface Placement {

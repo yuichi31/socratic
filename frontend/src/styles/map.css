@@ -7,7 +7,7 @@
 .map-chart > svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 .map-chart > svg:active { cursor: grabbing; }
 .map-zoom { position: absolute; left: 1rem; bottom: 1rem; display: flex; align-items: center; gap: 0.15rem; padding: 0.2rem 0.7rem 0.2rem 0.3rem; border-radius: 12px; background: var(--paper); box-shadow: var(--lift); }
-.map-zoom .icon-btn { font-size: 1.125rem; }
+.map-zoom .icon-btn { font-size: 1.125rem; } .map-zoom .link { min-width: 1.75rem; }
 
 .island path { fill: var(--paper); stroke: color-mix(in oklab, var(--pen) 14%, var(--rule)); stroke-width: 1.5; mix-blend-mode: multiply; }
 :root[data-theme="dark"] .island path { mix-blend-mode: normal; fill-opacity: 0.75; }

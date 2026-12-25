@@ -14,7 +14,7 @@ import { moveTo } from "../ui/motion";
 import { Drawing, skillsHad } from "./Drawing";
 import { SkillTest } from "./SkillTest";
 
-const WORTH_ASKING = 4; // unknown skills that make it worth finding someone's place
+const WORTH_ASKING = 4; // unknown skills that make it worth finding someone's place before anything else
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 type Panel = { kind: "tree" } | { kind: "skill" | "test"; id: string } | { kind: "place"; now: Placement | null };
@@ -52,7 +52,7 @@ export function SkillTree({ treeId, skillId, health, onLeave, onOpen, onGone }: 
 
   // The placement questions take a while to write, so they are started as soon as they could be wanted.
   const placement = useRef<Promise<Placement> | null>(null);
-  const fresh = tree !== null && !tree.placed && tree.skills.filter((s) => s.tier === "new").length >= WORTH_ASKING;
+  const fresh = tree !== null && !tree.placed && tree.unknown >= WORTH_ASKING;
   useEffect(() => {
     if (fresh && canAsk && !placement.current) placement.current = api.placement(treeId).catch((e) => { placement.current = null; throw e; });
     placement.current?.catch(() => undefined); // told when it is asked for
@@ -158,6 +158,7 @@ function Overview({ tree, fresh, act, error, onPlace, onTree }: {
           <Actions skill={next} act={act} quiet={fresh} />
         </section>
       )}
+      {!fresh && act.canAsk && tree.unknown > 1 && <button type="button" className="link tree-more" onClick={onPlace}>{tree.placed ? "Go on finding my place" : "Find my place"}</button>}
       <ul className="map-key" aria-label="Key">
         {(["shaky", "growing", "solid"] as const).map((t) => <li key={t}><Dot tier={t} /> {TIER[t]} <b>{tree.skills.filter((s) => s.tier === t).length}</b></li>)}
       </ul>

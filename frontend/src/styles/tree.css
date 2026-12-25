@@ -66,6 +66,7 @@ svg.tree.rising .limb, svg.tree.rising .skill { --at: calc(0.35s + var(--row) * 
 .tree-needs { margin-bottom: 1rem; }
 .tree-screen .map-state { align-items: flex-start; } .tree-screen .map-state svg { flex: none; margin-top: 0.15rem; }
 .tree-change { margin-top: 1.2rem; }
+.tree-more { margin-top: 1.2rem; }
 .tree-change form { display: grid; justify-items: start; gap: 0.6rem; padding-top: 0.3rem; }
 .tree-quiz { display: grid; justify-items: stretch; gap: 0.9rem; font: 400 0.9688rem/1.45 var(--sans); animation: rise var(--t-enter) var(--ease) backwards; }
 .tree-quiz > .link { justify-self: start; }

@@ -113,7 +113,7 @@ def _views(tree, *topics):
 def test_a_new_tree_starts_at_the_ground():
     view, by = _views(_tree())
     assert {n for n, v in by.items() if v.ready} == {"Slopes", "Vectors", "Loss"}
-    assert view.next_id == "slopes" and view.solid == 0 and not view.placed  # the one most others wait for
+    assert view.next_id == "slopes" and view.solid == 0 and not view.placed and view.unknown == 8  # the one most others wait for
     assert by["Backprop"].missing == ["chain-rule", "gradients"]
 
 
@@ -269,6 +269,7 @@ def test_placement_over_the_api_hides_the_answer_and_moves_the_tree(app):
     while (q := out["question"]) is not None:
         out = app.post(f"/api/trees/{tid}/placement/{q['skill_id']}", json={"choice": None}).json()
         assert not out["answer"]["right"]
+    assert app.get(f"/api/trees/{tid}").json()["unknown"] == 0
 
 
 def test_a_test_makes_a_skill_solid_and_tells_its_lecture(app):
