@@ -18,7 +18,7 @@ from typing import Iterable, Optional, Sequence
 
 from pydantic import BaseModel, Field
 
-from backend.curriculum.progress import merge_slide_notes
+from backend.curriculum.progress import merge_slide_notes, same_note
 from backend.jobs.registry import Job, JobContext
 from backend.llm.schemas import TextPart
 from backend.llm.structured import generate_json
@@ -68,13 +68,13 @@ def section_bullets(markdown: str, heading: str) -> list[str]:
 
 def merge_notes(markdown: str, heading: str, bullets: Sequence[str]) -> str:
     """Append new bullets under ``## heading`` (created at the end if missing).
-    Exact duplicates (ignoring case and trailing punctuation) are skipped."""
-    seen = {_norm(b) for b in section_bullets(markdown, heading)}
+    What is there already, in the same words or others, is skipped."""
+    have = section_bullets(markdown, heading)
     fresh = []
     for bullet in bullets:
         text = " ".join(bullet.replace("\n", " ").split()).lstrip("-* ").strip()
-        if text and _norm(text) not in seen:
-            seen.add(_norm(text))
+        if text and not any(same_note(text, b) for b in have):
+            have.append(text)
             fresh.append(f"- {text}")
     if not fresh:
         return markdown
@@ -109,10 +109,6 @@ def merge_diagram_note(markdown: str, heading: str, mermaid: str) -> str:
 def _section(markdown: str, heading: str) -> Optional[re.Match]:
     """Group 1: the ``## heading`` line; group 2: its body, up to the next ``## ``."""
     return re.search(rf"^(## {re.escape(heading)}[ \t]*\n)((?:(?!^## ).*\n?)*)", markdown, re.MULTILINE)
-
-
-def _norm(text: str) -> str:
-    return re.sub(r"[\s.!?;:]+$", "", text.strip().lower())
 
 
 def progress_lines(project: ProjectState) -> str:

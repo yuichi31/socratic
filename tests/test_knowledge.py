@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from backend.api.app import create_app
 from backend.authoring.plan_prompts import request_with_student
-from backend.curriculum.progress import record_concept_evidence, record_misconception, sync_chapter_concepts
+from backend.curriculum.progress import record_concept_evidence, record_misconception, resolve_misconception, sync_chapter_concepts
 from backend.knowledge.graph import StoredLink, build_map, elsewhere, places_of, record
 from backend.knowledge.linker import find_links
 from backend.knowledge.names import keys, same_concept
@@ -78,6 +78,9 @@ def test_stored_connections_are_drawn_and_dead_ones_are_not():
 def test_open_misconceptions_show_on_the_concept():
     topic = _topic("x", "X", ["Causal mask"])
     record_misconception(topic, "ch_1", "causal masking", "the mask hides past words")
+    old = record_misconception(topic, "ch_1", "causal mask", "it is applied at inference only")
+    resolve_misconception(topic, old["misconception_id"])
+    assert build_map([topic]).concepts[0].past == ["it is applied at inference only"]
     assert build_map([topic]).concepts[0].mistakes == ["the mask hides past words"]
 
 

@@ -158,6 +158,12 @@ function About({ concept: c, map, byId, onPick, onOpen }: {
       <p className="map-state"><Dot tier={c.tier} score={c.score} /> {TIER[c.tier]}{c.attempts > 0 && `, ${c.score} out of 100 after ${plural(c.attempts, "answer")}`}</p>
       {c.mistakes.map((m) => <p key={m} className="map-mistake">{m}</p>)}
       <button type="button" className="btn primary" onClick={() => onOpen(best.project_id, { slide: best.slide, ask: `Quiz me on ${c.name}: one question that makes me use it.` })}>Quiz me on this</button>
+      {c.past && c.past.length > 0 && (
+        <section>
+          <h3>You used to think</h3>
+          {c.past.slice(0, 3).map((m) => <p key={m} className="map-past"><s>{m}</s></p>)}
+        </section>
+      )}
       <section>
         <h3>{c.places.length > 1 ? "Taught in" : "From"}</h3>
         <ul className="map-list">

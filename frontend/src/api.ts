@@ -194,6 +194,8 @@ export interface ConceptPlace {
 }
 export interface MapConcept {
   id: string; name: string; places: ConceptPlace[]; score: number; attempts: number; tier: "new" | "shaky" | "growing" | "solid"; mistakes: string[];
+  /** What the student got wrong once and has put right. */
+  past?: string[];
 }
 export interface MapLink { a: string; b: string; kind: "builds_on" | "like"; why: string }
 export interface MapTopic { project_id: string; title: string; concepts: string[] }
@@ -250,7 +252,6 @@ export interface ProjectDetail extends ProjectSummary {
   citations: Citation[];
   diagrams: Diagram[];
   has_pdf?: boolean;
-  has_html_deck?: boolean;
   /** Indices below total_slides with no slide saved yet (still being drawn, or failed). */
   pending_slides?: number[];
   /** The deck build still running for this project, or null. */
@@ -524,8 +525,8 @@ export const api = {
     `/api/projects/${enc(projectId)}/slides/${index}.svg${download ? "?download=1" : ""}`,
   exportDeckPdfUrl: (projectId: string) =>
     `/api/projects/${enc(projectId)}/export/deck.pdf`,
-  exportDeckHtmlUrl: (projectId: string) =>
-    `/api/projects/${enc(projectId)}/export/slides.html`,
+  exportLessonUrl: (projectId: string) =>
+    `/api/projects/${enc(projectId)}/export/lesson.html`,
   exportNotesUrl: (projectId: string) =>
     `/api/projects/${enc(projectId)}/export/notes.md`,
   reviewDue: (projectId?: string | null, limit = 20) => {

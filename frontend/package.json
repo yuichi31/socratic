@@ -7,12 +7,13 @@
     "predev": "node scripts/copy-vad-assets.mjs",
     "dev": "vite",
     "prebuild": "node scripts/copy-vad-assets.mjs",
-    "build": "tsc --noEmit && vite build && npm run build:slides",
+    "build": "tsc --noEmit && vite build && npm run build:slides && npm run build:offline",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "prebuild:demo": "node scripts/copy-vad-assets.mjs",
     "build:demo": "tsc --noEmit && vite build --config vite.demo.config.ts",
-    "build:slides": "vite build --config vite.slides.config.ts"
+    "build:slides": "vite build --config vite.slides.config.ts",
+    "build:offline": "vite build --config vite.offline.config.ts"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "^0.18.1",

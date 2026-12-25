@@ -167,6 +167,10 @@ def update_mastery(project: ProjectState, chapter_id: str, score: float) -> str:
 
 MAX_SLIDE_NOTE_BULLETS = 30
 MAX_SLIDE_NOTE_CHARS = 400
+FULL_PAGE = 6  # notes on one slide after which the Scribe adds no more: what matters is there by then
+SAME_NOTE = 0.5  # share of the shorter note's words that make it the same note again
+_FILLER = frozenset("watch that this with from when they their your never does have will must only even than more instead against "
+                    "because into which what these those then also".split())
 
 
 def _clean_bullet(text: str) -> str:
@@ -175,6 +179,12 @@ def _clean_bullet(text: str) -> str:
 
 def _norm_bullet(text: str) -> str:
     return re.sub(r"[\s.!?;:]+$", "", text.strip().lower())
+
+
+def same_note(a: str, b: str) -> bool:
+    """Do two notes say the same thing? "Prices are not fixed at par" is "Do not assume prices stay at par"."""
+    x, y = ({w[:5] for w in re.findall(r"[a-z]{4,}", t.lower()) if w not in _FILLER} for t in (a, b))
+    return _norm_bullet(a) == _norm_bullet(b) or len(x & y) >= max(2, SAME_NOTE * min(len(x), len(y)))
 
 
 def set_slide_notes(project: ProjectState, slide_index: int, bullets: Sequence[str]) -> list[str]:
@@ -195,17 +205,15 @@ def set_slide_notes(project: ProjectState, slide_index: int, bullets: Sequence[s
 
 
 def merge_slide_notes(project: ProjectState, slide_index: int, bullets: Sequence[str]) -> int:
-    """Append deduplicated Scribe bullets under one slide index without losing manual notes."""
+    """Add the Scribe's bullets under one slide: only what isn't there yet in other words, and only until the page is full."""
     key = str(max(0, slide_index))
     existing = list(project.slide_notes.get(key, []))
-    seen = {_norm_bullet(b) for b in existing}
     added = 0
     for raw in bullets:
-        if len(existing) >= MAX_SLIDE_NOTE_BULLETS:
+        if len(existing) >= FULL_PAGE:
             break
         item = _clean_bullet(raw)
-        if item and _norm_bullet(item) not in seen:
-            seen.add(_norm_bullet(item))
+        if item and not any(same_note(item, b) for b in existing):
             existing.append(item)
             added += 1
     if existing:

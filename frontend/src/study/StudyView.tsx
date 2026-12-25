@@ -527,7 +527,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
 
       {modal === "slides" && <AllSlidesDialog projectId={projectId} total={totalSlides} index={slideIndex} chapters={chapters} extras={project?.extra_slides ?? []} pending={project?.pending_slides} versions={versions} onGo={goToSlide} onOpenExtra={(e) => showExtra(e.extra_id)} onClose={() => setModal(null)} />}
       {(modal === "add" || modal === "redraw") && <SlideRequestDialog kind={modal} onClose={() => setModal(null)} onSubmit={(request) => void (modal === "add" ? builds.add : builds.redraw)(slideIndex, request)} />}
-      {modal === "download" && <DownloadDialog projectId={projectId} index={slideIndex} total={totalSlides} hasPdf={project?.has_pdf} hasHtmlDeck={project?.has_html_deck} slide={slideMeta} onClose={() => setModal(null)} />}
+      {modal === "download" && <DownloadDialog projectId={projectId} index={slideIndex} total={totalSlides} hasPdf={project?.has_pdf} slide={slideMeta} onClose={() => setModal(null)} />}
       {modal === "palette" && <CommandPalette commands={commands} onClose={() => setModal(null)} />}
       {modal === "review" && <ReviewSession projectId={projectId} title={title} onClose={() => setModal(null)} />}
       {modal === "rename" && (

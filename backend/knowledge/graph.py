@@ -41,6 +41,7 @@ class Concept(BaseModel):
     attempts: int = 0
     tier: Tier = "new"
     mistakes: list[str] = Field(default_factory=list)  # open misconceptions about it
+    past: list[str] = Field(default_factory=list)  # what the student got wrong once and has since put right
 
 
 class Link(BaseModel):
@@ -160,10 +161,10 @@ def build_map(projects: Sequence[ProjectState], stored: Sequence[StoredLink] = (
             id_of[(p.project_id, p.name.lower())] = concept.id
     by_id = {c.id: c for c in concepts}
     for project in projects:
-        for m in project.open_misconceptions:
+        for m in project.misconceptions:
             for concept in concepts:
                 if any(p.project_id == project.project_id for p in concept.places) and same_concept(concept.name, m.concept):
-                    concept.mistakes.append(m.description)
+                    (concept.mistakes if m.status == "open" else concept.past).append(m.description)
 
     links, known = [], set()
     for link in stored:

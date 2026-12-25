@@ -230,3 +230,22 @@ async def test_go_to_slide_tool_and_ws_state_sync(settings):
             assert state_msg["type"] == "state" and state_msg["slide_index"] == 0
 
         assert svc.state.get_project("local", "deck").notes_mode == "manual"
+
+
+def test_the_scribe_does_not_write_the_same_note_in_other_words():
+    """All seven were really written under one slide, over five sittings."""
+    project = ProjectState(project_id="p")
+    said = ["Bond prices move inversely to market rates to maintain competitive yields.",
+            "Watch out: Bond prices are not fixed at par; they adjust whenever market rates change.",
+            "Holding to maturity shields your total return from temporary market price fluctuations.",
+            "Watch out: Do not assume bond prices remain fixed at par when market interest rates fluctuate.",
+            "Holding to maturity guarantees your original payout regardless of temporary market price fluctuations.",
+            "Falling market prices reflect discounted future payouts, not issuer financial distress or bankruptcy.",
+            "Watch out: Bond prices do not stay at $1,000; they move to match market yields."]
+    for note in said:
+        merge_slide_notes(project, 0, [note])
+    kept = project.slide_notes["0"]
+    assert len(kept) <= 4 and said[0] in kept and said[2] in kept and said[5] in kept
+    assert merge_slide_notes(project, 0, ["Duration tells how many percent a price falls for one point."]) == 1
+    merge_slide_notes(project, 1, [f"{w} is a different thing entirely" for w in ("Coupon", "Maturity", "Convexity", "Default", "Reinvestment", "Liquidity", "Inflation", "Seniority")])
+    assert len(project.slide_notes["1"]) <= 6

@@ -464,7 +464,7 @@ def test_export_endpoints_vector_slides_and_local_notes_sync(settings):
         pid = client.get(f"/api/generations/{gid}").json()["project_id"]
 
         detail = client.get(f"/api/projects/{pid}").json()
-        assert detail["has_pdf"] is True and detail["has_html_deck"] is True
+        assert detail["has_pdf"] is True
         assert detail["slides"][0]["has_html"] is True and detail["slides"][0]["has_svg"] is True
         assert detail["slides"][1]["has_html"] is True and detail["slides"][1]["has_svg"] is False
 
@@ -483,10 +483,6 @@ def test_export_endpoints_vector_slides_and_local_notes_sync(settings):
 
         r_pdf = client.get(f"/api/projects/{pid}/export/deck.pdf")
         assert r_pdf.status_code == 200 and r_pdf.content.startswith(b"%PDF")
-
-        r_deck_html = client.get(f"/api/projects/{pid}/export/slides.html")
-        assert r_deck_html.status_code == 200 and "Print / Save Vector PDF" in r_deck_html.text
-        assert "<math>" in r_deck_html.text and "Visual" in r_deck_html.text and "--s-blue" in r_deck_html.text
 
         # Local offline notes.md saved in StorageBackend and updated on slide note save
         nkey = notes_key("local", pid)

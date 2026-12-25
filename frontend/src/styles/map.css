@@ -55,6 +55,7 @@ svg.level { background: none; }
 .map-about { display: flex; align-items: start; justify-content: space-between; gap: 0.5rem; }
 .map-about h2 { font: 480 1.75rem/1.16 var(--serif); letter-spacing: -0.024em; }
 .map-state { margin: 0.7rem 0 1.2rem; color: var(--ink-2); }
+.map-past { margin-top: 0.35rem; color: var(--ink-2); font: var(--aside); font-size: 1rem; } .map-past s { text-decoration-color: var(--right); text-decoration-thickness: 1.5px; }
 .map-mistake { margin: 0 0 1.2rem; padding-left: 0.8rem; border-left: 3px solid var(--partly); }
 
 @keyframes s-map-in { from { opacity: 0; } }

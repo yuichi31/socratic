@@ -7,6 +7,7 @@ which suits the blocking work here (SQLite, PDF rendering, LibreOffice).
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import tempfile
@@ -27,10 +28,10 @@ from backend.authoring.export import (
     _clip_footer_title,
     extract_slide_svg,
     notes_key,
-    render_standalone_deck_html,
     safe_download_filename,
     sync_local_notes,
 )
+from backend.authoring.offline import PlayerMissing, lecture_data, lecture_page
 from backend.authoring.persist import (
     begin_deck, delete_quality_rows, extra_key, finish_deck, html_key, load_plan, plan_key, save_built_slide, spec_key,
 )
@@ -126,7 +127,6 @@ class ProjectDetail(ProjectSummary):
     citations: list[Citation] = []
     diagrams: list[Diagram] = []
     has_pdf: bool = False
-    has_html_deck: bool = False
     pending_slides: list[int] = []  # indices below total_slides that have no slide saved yet
     building: Optional[dict] = None  # {generation_id, ready_slides, total, stage} while a deck is being drawn
     build_error: Optional[str] = None  # why slides are missing, once the build has failed
@@ -325,7 +325,6 @@ def get_project(project_id: str, request: Request):
         slides.append(SlideInfo(index=s.index, text=s.text, has_html=has_html, has_svg=has_svg,
                                 live=svc.storage.exists(spec_key(USER_ID, project_id, s.index))))
     has_pdf = bool(project.deck_asset_key and svc.storage.exists(project.deck_asset_key))
-    has_html_deck = any(si.has_html for si in slides)
     saved = {si.index for si in slides}
     pending = [i for i in range(project.total_slides) if i not in saved]
     failed = svc.generations.failed_for(project_id)
@@ -350,7 +349,6 @@ def get_project(project_id: str, request: Request):
         citations=project.citations,
         diagrams=project.diagrams,
         has_pdf=has_pdf,
-        has_html_deck=has_html_deck,
         # the browser sees the public fields only: model_validate ignores the rest (keys, teaching notes, text)
         extra_slides=[ExtraSlideInfo.model_validate(e.model_dump()) for e in project.extra_slides],
         skill=_skill_of(svc, project_id),
@@ -830,27 +828,28 @@ def export_deck_pdf(project_id: str, request: Request):
     )
 
 
-@router.get("/projects/{project_id}/export/slides.html")
-def export_slides_html(project_id: str, request: Request):
+@router.get("/projects/{project_id}/export/lesson.html")
+def export_lesson(project_id: str, request: Request):
+    """The lecture as one file that works without a network."""
     svc = services(request)
     try:
         project = svc.state.get_project(USER_ID, project_id)
     except ProjectNotFound:
         raise HTTPException(404, f"no project {project_id!r}")
     slides = svc.slides.list(USER_ID, project_id)
-    fragments: list[Optional[str]] = []
-    for s in slides:
-        hkey = html_key(USER_ID, project_id, s.index)
-        fragments.append(svc.storage.load_bytes(hkey).decode("utf-8", errors="replace") if svc.storage.exists(hkey) else None)
-    if not any(fragments):
-        raise HTTPException(404, "no authored vector HTML slides stored for this project")
-    doc = render_standalone_deck_html(project, slides, fragments, png_loader=svc.slides.png)
-    fname = safe_download_filename(project.title, project_id, "-slides.html")
-    return Response(
-        doc,
-        media_type="text/html; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
-    )
+    if not slides:
+        raise HTTPException(404, "There are no slides yet.")
+
+    def spec_of(index: int) -> Optional[dict]:
+        key = spec_key(USER_ID, project_id, index)
+        return json.loads(svc.storage.load_bytes(key)) if svc.storage.exists(key) else None
+
+    try:
+        page = lecture_page(lecture_data(project, slides, load_plan(svc.storage, USER_ID, project_id), spec_of, svc.slides.png))
+    except PlayerMissing as exc:
+        raise HTTPException(503, str(exc))
+    fname = safe_download_filename(project.title, project_id, ".html")
+    return Response(page, media_type="text/html; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
 
 @router.get("/projects/{project_id}/export/notes.md")

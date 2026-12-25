@@ -92,13 +92,13 @@ export function SlideRequestDialog({ kind, onSubmit, onClose }: {
   );
 }
 
-export function DownloadDialog({ projectId, index, total, hasPdf, hasHtmlDeck, slide, onClose }: {
-  projectId: string; index: number; total: number; hasPdf?: boolean; hasHtmlDeck?: boolean;
+export function DownloadDialog({ projectId, index, total, hasPdf, slide, onClose }: {
+  projectId: string; index: number; total: number; hasPdf?: boolean;
   slide?: { has_html?: boolean; has_svg?: boolean }; onClose: () => void;
 }) {
   const files = [
+    { name: "The lecture, to use offline", type: "HTML", href: api.exportLessonUrl(projectId) },
     hasPdf && { name: `All ${total} slides`, type: "PDF", href: api.exportDeckPdfUrl(projectId) },
-    hasHtmlDeck && { name: `All ${total} slides, for offline viewing`, type: "HTML", href: api.exportDeckHtmlUrl(projectId) },
     { name: "Your notes and the outline", type: "Markdown", href: api.exportNotesUrl(projectId) },
     { name: "Review cards for Anki", type: "TSV", href: api.ankiUrl(projectId) },
     { name: `Slide ${index + 1}`, type: "PNG", href: api.slideUrl(projectId, index, true) },
