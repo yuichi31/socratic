@@ -26,6 +26,10 @@ Live slides (any time):
   client  explored {slide_index, values, reading}      (the student moved a value; the tutor hears of it next turn)
   client  guess {slide_index, close, summary}          (they drew a curve before seeing it: runs a turn about it)
   server  slide_value {turn_id, id, to}                (the tutor moved a value)
+
+Swapped seats (agents/pupil.py): the student teaches, turns run as usual with the pupil speaking instead of the tutor
+  client  pupil {do: call | quiz | leave}
+  server  pupil {status: here | writing | marked | gone, name, concept, paper}
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ from typing import Annotated, Literal, Optional, Union
 
 from pydantic import BaseModel, Field, TypeAdapter
 
+from backend.agents.pupil import PupilPaper
 from backend.state.models import Assessment, HelpKind, NotesMode, SlideAnnotation, TutorMode, TutorStyle
 
 # client -> server
@@ -132,6 +137,13 @@ class Guess(BaseModel):
     summary: str = Field(min_length=1, max_length=900)
 
 
+class CallPupil(BaseModel):
+    """Swap seats, give the pupil its quiz, or swap back."""
+
+    type: Literal["pupil"] = "pupil"
+    do: Literal["call", "quiz", "leave"]
+
+
 class DiagramRendered(BaseModel):
     """The browser's rendering of a ``diagram_render`` request: a PNG, or why it failed."""
 
@@ -146,6 +158,7 @@ ClientMessage = Annotated[
     Union[
         Utterance, UserText, Interrupt, SetSlide, StartLecture, SetVoice, SetPreferences,
         Whiteboard, SetMode, Debrief, DiagramRendered, ViewExtra, Help, Explored, Guess,
+        CallPupil,
     ],
     Field(discriminator="type"),
 ]
@@ -269,6 +282,16 @@ class SlideValueMessage(BaseModel):
     to: float
 
 
+class PupilUpdate(BaseModel):
+    """The pupil sat down (``here``), is sitting its quiz (``writing``), got it back (``marked``) or left (``gone``)."""
+
+    type: Literal["pupil"] = "pupil"
+    status: Literal["here", "writing", "marked", "gone"]
+    name: str
+    concept: str
+    paper: Optional[PupilPaper] = None
+
+
 class ExtraSlideReady(BaseModel):
     """An extra slide was made after deck slide ``after_index`` (0-based): the browser can open it."""
 
@@ -306,13 +329,14 @@ class StatsMessage(BaseModel):
 ServerMessage = Union[
     SessionInfo, StateUpdate, TranscriptMessage, SentenceMessage, AudioMessage, TurnEnd, Interrupted, ErrorMessage,
     JobUpdate, DiagramRender, DiagramReady, SlideAnnotationMessage, StatsMessage, ExtraSlideReady, SlideValueMessage,
+    PupilUpdate,
 ]
 
 CLIENT_TYPES = (
     "utterance", "text", "interrupt", "slide", "start_lecture", "voice", "preferences",
-    "whiteboard", "mode", "debrief", "diagram_rendered", "view_extra", "help", "explored", "guess",
+    "whiteboard", "mode", "debrief", "diagram_rendered", "view_extra", "help", "explored", "guess", "pupil",
 )
 SERVER_TYPES = (
     "session", "state", "transcript", "sentence", "audio", "turn_end", "interrupted", "error",
-    "job", "diagram_render", "diagram", "slide_annotation", "stats", "extra_slide", "slide_value",
+    "job", "diagram_render", "diagram", "slide_annotation", "stats", "extra_slide", "slide_value", "pupil",
 )

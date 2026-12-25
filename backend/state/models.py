@@ -35,6 +35,7 @@ class TutorMode(str, Enum):
     SOCRATIC_PROBE = "SOCRATIC_PROBE"
     WHITEBOARD_CRITIQUE = "WHITEBOARD_CRITIQUE"
     ASSIGNMENT_DEBRIEF = "ASSIGNMENT_DEBRIEF"
+    PUPIL = "PUPIL"  # seats swapped: the student teaches (agents/pupil.py)
 
 
 class ConceptMastery(BaseModel):
@@ -352,6 +353,17 @@ class SlideKnob(BaseModel):
     max: float
 
 
+class PupilVisit(BaseModel):
+    """A pupil the student is teaching (``agents/pupil.py``). Lives in the session only."""
+
+    name: str
+    concept: str
+    belief: str = ""  # what it gets wrong at first
+    chapter_id: Optional[str] = None
+    misconception_id: Optional[str] = None  # set when the wrong idea was the student's own
+    lines: list[tuple[Literal["teacher", "pupil"], str]] = Field(default_factory=list)
+
+
 class SessionState(BaseModel):
     session_id: str
     project_id: str
@@ -370,3 +382,4 @@ class SessionState(BaseModel):
     hints_given: int = 0  # hints on the question that is open now (each one gives away a little more)
     slide_knobs: list[SlideKnob] = Field(default_factory=list)  # of the slide on screen
     viewing_extra_id: Optional[str] = None  # the extra slide the student has open, if any (not persisted)
+    pupil: Optional[PupilVisit] = None  # set while seats are swapped

@@ -77,7 +77,7 @@ def _recompute_chapter_score(chapter: SyllabusNode) -> None:
         chapter.mastery_score = max(chapter.mastery_score, mean_score) if chapter.mastery_status == "mastered" else mean_score
 
 
-def _concept_meant(chapter: SyllabusNode, name: str) -> Optional[ConceptMastery]:
+def concept_meant(chapter: SyllabusNode, name: str) -> Optional[ConceptMastery]:
     """The chapter's concept a name or a description stands for: the same words, a known synonym, or the best overlap."""
     lower = name.lower()
     for c in chapter.concepts:
@@ -103,7 +103,7 @@ def record_concept_evidence(
     if not needle:
         return {"status": "skipped"}
 
-    target = _concept_meant(chapter, needle)
+    target = concept_meant(chapter, needle)
     if target is None and chapter.key_concepts and not (add and len(needle.split()) <= 4):
         return {"status": "no_match"}
     if target is None:

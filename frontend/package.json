@@ -20,6 +20,7 @@
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
     "@fontsource-variable/literata": "^5.3.1",
     "@fontsource-variable/schibsted-grotesk": "^5.3.1",
+    "@fontsource-variable/shantell-sans": "^5.3.1",
     "@ricky0123/vad-web": "^0.0.31",
     "onnxruntime-web": "^1.31.1",
     "react": "^18.3.1",

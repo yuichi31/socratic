@@ -24,6 +24,8 @@ Background work (Phase 3), through ``services.jobs``:
     this session is the jobs' browser channel (``request_render`` / ``show_diagram`` /
     ``show_extra_slide``) and forwards every status change as a ``job`` message. While the student
     has an extra slide open, a turn is about that slide: its PNG and context replace the deck slide's;
+  * while seats are swapped (``on_pupil``) turns go to a pupil the student is teaching instead of the tutor; the pupil
+    then sits a quiz, and its mark counts as the student's (``agents/pupil.py``);
   * the Scribe takes notes every few turns and on chapter changes, and writes
     the rolling summary when the session closes.
 
@@ -41,23 +43,25 @@ import logging
 import time
 import uuid
 from dataclasses import dataclass, replace
-from typing import Awaitable, Callable, Optional
+from typing import Awaitable, Callable, Literal, Optional
 
 from pydantic import BaseModel
 
+from backend.agents.pupil import VOICE as PUPIL_VOICE, VOICE_STYLE as PUPIL_STYLE, PaperQuestion, PupilAgent, sit_quiz, visit_for, write_questions
 from backend.agents.style import word_limit
 from backend.agents.teacher import SentenceEvent, SlideAnnotationEvent, SlideChangeEvent, SlideValueEvent, TeacherAgent, TurnDone
 from backend.authoring.persist import extra_key, spec_key
 from backend.knowledge.graph import elsewhere
 from backend.knowledge.service import read_map
-from backend.curriculum.progress import existing_recap, recap_span, set_notes_mode
+from backend.curriculum.assignments import recap_text
+from backend.curriculum.progress import existing_recap, recap_span, record_concept_evidence, resolve_misconception, set_notes_mode
 from backend.jobs.registry import Job, JobContext
 from backend.llm.router import ModelCallError
 from backend.services import Services
 from backend.speech.base import SpeechError
 from backend.speech.cadence import VALID_VOICES, style_for_cadence
 from backend.state.models import (
-    Diagram, ExtraSlide, HelpKind, NotesMode, ProjectState, SessionState, SlideKnob, TurnIntent, TutorMode, TutorStyle,
+    Diagram, ExtraSlide, HelpKind, NotesMode, ProjectState, PupilVisit, SessionState, SlideKnob, TurnIntent, TutorMode, TutorStyle,
 )
 from backend.telemetry import TurnTimings, tag
 from backend.voice import protocol as p
@@ -75,6 +79,7 @@ HELP_TEXT: dict[str, str] = {  # what a help request looks like in the transcrip
 }
 MAX_NOTICE_CHARS = 200
 PACING = " The next slide follows by itself, so don't end on a question unless this one is worth stopping for."
+ARRIVAL = "[The pupil sits down]"  # the turn in which it speaks first
 EXPLORED = "[The student moved"  # how that update opens, so a newer one replaces it
 RECAP_LEAD_SLIDES = 1  # start writing a recap this many slides before its breakpoint
 
@@ -143,6 +148,10 @@ class VoiceSession:
         self._write_recaps: bool = True
         self._notes_mode: NotesMode = project.notes_mode
         self._recaps_requested: set[tuple[str, int, int]] = set()
+        self.pupil = PupilAgent(services.router)
+        self._pupil_questions: Optional[asyncio.Task] = None  # written while the student teaches
+        self._pupil_quiz: Optional[asyncio.Task] = None
+        self._pupil_met: list[str] = []  # wrong ideas that were taught away in this session
 
     @classmethod
     def start(cls, services: Services, project_id: str, send: Send, user_id: str = "local") -> "VoiceSession":
@@ -166,10 +175,20 @@ class VoiceSession:
 
     # inbound
 
+    @property
+    def _quizzing(self) -> bool:
+        """The pupil is sitting its quiz: it can't be told anything now."""
+        return self._pupil_quiz is not None and not self._pupil_quiz.done()
+
     async def on_utterance(self, audio: bytes, mime_type: str) -> None:
+        if self._quizzing:
+            return
         await self._begin_turn(lambda turn_id: self._transcribe(turn_id, audio, mime_type))
 
     async def on_text(self, text: str) -> None:
+        if self._quizzing:
+            return
+
         async def given(turn_id: str) -> str:
             return text
 
@@ -203,6 +222,9 @@ class VoiceSession:
             return  # stale: a newer turn already started
         await self._cancel_running()
         heard = self._timeline.heard_text(spoken_ms)
+        visit = self.session.pupil
+        if visit is not None and visit.lines and visit.lines[-1][0] == "pupil":
+            visit.lines[-1] = ("pupil", heard or "…")
         try:
             self.services.state.record_interruption(self.session, turn_id, heard)
         except KeyError:
@@ -223,6 +245,7 @@ class VoiceSession:
         if self.project.total_slides and index >= self.project.total_slides:
             await self.send(p.ErrorMessage(message=f"slide {index} is out of range"))
             return
+        narrate = narrate and self.session.pupil is None  # the student is the one teaching now
         previous = self.session.active_chapter_id
         previous_slide = self.session.current_slide_index
         self.session.current_slide_index = index
@@ -264,6 +287,8 @@ class VoiceSession:
         self._whiteboard_png, self._whiteboard_summary = png, summary
 
     async def on_mode(self, mode: TutorMode) -> None:
+        if self.session.pupil is not None:
+            return  # the sketchpad may open and close; the student goes on teaching
         self.session.mode = mode
         if mode != TutorMode.SOCRATIC_PROBE:
             self.session.probe_attempts = 0
@@ -305,6 +330,8 @@ class VoiceSession:
 
     async def on_guess(self, slide_index: int, close: float, summary: str) -> None:
         """The student drew a curve before seeing it: talk about the difference."""
+        if self.session.pupil is not None:
+            return
 
         async def request(turn_id: str) -> str:
             return f"[I drew my guess of the curve on slide {slide_index + 1} before seeing it. Along the axis: {summary}.]"
@@ -361,6 +388,7 @@ class VoiceSession:
         if assignment is None or assignment.status != "graded":
             await self.send(p.ErrorMessage(message="That assignment hasn't been graded yet."))
             return
+        await self.on_pupil("leave")
         await self.on_mode(TutorMode.ASSIGNMENT_DEBRIEF)
         self.session.debrief_assignment_id = assignment_id
         score = round((assignment.score or 0) * 100)
@@ -370,6 +398,90 @@ class VoiceSession:
             return note
 
         await self._begin_turn(system_note, announce=False)
+
+    # swapped seats
+
+    async def on_pupil(self, do: Literal["call", "quiz", "leave"]) -> None:
+        if do == "call" and self.session.pupil is None:
+            await self._call_pupil()
+        elif do == "quiz" and self.session.pupil is not None:
+            if not any(who == "teacher" for who, _ in self.session.pupil.lines):
+                await self.send(p.ErrorMessage(message=f"Teach {self.session.pupil.name} something first."))
+            elif not self._quizzing:
+                await self._cancel_running()
+                await self._tell_pupil("writing")
+                self._pupil_quiz = asyncio.create_task(self._quiz_pupil(self.session.pupil))
+        elif do == "leave" and self.session.pupil is not None:
+            visit = self.session.pupil
+            await self._cancel_running()
+            self._pupil_leaves()
+            await self.send(p.PupilUpdate(status="gone", name=visit.name, concept=visit.concept))
+            await self._send_state()
+
+    async def _tell_pupil(self, status: Literal["here", "writing"]) -> None:
+        visit = self.session.pupil
+        if visit is not None:
+            await self.send(p.PupilUpdate(status=status, name=visit.name, concept=visit.concept))
+
+    async def _call_pupil(self) -> None:
+        self._refresh_project()
+        visit = visit_for(self.project, self.session.current_slide_index, self._pupil_met)
+        self.session.pupil, self.session.mode = visit, TutorMode.PUPIL
+        self.session.probe_attempts, self.session.debrief_assignment_id = 0, None
+        self._pupil_questions = asyncio.create_task(self._write_pupil_questions(visit))
+        await self._tell_pupil("here")
+        await self._send_state()
+
+        async def arrival(turn_id: str) -> str:
+            return ARRIVAL
+
+        await self._begin_turn(arrival, announce=False)
+
+    async def _write_pupil_questions(self, visit: PupilVisit) -> list[PaperQuestion]:
+        chapter = self.project.chapter(visit.chapter_id) if visit.chapter_id else None
+        slides = self.services.slides.list(self.session.user_id, self.session.project_id)
+        first, last = chapter.slide_range if chapter else (0, len(slides))
+        with tag(session_id=self.session.session_id, project_id=self.session.project_id):
+            return await write_questions(self.services.router, visit, self.project.title, recap_text(slides, first, last))
+
+    async def _quiz_pupil(self, visit: PupilVisit) -> None:
+        with tag(session_id=self.session.session_id, project_id=self.session.project_id):
+            try:
+                try:
+                    questions = await (self._pupil_questions or self._write_pupil_questions(visit))
+                except Exception:  # the ones written in the background failed: once more, now that they are needed
+                    questions = await self._write_pupil_questions(visit)
+                paper = await sit_quiz(self.services.router, visit, self.project.title, questions)
+            except Exception as exc:
+                log.exception("the pupil's quiz failed")
+                self._pupil_questions = None
+                await self.send(p.ErrorMessage(message=f"{visit.name}'s quiz didn't work out. {_first_sentence(exc)}"))
+                await self._tell_pupil("here")
+                return
+
+        def learned(project: ProjectState) -> None:
+            if visit.chapter_id:
+                record_concept_evidence(project, visit.chapter_id, visit.concept, paper.score)
+            if visit.misconception_id and paper.changed:
+                resolve_misconception(project, visit.misconception_id)
+
+        self.services.state.update_project(self.session.user_id, self.session.project_id, learned)
+        if visit.belief:
+            self._pupil_met.append(visit.belief)
+        missed = [a.question for a in paper.answers if a.verdict != "correct"]
+        self.session.pending_events.append(
+            f"[The student just taught {visit.concept} to a pupil, who then got {sum(a.verdict == 'correct' for a in paper.answers)} of {len(paper.answers)} "
+            f"right in a quiz.{f' What their explanation left open: {missed[0]}' if missed else ''}]")
+        self._pupil_leaves()
+        await self.send(p.PupilUpdate(status="marked", name=visit.name, concept=visit.concept, paper=paper))
+        await self._send_state()
+
+    def _pupil_leaves(self) -> None:
+        self.session.pupil, self.session.mode = None, TutorMode.EXPLAIN
+        for task in (self._pupil_questions, self._pupil_quiz):
+            if task is not None and not task.done() and task is not asyncio.current_task():
+                task.cancel()
+        self._pupil_questions = None
 
     async def on_view_extra(self, extra_id: Optional[str]) -> None:
         """The student opened (or closed, with None) an extra slide. An extra is only open on the slide it follows."""
@@ -393,6 +505,7 @@ class VoiceSession:
 
     async def close(self) -> None:
         """End the session: stop the turn and jobs, take final notes, write the summary."""
+        self._pupil_leaves()
         await self._cancel_running()
         await self.services.jobs.detach(self.session.session_id)
         for future in self._renders.values():
@@ -512,28 +625,35 @@ class VoiceSession:
         done: list[TurnDone] = []
         emitted_any = False
 
+        visit = self.session.pupil  # who answers: the tutor, or the pupil the student is teaching
         student_line = LogLine(turn_id, "Student", user_text, slide_index=idx)
-        self._log.append(student_line)
+        if visit is None:  # what a pupil gets wrong on purpose has no place in the notes
+            self._log.append(student_line)
         deck_outline = self._build_deck_outline()
         self._load_knobs()
         covered = sorted(self._covered_slides)
 
+        if visit is not None:
+            events = self.pupil.stream_turn(visit, self.project.title, None if user_text == ARRIVAL else user_text, turn_id)
+        else:
+            events = self.agent.stream_turn(
+                self.project, self.session, user_text, slide_png, whiteboard, summary,
+                slide_text=extra.text if extra else (slide.text if slide else None),
+                teaching_notes=None if extra else (slide.teaching_notes if slide else None),
+                on_screen_extra=extra,
+                prev_slide_summary=_one_line(prev_slide),
+                next_slide_summary=_one_line(next_slide),
+                deck_outline=deck_outline,
+                covered_slides=covered,
+                turn_id=turn_id,
+                elsewhere=self._elsewhere(),
+                intent=intent,
+            )
+
         async def produce() -> None:
             nonlocal emitted_any
             try:
-                async for event in self.agent.stream_turn(
-                    self.project, self.session, user_text, slide_png, whiteboard, summary,
-                    slide_text=extra.text if extra else (slide.text if slide else None),
-                    teaching_notes=None if extra else (slide.teaching_notes if slide else None),
-                    on_screen_extra=extra,
-                    prev_slide_summary=_one_line(prev_slide),
-                    next_slide_summary=_one_line(next_slide),
-                    deck_outline=deck_outline,
-                    covered_slides=covered,
-                    turn_id=turn_id,
-                    elsewhere=self._elsewhere(),
-                    intent=intent,
-                ):
+                async for event in events:
                     if isinstance(event, SentenceEvent):
                         emitted_any = True
                         if timings is not None and timings.first_sentence_ms is None:
@@ -582,7 +702,8 @@ class VoiceSession:
         self._covered_slides.add(current_idx)
         if timings is not None:
             timings.model_calls = result.model_calls
-        self._log.append(LogLine(turn_id, "Tutor", result.reply_text, slide_index=current_idx))
+        if visit is None:
+            self._log.append(LogLine(turn_id, "Tutor", result.reply_text, slide_index=current_idx))
         await self.send(
             p.TurnEnd(turn_id=turn_id, mode=self.session.mode, probe_attempts=self.session.probe_attempts,
                       tool_calls=result.tool_calls, assessment=result.assessment)
@@ -595,10 +716,11 @@ class VoiceSession:
         if not self._speak_replies or self._tts_broken or self._turn_tts_failed:
             return
         try:
-            style = style_for_cadence(sentence.cadence, self.services.settings.tts_style)
+            pupil = self.session.pupil is not None
+            style = PUPIL_STYLE if pupil else style_for_cadence(sentence.cadence, self.services.settings.tts_style)
             kwargs: dict = {"style": style}
-            if self._voice:
-                kwargs["voice"] = self._voice
+            if pupil or self._voice:
+                kwargs["voice"] = PUPIL_VOICE if pupil else self._voice
             async for chunk in self.services.tts.synthesize(sentence.text, **kwargs):
                 self._timeline.add_audio(sentence.seq, sentence.text, chunk.duration_ms)
                 if self._timings is not None and self._timings.turn_id == turn_id and self._timings.first_audio_ms is None:
