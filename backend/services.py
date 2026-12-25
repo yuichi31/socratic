@@ -10,6 +10,7 @@ then reports a clear configuration error.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from typing import AsyncContextManager, Callable, Optional
 
@@ -24,6 +25,7 @@ from backend.ingestion.slides import SlideStore
 from backend.jobs.registry import JobRegistry
 from backend.knowledge.store import KnowledgeStore
 from backend.llm.router import ModelRouter
+from backend.skills.store import SkillTreeStore
 from backend.speech.base import STTProvider, TTSProvider
 from backend.speech.factory import build_stt, build_tts
 from backend.state.manager import StateManager
@@ -49,6 +51,8 @@ class Services:
     usage: UsageRecorder
     reviews: ReviewStore
     knowledge: KnowledgeStore
+    trees: SkillTreeStore
+    tree_locks: dict[str, asyncio.Lock] = field(default_factory=dict)  # one model call at a time for the same thing
     generations: GenerationTracker = field(default_factory=GenerationTracker)
     _stt: Optional[STTProvider] = field(default=None, repr=False)
     _tts: Optional[TTSProvider] = field(default=None, repr=False)
@@ -83,6 +87,7 @@ class Services:
             usage=usage,
             reviews=ReviewStore(engine),
             knowledge=KnowledgeStore(engine),
+            trees=SkillTreeStore(engine),
             _stt=stt,
             _tts=tts,
             _renderer_factory=renderer_factory,

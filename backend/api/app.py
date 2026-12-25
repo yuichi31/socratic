@@ -1,6 +1,7 @@
 """FastAPI application factory.
 
-  /api/...       REST (projects.py, authoring.py, curriculum.py, intake.py, review.py) and the session WebSocket (ws.py)
+  /api/...       REST (projects.py, authoring.py, curriculum.py, intake.py, review.py, knowledge.py,
+                 skills.py) and the session WebSocket (ws.py)
   /              the built frontend (frontend/dist), when it exists
 
 In development, run Vite separately (``npm run dev`` in frontend/); it proxies
@@ -16,7 +17,7 @@ from typing import Optional
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from backend.api import authoring, curriculum, extras, intake, knowledge, projects, review, ws
+from backend.api import authoring, curriculum, extras, intake, knowledge, projects, review, skills, ws
 from backend.config import Settings, get_settings
 from backend.services import Services
 
@@ -42,6 +43,7 @@ def create_app(services: Optional[Services] = None, settings: Optional[Settings]
     app.include_router(curriculum.router)
     app.include_router(review.router)
     app.include_router(knowledge.router)
+    app.include_router(skills.router)
     app.include_router(ws.router)
     if FRONTEND_DIST.is_dir():
         app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")

@@ -157,7 +157,7 @@ def shuffle_options(item: AssignmentItem, rng: random.Random) -> AssignmentItem:
     })
 
 
-def _now() -> str:
+def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
@@ -173,7 +173,7 @@ async def generate_checkpoint(
     misconceptions = [f"{m.concept}: {m.description}" for m in project.open_misconceptions if m.chapter_id == chapter.chapter_id]
     previous = [i.prompt for a in project.assignments if a.chapter_id == chapter.chapter_id for i in a.items]
     prompt = prompts.checkpoint_prompt(chapter.title, chapter.depth, chapter_text(slides, chapter), misconceptions, previous)
-    items = await _generate_items(router, prompt, {"short_answer", "fill_blank", "whiteboard"})
+    items = await generate_items(router, prompt, {"short_answer", "fill_blank", "whiteboard"})
     kinds = {i.kind for i in items}
     if "short_answer" not in kinds or "fill_blank" not in kinds:
         raise AssignmentGenerationError(f"checkpoint needs a short_answer and a fill_blank; got {sorted(kinds)}")
@@ -183,7 +183,7 @@ async def generate_checkpoint(
         chapter_id=chapter.chapter_id,
         title=f"Checkpoint: {chapter.title}",
         items=items,
-        created_at=_now(),
+        created_at=now(),
     )
 
 
@@ -215,7 +215,7 @@ async def generate_recap(
         chapter.title, chapter.depth, first, last, n, chapter.key_concepts, recap_text(slides, first, last),
         misconceptions, previous,
     )
-    items = await _generate_items(router, prompt, {"mcq", "short_answer"}, max_items=MAX_RECAP_ITEMS,
+    items = await generate_items(router, prompt, {"mcq", "short_answer"}, max_items=MAX_RECAP_ITEMS,
                                   min_items=MIN_RECAP_ITEMS, schema=RECAP_SCHEMA)
     kinds = [i.kind for i in items]
     if "mcq" not in kinds or "short_answer" not in kinds:
@@ -228,7 +228,7 @@ async def generate_recap(
         slide_range=(first, last),
         title=f"Recap: {chapter.title} ({span})",
         items=items,
-        created_at=_now(),
+        created_at=now(),
     )
 
 
@@ -245,7 +245,7 @@ async def generate_quick_check(
         title, chapter.depth if chapter else project.target_depth or "intuition", first, last, kind,
         chapter.key_concepts if chapter else [], recap_text(slides, first, last), misconceptions, previous,
     )
-    items = await _generate_items(router, prompt, {kind}, max_items=1, min_items=1, schema=RECAP_SCHEMA,
+    items = await generate_items(router, prompt, {kind}, max_items=1, min_items=1, schema=RECAP_SCHEMA,
                                   role=QUICK_CHECK_ROLE)
     return Assignment(
         assignment_id=f"qck_{uuid.uuid4().hex[:8]}",
@@ -254,7 +254,7 @@ async def generate_quick_check(
         slide_range=(first, last),
         title="Quick check",
         items=items,
-        created_at=_now(),
+        created_at=now(),
     )
 
 
@@ -262,7 +262,7 @@ async def generate_exam(router: ModelRouter, project: ProjectState) -> Assignmen
     chapters = "\n".join(f"- {c.title}: {c.summary} (key terms: {', '.join(c.key_concepts)})" for c in project.syllabus)
     misconceptions = [f"{m.concept}: {m.description}" for m in project.open_misconceptions][:MAX_EXAM_MISCONCEPTIONS]
     prompt = prompts.exam_prompt(project.title or project.project_id, chapters, misconceptions, project.target_depth or "intuition")
-    items = await _generate_items(router, prompt, {"short_answer", "fill_blank", "teach_back"})
+    items = await generate_items(router, prompt, {"short_answer", "fill_blank", "teach_back"})
     if sum(i.kind == "teach_back" for i in items) != 1:
         raise AssignmentGenerationError("final exam needs exactly one teach_back item")
     return Assignment(
@@ -270,11 +270,11 @@ async def generate_exam(router: ModelRouter, project: ProjectState) -> Assignmen
         kind="final_exam",
         title=f"Final exam: {project.title or project.project_id}",
         items=items,
-        created_at=_now(),
+        created_at=now(),
     )
 
 
-async def _generate_items(
+async def generate_items(
     router: ModelRouter, prompt: str, allowed: set[str], max_items: int = MAX_ITEMS, min_items: int = MIN_ITEMS,
     schema: dict = SCHEMA, role: Role = "deep_grader",
 ) -> list[AssignmentItem]:

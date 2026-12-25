@@ -49,6 +49,7 @@ from backend.llm.router import ModelRouter
 from backend.llm.schemas import CanonicalMessage, TextPart
 from backend.llm.structured import StructuredOutputError
 from backend.services import Services
+from backend.skills.service import SkillService
 from backend.state.manager import ProjectNotFound
 from backend.state.models import (
     Citation, CourseBrief, Depth, Diagram, Misconception, NotesMode, ProjectState, ReadinessSummary, SyllabusNode,
@@ -102,6 +103,15 @@ class ExtraSlideInfo(BaseModel):
     created_at: str = ""
 
 
+class SkillRef(BaseModel):
+    """The skill of a tree that a lecture is made for."""
+
+    tree_id: str
+    skill_id: str
+    name: str = ""
+    goal: str = ""
+
+
 class ProjectDetail(ProjectSummary):
     slides: list[SlideInfo]
     syllabus: list[SyllabusNode]
@@ -121,6 +131,7 @@ class ProjectDetail(ProjectSummary):
     building: Optional[dict] = None  # {generation_id, ready_slides, total, stage} while a deck is being drawn
     build_error: Optional[str] = None  # why slides are missing, once the build has failed
     extra_slides: list[ExtraSlideInfo] = []
+    skill: Optional[SkillRef] = None
 
 
 class RenameProjectRequest(BaseModel):
@@ -134,6 +145,7 @@ class GenerateProjectRequest(BaseModel):
     depth: Depth = "intuition"
     length: LectureLength = "medium"  # short 5-10 slides, medium 10-20, long 20-30
     student: str = Field(default="", max_length=4000)  # what the opening conversation learned (api/intake.py)
+    skill: Optional[SkillRef] = None  # build it for this skill of a tree, which then says what it is about
 
 
 class GenerationStarted(BaseModel):
@@ -341,7 +353,13 @@ def get_project(project_id: str, request: Request):
         has_html_deck=has_html_deck,
         # the browser sees the public fields only: model_validate ignores the rest (keys, teaching notes, text)
         extra_slides=[ExtraSlideInfo.model_validate(e.model_dump()) for e in project.extra_slides],
+        skill=_skill_of(svc, project_id),
     )
+
+
+def _skill_of(svc: Services, project_id: str) -> Optional[SkillRef]:
+    home = SkillService(svc, USER_ID).home_of(project_id)
+    return SkillRef(tree_id=home[0].tree_id, skill_id=home[1].id, name=home[1].name, goal=home[0].title) if home else None
 
 
 @router.get("/projects/{project_id}/usage")
@@ -382,6 +400,12 @@ async def generate_project(body: GenerateProjectRequest, request: Request):
     open while the rest are still being drawn. This returns 202 at once.
     """
     svc = services(request)
+    if body.skill:
+        try:
+            title, topic, student = SkillService(svc, USER_ID).lecture_for(body.skill.tree_id, body.skill.skill_id)
+        except KeyError:
+            raise HTTPException(404, "That skill isn't in the tree any more.")
+        body = body.model_copy(update={"title": title, "prompt": topic, "student": student})
     prompt, notes = body.prompt.strip(), body.notes.strip()
     if not prompt and not notes:
         raise HTTPException(422, "Give a topic, or paste notes, to build a lecture from.")
@@ -496,6 +520,8 @@ def _open_generated(svc: Services, project_id: str, plan, body: GenerateProjectR
                 p.notes_markdown = notes[:8000]
 
         svc.state.update_project(USER_ID, project_id, apply)
+        if body.skill:
+            SkillService(svc, USER_ID).attach(body.skill.tree_id, body.skill.skill_id, project_id)
     except Exception:
         _cleanup_failed_upload(svc, project_id)
         raise

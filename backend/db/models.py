@@ -169,3 +169,14 @@ class LinkedTopicRecord(SQLModel, table=True):
     user_id: str = Field(default="local", primary_key=True)
     project_id: str = Field(primary_key=True)
     fingerprint: str
+
+
+class SkillTreeRecord(SQLModel, table=True):
+    """A goal and the skills that lead to it (``backend/skills``). ``data`` is a ``SkillTree``."""
+
+    __tablename__ = "skill_trees"
+
+    user_id: str = Field(default="local", primary_key=True)
+    tree_id: str = Field(primary_key=True)
+    created_at: str = ""  # ISO-8601 UTC
+    data: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
