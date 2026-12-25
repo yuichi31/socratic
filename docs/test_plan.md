@@ -170,6 +170,18 @@ Get `<project_id>` from `curl -s http://127.0.0.1:8000/api/projects`. Expect per
 | 15.4 | Home → **What you know** (two or more topics) | Topics as islands, ideas filled by how well you know them, links between topics with a reason; "Quiz me on this" opens the lesson on that slide and asks |
 | 15.5 | Ask a question back instead of answering | It is answered, and not marked wrong |
 
+## 16. Skill trees, Pip, offline lectures
+
+| # | Do | Expect |
+|---|---|---|
+| 16.1 | Home → **Skill tree**, type a goal, **Plan it** | Within about 15 seconds a tree grows from the ground up; ideas you showed in other topics are filled already |
+| 16.2 | **Find my place**, answer | At most six questions; after a right answer everything under that skill fills too |
+| 16.3 | Pick a skill → **I know this** | Three questions, marked together; when passed, the branch grows leaves and the next skill is highlighted |
+| 16.4 | Pick a skill → **Learn it**, finish the lecture | No opening questions; it stays out of what later skills cover; the end offers **Test me on it** |
+| 16.5 | **Change the tree**, "less theory" | A new plan; what you showed is still there |
+| 16.6 | In a lesson press `T`, explain, **Quiz Pip** | Pip starts from a wrong idea, needs a reason to drop it, and can only answer what you said |
+| 16.7 | Lesson title → **Download** → the lecture, to use offline; open it with the network off | Sliders, guessing, explanations and questions all work |
+
 ## Reporting back
 
 For each failed step, record:

@@ -72,7 +72,8 @@ svg.tree.rising .limb, svg.tree.rising .skill { --at: calc(0.35s + var(--row) * 
 .tree-quiz > .link { justify-self: start; }
 .tree-quiz.graded { margin-top: 1.6rem; padding-top: 1.4rem; border-top: 1px solid var(--rule); }
 .tree-quiz.graded .quiz-option:not(.right, .wrong) { opacity: 0.6; }
-.tree-screen .map-side > .map-sum + .row-actions { margin-top: 1rem; }
+.tree-screen .map-side > .map-sum + .row-actions, .tree-screen .map-side > .map-sum + .muted + .row-actions { margin-top: 1rem; }
+.tree-screen .map-sum + .muted { margin-top: 0.4rem; }
 .tree-screen .map-about + .muted, .tree-screen .map-about + .tree-quiz, .tree-screen .map-about + .map-sum { margin-top: 1rem; }
 
 /* In the list */

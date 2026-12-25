@@ -10,12 +10,18 @@ A tutor that teaches by asking. Give it a topic, your notes or your own slides. 
 | Quizzes | cards in the conversation (after every 1, 2, 3 or 5 slides), a quiz after each chapter, or none; multiple choice, short answers or both |
 | Tutor | how much it asks, how many tries before it explains (hints don't count), length of replies, a note about you |
 | Voice | spoken or silent, voice, speed, hold Space / hands-free / no microphone, explain slides by itself, move on by itself |
-| Tools | outline, notes, automatic notes, sketchpad, drawing on slides, the tutor's marks, diagrams, fact checks, review cards, cost. A tool that is off is gone from the screen, the shortcuts and (where it applies) the tutor's own tools |
+| Tools | outline, notes, automatic notes, sketchpad, drawing on slides, the tutor's marks, diagrams, fact checks, review cards, skill trees, swapped seats, cost. A tool that is off is gone from the screen, the shortcuts and (where it applies) the tutor's own tools |
 | Look | light or dark, your ink colour, reading face, text size, less motion |
 
 **Slides are alive.** Move a slider or drag a point and the figure follows; draw the curve you expect before you see it, and the tutor talks about the difference. **What you know** maps the ideas of all your topics, how well you know each one, and where topics meet.
 
-`Ctrl K` (or `?`) lists every action with its shortcut. The original architecture spec is in `docs/project_spec.md`, rules for Claude Code are in `CLAUDE.md`, decisions are in `docs/phase0_notes.md` to `docs/phase8_notes.md` (6 is the redesign: settings, quiz cards, the opening questions; 7 is motion and the QA pass; 8 is live slides and the knowledge map), the remaining roadmap is in `docs/roadmap.md`, and `docs/test_plan.md` walks through the features.
+**A goal becomes a tree.** Say what you want to be able to do and get the skills that lead there, drawn from the ground up. A few questions find where you stand; then learn a skill in a short lecture, or show that you have it.
+
+**Swap seats.** Teach an idea to Pip, a pupil who has your old misconception and only knows what you say. Then Pip sits a quiz, and you see what your explanation left out.
+
+**Take a lecture along** as one file that works without a network.
+
+`Ctrl K` (or `?`) lists every action with its shortcut. The original architecture spec is in `docs/project_spec.md`, rules for Claude Code are in `CLAUDE.md`, decisions are in `docs/phase0_notes.md` to `docs/phase9_notes.md` (6 is the redesign: settings, quiz cards, the opening questions; 7 is motion and the QA pass; 8 is live slides and the knowledge map; 9 is skill trees, the pupil and offline lectures), the remaining roadmap is in `docs/roadmap.md`, and `docs/test_plan.md` walks through the features.
 
 While you talk (when Auto AI note-taking is enabled), background workers generate diagrams (checked by a vision model and shown inline in chat/Notes as well as pinnable to the whiteboard), fact-check slide claims against the live web, merge structured Markdown + Mermaid study notes plus per-slide bullet points, and summarize sessions so the professor resumes right where you left off.
 
@@ -98,7 +104,10 @@ Each run writes `data/deck_eval/<timestamp>/` with `report.md` (table), `report.
 | `backend/state/`, `db/`, `storage/`, `ingestion/` | Two-tier state (`ProjectState` + readiness summary + `slide_notes` / `notes_mode`), tables, storage, PDF/PPTX ingestion + `SlideStore` (slide text, PNG, teaching notes) |
 | `backend/authoring/` | Lecture building: `plan.py` + `plan_prompts.py` (the professor's plan: outline, then chapters in parallel; length presets), `spec.py` (what a slide is made of, word budgets), `slide_guide.py` + `author.py` (the author's instructions, one spec per slide, vision review), `slide_build.py` (one slide: write, draw, check, repair), `engine/` (the slide engine, built from `frontend/src/slides`), `render.py` + `audit.py` (headless Chrome), `compute.py` (numbers by code execution, for lectures without formulas), `export.py`, `persist.py`, `pipeline.py`, `quality.py` (per-slide quality record), `tracker.py` (background generation status), `extras.py` + `extra_slides.py` |
 | `backend/knowledge/` | The knowledge map: `names.py` (same concept, other name), `graph.py` (the map, and what it tells the tutor and planner), `linker.py` (links found by a model), `store.py`, `service.py`; served by `api/knowledge.py` |
-| `frontend/src/slides/`, `frontend/src/map/` | The slide engine (lesson and server); the knowledge map's layout and screen |
+| `backend/skills/` | Skill trees: `tree.py` (what makes a plan sound), `standing.py` (what the student has of it), `placement.py` (which question to ask next), `planner.py` (the model calls), `store.py`, `service.py`; served by `api/skills.py` |
+| `backend/agents/pupil.py` | The pupil the student teaches, and its quiz |
+| `backend/authoring/offline.py`, `frontend/src/offline/` | A lecture as one file: the data, and the player it is put into |
+| `frontend/src/slides/`, `frontend/src/map/`, `frontend/src/tree/` | The slide engine (lesson and server); the knowledge map; the skill tree (`grow.ts` is its layout) |
 | `frontend/src/settings/` | `schema.ts` (every setting, the four presets, cleaning, what the server is told; pure), `SettingsContext.tsx`, `SettingsSheet.tsx`, `LayoutSketch.tsx` |
 | `frontend/src/home/` | First visit (`Welcome`), the topic list and prompt (`Home`), the opening questions and the wait for slides (`Intake`, `useLectureBuild.ts`) |
 | `frontend/src/study/` | A lesson. `StudyView` wires it together; `Stage` (slide), `Thread` / `Caption` (conversation), `Composer`, `QuizCard` + `useQuickChecks.ts` + `quickChecks.ts` (when to ask), `useRecapGate.ts` (chapter quizzes), `StudyHeader`, `SlideMenu`, `commands.ts` (every action: palette and shortcuts), `useDrawing.ts`, `OutlinePanel`, `NotesPanel`, `WrapUp` |

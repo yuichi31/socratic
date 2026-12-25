@@ -110,7 +110,7 @@ export function SkillTree({ treeId, skillId, health, onLeave, onOpen, onGone }: 
             />
             <aside className="map-side" key={panel.kind + (skill?.id ?? "")}>
               {panel.kind === "place" ? <Place now={panel.now} treeId={treeId} onTree={setTree} onNow={(now) => setPanel({ kind: "place", now })} onDone={() => setPanel({ kind: "tree" })} />
-                : panel.kind === "test" && skill ? <SkillTest treeId={treeId} skill={skill} opened={opened} onTree={tested} onLearn={() => learn(skill)} onClose={() => { setPanel(marked ? { kind: "tree" } : { kind: "skill", id: skill.id }); setMarked(false); }} />
+                : panel.kind === "test" && skill ? <SkillTest treeId={treeId} skill={skill} opened={opened} onTree={tested} onLearn={() => (skill.project_id ? onOpen(skill.project_id) : learn(skill))} onClose={() => { setPanel(marked ? { kind: "tree" } : { kind: "skill", id: skill.id }); setMarked(false); }} />
                 : skill ? <About skill={skill} tree={tree} act={act} onClose={() => setPanel({ kind: "tree" })} />
                 : <Overview tree={tree} fresh={fresh} act={act} error={error} onPlace={() => void findPlace()} onTree={setTree} />}
             </aside>

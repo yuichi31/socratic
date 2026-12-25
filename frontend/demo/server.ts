@@ -392,12 +392,12 @@ class DemoSocket {
     this.emit({ type: "pupil", status, name: "Pip", concept });
   }
 
-  private swap() {
-    const written = LESSONS[this.project.project_id]?.pupil;
+  private async swap() {
+    const live = await getSample(), written = live ? undefined : LESSONS[this.project.project_id]?.pupil;
     const chapter = this.project.syllabus.find((c) => this.slide >= c.slide_range[0] && this.slide <= c.slide_range[1]);
     const own = this.project.misconceptions?.find((x) => x.status === "open" && x.chapter_id === chapter?.chapter_id);
-    this.visit = own ? { concept: own.concept, belief: own.description, lines: [] }
-      : written ? { concept: written.concept, belief: written.belief, lines: [] }
+    this.visit = written ? { concept: written.concept, belief: written.belief, lines: [] }
+      : own ? { concept: own.concept, belief: own.description, lines: [] }
       : { concept: chapter?.key_concepts[0] ?? this.project.title, belief: chapter?.misconceptions?.[0] ?? "", lines: [] };
     this.mode = "PUPIL";
     this.tellPupil("here");
@@ -419,7 +419,6 @@ class DemoSocket {
     if (!sampler) {
       if (!written) return this.emit({ type: "error", message: NO_LIVE, turn_id: turn, fatal: false });
       if (said && visit.lines.length === 2) this.emit({ type: "error", message: "Here Pip follows a script and can't hear you. Allow the demo to ask Claude, or run the app.", turn_id: null, fatal: false });
-      visit.belief = written.belief;
       const text = written.say[Math.min(visit.lines.filter((l) => l.who === "teacher").length, written.say.length - 1)];
       await pause(900);
       for (const [seq, sentence] of splitSentences(text).entries()) {

@@ -9,6 +9,7 @@ import { list } from "../study/text";
 const PASS = 0.8, HALF = 0.45; // where the tree draws its lines (backend/knowledge/graph.py)
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
+/** `onLearn`: its lecture, or a new one that starts from what went wrong. */
 export function SkillTest({ treeId, skill, opened, onTree, onLearn, onClose }: {
   treeId: string; skill: TreeSkill;
   /** Skills this test put within reach. */
@@ -52,8 +53,8 @@ export function SkillTest({ treeId, skill, opened, onTree, onLearn, onClose }: {
         <div className="row-actions">
           {score >= PASS ? <button type="button" className="btn primary" autoFocus onClick={onClose}>Back to the tree</button> : (
             <>
-              {!skill.project_id && <button type="button" className="btn primary" autoFocus onClick={onLearn}>Learn what's missing</button>}
-              <button type="button" className={skill.project_id ? "btn primary" : "btn"} onClick={onClose}>Back to the tree</button>
+              <button type="button" className="btn primary" autoFocus onClick={onLearn}>{skill.project_id ? "Open the lecture" : "Learn what's missing"}</button>
+              <button type="button" className="btn" onClick={onClose}>Back to the tree</button>
             </>
           )}
         </div>
