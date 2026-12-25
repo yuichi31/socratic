@@ -58,8 +58,10 @@ def test_without_a_wrong_idea_it_asks_about_the_weakest_one():
 
 
 def test_a_quote_has_to_be_the_teachers():
-    said = ["New bonds pay 50, so nobody buys yours at 30 unless it's cheaper."]
+    said = ["New bonds pay 50, so nobody buys yours at 30 unless it's cheaper.", "It gets a discount."]
     assert _was_said("nobody buys yours unless it's cheaper", said)
+    assert _was_said("New bonds pay 50... It gets a discount.", said)  # joined from two moments
+    assert not _was_said("New bonds pay 50. Price is the present value of its cash flows.", said)
     assert not _was_said("price is the present value of its cash flows", said) and not _was_said("", said)
 
 
@@ -74,7 +76,8 @@ async def test_what_was_not_taught_is_not_known(settings):
     visit = PupilVisit(name=NAME, concept="Market Yield", belief=BELIEF, lines=[("pupil", "It stays!"), ("teacher", "Nobody buys yours at 30 unless it's cheaper.")])
     paper = await sit_quiz(ModelRouter(settings, {"mock": mock}), visit, "Bonds", QUESTIONS)
     assert [a.answer for a in paper.answers] == ["No, it has to get cheaper.", "I don't know. We didn't get to that.", "I don't know."]
-    assert [a.verdict for a in paper.answers] == ["correct", "incorrect", "partial"] and paper.score == 0.5 and paper.changed
+    assert [a.verdict for a in paper.answers] == ["correct", "incorrect", "incorrect"] and paper.changed  # a lucky guess is not teaching
+    assert round(paper.score, 2) == 0.33
     assert "It rests on: nothing the teacher said" in mock.requests[1].messages[0].parts[0].text
     assert "It stays!" not in mock.requests[0].messages[0].parts[0].text  # its own words are no source
 

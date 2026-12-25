@@ -6,7 +6,7 @@ out ("teachable agents", such as Betty's Brain). So:
 * The pupil comes in with a wrong idea: one the student had themselves when there is one, otherwise one that people
   usually bring to the chapter. It takes a reason to change its mind, not a "no".
 * It then sits a short quiz it can only answer from what it was told. Every answer has to quote the teacher; a quote the
-  teacher never said counts for nothing (``_was_said``), so the model can't let its own knowledge slip in.
+  teacher never said, or none, counts for nothing (``_was_said``), so the model can't let its own knowledge slip in.
 * Its mark is the student's mark: it counts as evidence for the concept, and settles the wrong idea if that was theirs.
 """
 
@@ -33,7 +33,7 @@ VOICE_STYLE = "A curious eleven-year-old thinking aloud: light, a little unsure,
 QUESTIONS = 3
 MAX_LINES = 40  # of a visit, in the model's context
 MAX_LECTURE_CHARS = 6000
-SAID_SHARE = 0.7  # of a quote's words that must be in one thing the teacher said
+SAID_SHARE = 0.7  # of a quote's words the teacher must have said
 
 ARRIVES = "[You sit down with your teacher. Say in one sentence what you think {concept} is about, then ask the thing that makes no sense to you.]"
 
@@ -178,10 +178,13 @@ async def write_questions(router: ModelRouter, visit: PupilVisit, topic: str, le
 
 
 def _was_said(quote: str, lines: Sequence[str]) -> bool:
-    words = re.findall(r"\w+", quote.lower())
-    if not words:
-        return False
-    return any(sum(w in said for w in words) / len(words) >= SAID_SHARE for said in (set(re.findall(r"\w+", line.lower())) for line in lines))
+    """A quote may join things said at different moments, but each sentence of it has to come from one of them."""
+    told = [set(re.findall(r"\w+", line.lower())) for line in lines]
+    pieces = [re.findall(r"\w+", piece) for piece in re.split(r"[.!?;\u2026\n]+", quote.lower())]
+    said = sum(max((sum(w in line for w in words) for line in told), default=0) for words in pieces
+               if any(sum(w in line for w in words) >= SAID_SHARE * len(words) for line in told))
+    total = sum(map(len, pieces))
+    return total > 0 and said >= SAID_SHARE * total
 
 
 async def sit_quiz(router: ModelRouter, visit: PupilVisit, topic: str, questions: Sequence[PaperQuestion]) -> PupilPaper:
@@ -208,7 +211,8 @@ async def sit_quiz(router: ModelRouter, visit: PupilVisit, topic: str, questions
     marks = await generate_json(
         router, "deep_grader",
         [TextPart(text=f"{NAME} was taught {visit.concept} by a student and then sat this quiz. Mark every answer, in order.\n\n{sheet}\n\n"
-                       "`score`: 0 to 1 (1 = says what a full answer says, in whatever words; partial credit for part of it; 0 for wrong or don't know).\n"
+                       "`score`: 0 to 1 (1 = says what a full answer says, in whatever words; partial credit for part of it; 0 for wrong, don't know, "
+                       "or resting on nothing the teacher said).\n"
                        "`note`: to the student who did the teaching, at most 16 words, as \"you\": which of your words did it, or exactly what you left "
                        "out or said wrong.")],
         _list_schema("marks", score="number", note="string"), _Marks,
@@ -216,6 +220,8 @@ async def sit_quiz(router: ModelRouter, visit: PupilVisit, topic: str, questions
     out = []
     for i, (q, a) in enumerate(zip(questions, answers)):
         mark = marks.marks[i] if i < len(marks.marks) else _Mark(score=0)
+        if not a.heard.strip():
+            mark.score = 0  # right or not, the teaching didn't do it
         out.append(PupilAnswer(question=q.question, answer=a.answer, heard=a.heard.strip(), verdict=verdict_for(max(0.0, min(1.0, mark.score))), note=mark.note.strip()))
     worth: dict[Literal["correct", "partial", "incorrect"], float] = {"correct": 1, "partial": 0.5, "incorrect": 0}
     return PupilPaper(concept=visit.concept, belief=visit.belief, changed=bool(visit.belief) and out[0].verdict == "correct",

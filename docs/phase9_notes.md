@@ -20,7 +20,7 @@ A goal ("train a small GPT and know why every part is there") becomes 8 to 15 sk
 "Teach it to Pip" (`T`, or after a correct quiz card): the student teaches, the app plays a pupil. `backend/agents/pupil.py`, `on_pupil` in `voice/session.py`, `study/Pupil.tsx`.
 
 * Pip comes in with a wrong idea: one this student had, if there is one, otherwise a usual one from the chapter's plan. A bare "no" doesn't change its mind, a reason does.
-* Pip then sits three questions, written while the student was teaching. **Every answer has to quote the student**; a quote they never said is thrown out in code (`_was_said`) and the answer becomes "We didn't get to that", so the model's own knowledge can't help.
+* Pip then sits three questions, written while the student was teaching. **Every answer has to quote the student**; a quote they never said is thrown out in code (`_was_said`) and the answer becomes "We didn't get to that", so the model's own knowledge can't help. A right answer that rests on nothing the student said scores nothing.
 * Pip's mark is the student's: it counts for the concept, and a wrong idea that was theirs is settled when Pip drops it.
 * Turns run through the same pipeline as the tutor's, so it works by voice too, with a voice of its own. Nothing Pip says reaches the notes.
 

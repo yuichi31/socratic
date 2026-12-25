@@ -183,6 +183,7 @@ export async function pupilQuiz(sampler: Sample, topic: string, visit: Visit, sl
     `THE LECTURE (Pip has not seen it):\n${slides.slice(0, 3000)}`,
     'Return JSON: {"answers": [{"question": string, "answer": string, "heard": string, "verdict": string, "note": string}]}',
   ].join("\n\n"), { cache: false })) as { answers: PupilPaper["answers"] };
+  for (const answer of out.answers) if (!answer.heard?.trim()) answer.verdict = "incorrect"; // right or not, the teaching didn't do it
   const worth = { correct: 1, partial: 0.5, incorrect: 0 };
   return { concept: visit.concept, belief: visit.belief, changed: out.answers[0]?.verdict === "correct", answers: out.answers, score: out.answers.reduce((n, a) => n + (worth[a.verdict] ?? 0), 0) / out.answers.length };
 }
