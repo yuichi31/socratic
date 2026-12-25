@@ -529,6 +529,17 @@ export function IconGrid(props: IconProps) {
   );
 }
 
+export function IconTree(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="4.6" r="2.3" />
+      <circle cx="5.500" cy="12" r="2.1" />
+      <circle cx="18.500" cy="12" r="2.1" />
+      <path d="M12 6.900V21M5.500 14.100c.2 2.900 2.600 3.600 6.500 4.200M18.500 14.100c-.2 2-2.400 2.800-6.500 3.200M8.500 21h7" />
+    </Svg>
+  );
+}
+
 export function IconMap(props: IconProps) {
   return (
     <Svg {...props}>

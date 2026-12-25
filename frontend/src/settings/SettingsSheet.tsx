@@ -197,6 +197,8 @@ export function SettingsSheet({ health, onClose }: { health: Health | null; onCl
 
       {section("Tools", (
         <>
+          {tool("skillTrees", "Skill trees", "Plan a goal as skills that build on each other.")}
+          {tool("pupil", "Swap seats", "Teach a pupil, who then sits a quiz.")}
           {tool("outline", "Outline")}
           {tool("notes", "Notes")}
           {tool("autoNotes", "The tutor takes notes for you", undefined, !s.tools.notes)}

@@ -58,11 +58,13 @@ interface Props {
   settingsOpen: boolean;
   onOpenSettings: (open: boolean) => void;
   onLeave: () => void;
+  /** Go to a skill tree: its id, or "id/skill" to be tested on that skill. */
+  onTree: (at: string) => void;
   /** The topic in the address doesn't exist. */
   onMissing: () => void;
 }
 
-export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSettings, onLeave, onMissing }: Props) {
+export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSettings, onLeave, onTree, onMissing }: Props) {
   const { settings, update, dark } = useSettings();
   const { layout, tools, voice, quizzes, tutor } = settings;
   const canAsk = Boolean(health?.llm_configured);
@@ -521,7 +523,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
       )}
       {modal === "finish" && (
         <WrapUp
-          onClose={() => setModal(null)} onLeave={onLeave} onReview={tools.reviewCards ? () => setModal("review") : undefined}
+          onClose={() => setModal(null)} onLeave={onLeave} skill={project?.skill ?? null} onTree={onTree} onReview={tools.reviewCards ? () => setModal("review") : undefined}
           onWorkOnGap={canAsk ? (g) => { setModal(null); ask(`Help me fix this misconception on "${g.concept}": ${g.description}. Quiz me on it step by step.`, g.logged_at_slide ?? undefined); } : undefined}
           sitting={{
             minutes: Math.round((Date.now() - startedAt.current) / 60_000), slides: visited.current.size, questions: answeredQuestions(transcript),

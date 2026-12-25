@@ -1,5 +1,5 @@
-// Three screens chosen by the address: home, a lesson (#project-id) and the knowledge map (#/map), with the settings
-// panel over any of them.
+// Four screens chosen by the address: home, a lesson (#project-id), the knowledge map (#/map) and a skill tree
+// (#/tree/its-id, or #/tree/its-id/skill to be tested on one), with the settings panel over any of them.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Health } from "./api";
@@ -9,9 +9,11 @@ import { KnowledgeMap, type Arrival } from "./map/KnowledgeMap";
 import { SettingsProvider, useSettings } from "./settings/SettingsContext";
 import { SettingsSheet } from "./settings/SettingsSheet";
 import { StudyView } from "./study/StudyView";
+import { SkillTree } from "./tree/SkillTree";
 import { moveTo } from "./ui/motion";
 
 const MAP = "/map"; // no project id starts with a slash
+const TREE = "/tree/";
 const projectFromAddress = () => decodeURIComponent(location.hash.slice(1)) || null;
 
 function Screens() {
@@ -36,7 +38,7 @@ function Screens() {
       setSettingsOpen(false);
       setNotice(say);
     }, () => {
-      if (id === MAP) return document.querySelector(".map-screen") !== null;
+      if (id === MAP || id?.startsWith(TREE)) return document.querySelector(".map-screen") !== null;
       if (id) return document.querySelector(".live-slide .s-page") !== null || drawn(document.querySelector<HTMLImageElement>(".slide-img:not(.behind)")) || document.querySelector(".slide-blank") !== null;
       thumb()?.setAttribute("data-carried", "");
       return drawn(thumb()?.querySelector("img"));
@@ -50,20 +52,25 @@ function Screens() {
     return () => window.removeEventListener("hashchange", onHash);
   }, [show]);
 
-  const open = (id: string | null, say?: string) => {
-    setArrival(null);
+  const open = useCallback((id: string | null, say?: string, at: Arrival | null = null) => {
     show(id, say);
+    setArrival(at);
     location.hash = id ?? "";
-  };
+  }, [show]);
+  const leave = useCallback(() => open(null), [open]);
+  const gone = useCallback(() => open(null, "That tree isn't here any more."), [open]);
+  const [treeId, skillId] = projectId?.startsWith(TREE) ? projectId.slice(TREE.length).split("/") : [];
 
   if (!settings.onboarded && !projectId) return <Welcome />;
   return (
     <>
       {projectId === MAP
-        ? <KnowledgeMap onLeave={() => open(null)} onOpen={(id, at) => { open(id); setArrival(at); }} />
+        ? <KnowledgeMap onLeave={leave} onOpen={(id, at) => open(id, undefined, at)} />
+        : treeId
+        ? <SkillTree key={projectId} treeId={treeId} skillId={skillId ?? null} health={health} onLeave={leave} onOpen={(id, at) => open(id, undefined, at)} onGone={gone} />
         : projectId
-        ? <StudyView key={projectId} arrival={arrival} projectId={projectId} health={health} settingsOpen={settingsOpen} onOpenSettings={setSettingsOpen} onLeave={() => open(null)} onMissing={() => open(null, "That topic isn't here any more.")} />
-        : <Home health={health} settingsOpen={settingsOpen} onOpenSettings={setSettingsOpen} onOpen={open} onMap={() => open(MAP)} notice={notice} />}
+        ? <StudyView key={projectId} arrival={arrival} projectId={projectId} health={health} settingsOpen={settingsOpen} onOpenSettings={setSettingsOpen} onLeave={leave} onTree={(at) => open(`${TREE}${at}`)} onMissing={() => open(null, "That topic isn't here any more.")} />
+        : <Home health={health} settingsOpen={settingsOpen} onOpenSettings={setSettingsOpen} onOpen={open} onMap={() => open(MAP)} onTree={(id) => open(`${TREE}${id}`)} notice={notice} />}
       {settingsOpen && <SettingsSheet health={health} onClose={() => setSettingsOpen(false)} />}
     </>
   );

@@ -1,14 +1,16 @@
 // Home: one question, and the topics already started.
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from "react";
-import { api, type Health, type ProjectSummary } from "../api";
+import { api, type Health, type ProjectSummary, type SkillTreeData } from "../api";
 import {
-  IconArrowUp, IconCards, IconChevronDown, IconFilePlus, IconMap, IconMore, IconPaperclip, IconPencil, IconSearch, IconSettings, IconTrash, IconUpload, IconX,
+  IconArrowUp, IconCards, IconChevronDown, IconFilePlus, IconMap, IconMore, IconPaperclip, IconPencil, IconSearch, IconSettings, IconTrash, IconTree, IconUpload, IconX,
 } from "../components/Icons";
 import { ReviewSession } from "../components/ReviewSession";
 import { hasThumbnail } from "../progressive";
 import { useSettings } from "../settings/SettingsContext";
 import { plural, topicTitle } from "../study/text";
+import { skillsHad, TreeThumb } from "../tree/Drawing";
+import { Planting } from "../tree/Planting";
 import { Choice, Dialog, Menu } from "../ui/controls";
 import { moveTo } from "../ui/motion";
 import { DEPTH_OPTIONS, Intake, LENGTHS, type Topic } from "./Intake";
@@ -29,13 +31,14 @@ interface Props {
   onOpenSettings: (open: boolean) => void;
   onOpen: (projectId: string) => void;
   onMap: () => void;
+  onTree: (treeId: string) => void;
   /** Something to say on arrival. */
   notice: string | null;
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-export function Home({ health, settingsOpen, onOpenSettings, onOpen, onMap, notice }: Props) {
+export function Home({ health, settingsOpen, onOpenSettings, onOpen, onMap, onTree, notice }: Props) {
   const { settings, update } = useSettings();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [due, setDue] = useState(0);
@@ -50,6 +53,9 @@ export function Home({ health, settingsOpen, onOpenSettings, onOpen, onMap, noti
   const [reviewing, setReviewing] = useState(false);
   const [renaming, setRenaming] = useState<ProjectSummary | null>(null);
   const [deleting, setDeleting] = useState<ProjectSummary | null>(null);
+  const [trees, setTrees] = useState<SkillTreeData[]>([]);
+  const [asTree, setAsTree] = useState(false); // what is typed is a goal to plan, not one lecture
+  const [planting, setPlanting] = useState<string | null>(null);
   const build = useLectureBuild();
   const slidesInput = useRef<HTMLInputElement>(null);
   const canBuild = health === null || health.llm_configured;
@@ -59,6 +65,7 @@ export function Home({ health, settingsOpen, onOpenSettings, onOpen, onMap, noti
   useEffect(() => {
     void loadProjects();
     void loadDue();
+    api.trees().then(setTrees).catch(() => undefined);
   }, []);
   useEffect(() => {
     if (!settingsOpen) return;
@@ -96,8 +103,10 @@ export function Home({ health, settingsOpen, onOpenSettings, onOpen, onMap, noti
   };
 
   const ready = Boolean(prompt.trim() || notes?.trim()) && canBuild && !uploading;
-  const begin = () => ready && moveTo("step", () => setTopic({ prompt: prompt.trim(), notes: notes?.trim() ?? "", title: noteTitle.trim() }));
+  const wantsTree = asTree && settings.tools.skillTrees;
+  const begin = () => ready && moveTo("step", () => wantsTree ? setPlanting(prompt.trim()) : setTopic({ prompt: prompt.trim(), notes: notes?.trim() ?? "", title: noteTitle.trim() }));
 
+  if (planting) return <Planting goal={planting} onBack={() => moveTo("home", () => setPlanting(null))} onReady={onTree} />;
   if (topic || build.running) {
     return (
       <Intake
@@ -131,7 +140,7 @@ export function Home({ health, settingsOpen, onOpenSettings, onOpen, onMap, noti
         <h1>What do you want to understand?</h1>
         <form className="ask" onSubmit={(e) => { e.preventDefault(); begin(); }}>
           <textarea
-            autoFocus rows={2} value={prompt} aria-label="What do you want to understand?" placeholder="A topic, a question, or something that never quite made sense"
+            autoFocus rows={2} value={prompt} aria-label="What do you want to understand?" placeholder={wantsTree ? "Something you want to be able to do" : "A topic, a question, or something that never quite made sense"}
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -158,7 +167,12 @@ export function Home({ health, settingsOpen, onOpenSettings, onOpen, onMap, noti
                 </>
               )}
             </Menu>
-            <Menu plain label="Length and depth" icon={<span>{lengthLabel} length, {depthLabel}</span>} text={<IconChevronDown size={14} />} align="start" className="btn quiet">
+            {settings.tools.skillTrees && notes === null && (
+              <button type="button" className="btn quiet as-tree" aria-pressed={asTree} aria-label="Plan a skill tree" title="Plan the skills that lead to a goal" onClick={(e) => { setAsTree(!asTree); e.currentTarget.closest("form")?.querySelector("textarea")?.focus(); }}>
+                <IconTree size={18} /> <span className="roomy">Skill tree</span>
+              </button>
+            )}
+            {!wantsTree && <Menu plain label="Length and depth" icon={<span>{lengthLabel}<span className="roomy"> length, {depthLabel}</span></span>} text={<IconChevronDown size={14} />} align="start" className="btn quiet">
               {() => (
                 <div className="ask-options">
                   <strong>Length</strong>
@@ -168,9 +182,9 @@ export function Home({ health, settingsOpen, onOpenSettings, onOpen, onMap, noti
                   <p className="muted small">{LENGTHS.find((l) => l.id === settings.lecture.length)?.title}.{settings.tutor.askFirst && " The opening questions may suggest something else."}</p>
                 </div>
               )}
-            </Menu>
+            </Menu>}
             <span className="spacer" />
-            <button type="submit" className="btn primary" disabled={!ready}>Start <IconArrowUp size={16} style={{ transform: "rotate(90deg)" }} /></button>
+            <button type="submit" className="btn primary" disabled={!ready}>{wantsTree ? "Plan it" : "Start"} <IconArrowUp size={16} style={{ transform: "rotate(90deg)" }} /></button>
           </div>
           <input ref={slidesInput} type="file" multiple hidden accept=".pdf,.pptx,.ppt,.odp,.md,.markdown,.txt" onChange={onPick} />
         </form>
@@ -183,6 +197,13 @@ export function Home({ health, settingsOpen, onOpenSettings, onOpen, onMap, noti
           <div className="examples">
             {EXAMPLES.map((x) => <button key={x} type="button" className="link" onClick={(e) => { setPrompt(x); e.currentTarget.closest("main")?.querySelector<HTMLTextAreaElement>(".ask textarea")?.focus(); }}>{x}</button>)}
           </div>
+        )}
+
+        {settings.tools.skillTrees && trees.length > 0 && (
+          <section className="topics" aria-label="Your skill trees">
+            <div className="topics-head"><h2>Skill trees</h2></div>
+            <ul>{trees.map((t) => <TreeRow key={t.tree_id} tree={t} onOpen={() => onTree(t.tree_id)} />)}</ul>
+          </section>
         )}
 
         {projects && projects.length > 0 && (
@@ -220,6 +241,21 @@ export function Home({ health, settingsOpen, onOpenSettings, onOpen, onMap, noti
         </Dialog>
       )}
     </div>
+  );
+}
+
+function TreeRow({ tree: t, onOpen }: { tree: SkillTreeData; onOpen: () => void }) {
+  const next = t.skills.find((s) => s.id === t.next_id);
+  return (
+    <li className="topic">
+      <button type="button" className="topic-main" onClick={onOpen}>
+        <span className="topic-thumb"><TreeThumb tree={t} /></span>
+        <span className="topic-copy">
+          <strong>{t.title}</strong>
+          <span className="muted">{skillsHad(t)} of {t.skills.length} skills{next && `, next: ${next.name}`}</span>
+        </span>
+      </button>
+    </li>
   );
 }
 

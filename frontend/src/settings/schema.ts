@@ -64,6 +64,10 @@ export interface Settings {
     diagrams: boolean;
     factChecks: boolean;
     reviewCards: boolean;
+    /** Plan a goal as a tree of skills, from the home screen. */
+    skillTrees: boolean;
+    /** Teach a pupil who then sits a quiz. */
+    pupil: boolean;
     cost: boolean;
   };
 
@@ -87,7 +91,7 @@ export const DEFAULTS: Settings = {
   voice: { speak: true, name: "Orus", rate: 1.2, input: "hold", narrate: false, advance: false },
   tools: {
     outline: true, notes: true, autoNotes: true, notesUnderSlide: false, sketchpad: true, markup: true,
-    tutorMarks: true, diagrams: true, factChecks: true, reviewCards: true, cost: false,
+    tutorMarks: true, diagrams: true, factChecks: true, reviewCards: true, skillTrees: true, pupil: true, cost: false,
   },
   look: { theme: "system", ink: "blue", reading: "serif", textSize: "m", calm: false },
   lecture: { length: "medium", depth: "intuition" },

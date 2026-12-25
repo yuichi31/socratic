@@ -23,3 +23,6 @@ export function chapterAt(chapters: readonly Chapter[], slide: number): Chapter 
 }
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** One, two and three. */
+export const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);

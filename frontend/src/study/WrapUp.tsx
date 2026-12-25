@@ -1,6 +1,6 @@
 // The end of a sitting: what the student worked out, what is still open, and the one useful next step.
 
-import type { Misconception, PublicAssignment } from "../api";
+import type { Misconception, PublicAssignment, SkillRef } from "../api";
 import type { AskedQuestion } from "../session/transcript";
 import { RichText } from "../text/RichText";
 import { Dialog } from "../ui/controls";
@@ -25,8 +25,8 @@ export function summaryLine(s: Sitting): string {
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}.`;
 }
 
-export function WrapUp({ sitting: s, onReview, onWorkOnGap, onLeave, onClose }: {
-  sitting: Sitting; onReview?: () => void; onWorkOnGap?: (gap: Misconception) => void; onLeave: () => void; onClose: () => void;
+export function WrapUp({ sitting: s, skill, onTree, onReview, onWorkOnGap, onLeave, onClose }: {
+  sitting: Sitting; skill?: SkillRef | null; onTree?: (at: string) => void; onReview?: () => void; onWorkOnGap?: (gap: Misconception) => void; onLeave: () => void; onClose: () => void;
 }) {
   const right = [
     ...s.questions.filter((q) => q.outcome === "correct").map((q) => q.question),
@@ -61,7 +61,12 @@ export function WrapUp({ sitting: s, onReview, onWorkOnGap, onLeave, onClose }: 
       <div className="dialog-actions">
         <button type="button" className="btn quiet" onClick={onClose}>Keep going</button>
         {onReview && s.dueCards > 0 && <button type="button" className="btn" onClick={onReview}>Review {plural(s.dueCards, "card")}</button>}
-        <button type="button" className="btn primary" data-autofocus onClick={onLeave}>Done for now</button>
+        {skill && onTree ? (
+          <>
+            <button type="button" className="btn" onClick={() => onTree(skill.tree_id)}>Back to the tree</button>
+            <button type="button" className="btn primary" data-autofocus onClick={() => onTree(`${skill.tree_id}/${skill.skill_id}`)}>Test me on it</button>
+          </>
+        ) : <button type="button" className="btn primary" data-autofocus onClick={onLeave}>Done for now</button>}
       </div>
     </Dialog>
   );

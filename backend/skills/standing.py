@@ -133,15 +133,17 @@ def read_tree(tree: SkillTree, knowledge: KnowledgeMap) -> TreeView:
         views[s.id] = SkillView(id=s.id, name=s.name, gist=s.gist, concepts=s.concepts, needs=s.needs, level=at[s.id], score=score, tier=tier,
                                 because=because, project_id=mine, met=list(met.values())[:3], test=test.public() if test else None)
 
-    # What someone can do shows what it rests on, unless they were asked about that very skill and couldn't.
-    unsure = {s.id for s in tree.skills if s.probed is False or latest_graded(s) is not None}
+    # What someone can do shows what it rests on, unless they were asked about that very skill and couldn't. One missed
+    # placement question gives way to a passed test above it.
+    tested = {s.id for s in tree.skills if latest_graded(s) is not None}
+    missed = {s.id for s in tree.skills if s.probed is False}
     for s in tree.skills:
         top = views[s.id]
         if top.because not in ("test", "placement") or _RANK[top.tier] < _RANK["growing"]:
             continue
         for i in beneath[s.id]:
             v = views[i]
-            if _RANK[v.tier] < _RANK[top.tier] and i not in unsure:
+            if _RANK[v.tier] < _RANK[top.tier] and i not in tested and (top.because == "test" or i not in missed):
                 v.score, v.tier, v.because, v.via = max(v.score, min(top.score, 100)), top.tier, "above", s.name
     for v in views.values():
         v.missing = [n for n in v.needs if _RANK[views[n].tier] < _RANK["growing"]]

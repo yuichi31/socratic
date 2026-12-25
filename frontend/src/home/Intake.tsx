@@ -2,7 +2,7 @@
 // to, and the wait while the first slides are drawn.
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { api, DEPTHS, type Depth, type IntakeStep, type IntakeTurn, type LectureLength } from "../api";
+import { api, DEPTHS, type Depth, type IntakeStep, type IntakeTurn, type LectureLength, type SkillRef } from "../api";
 import { IconArrowLeft, IconArrowUp } from "../components/Icons";
 import { RichText } from "../text/RichText";
 import { useSettings } from "../settings/SettingsContext";
@@ -23,6 +23,8 @@ export interface Topic {
   prompt: string;
   notes: string;
   title: string;
+  /** A skill of a tree: a short lecture, and the server knows what goes into it. */
+  skill?: SkillRef;
 }
 
 interface Props {
@@ -54,7 +56,7 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
 
   const begun = useRef(false);
   const start = (student: string, depth: Depth, length: LectureLength) =>
-    moveTo("step", () => build.start({ prompt: topic.prompt || undefined, notes: topic.notes || undefined, title: topic.title || undefined, depth, length, student }));
+    moveTo("step", () => build.start({ prompt: topic.prompt || undefined, notes: topic.notes || undefined, title: topic.title || undefined, depth, length: topic.skill ? "short" : length, student, skill: topic.skill }));
   useEffect(() => {
     if (begun.current || build.running) return;
     begun.current = true;

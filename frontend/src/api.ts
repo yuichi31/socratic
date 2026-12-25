@@ -93,6 +93,8 @@ export interface GenerateRequest {
   length?: LectureLength;
   /** What the opening conversation learned about the student (IntakeStep.student). */
   student?: string;
+  /** Build it for this skill of a tree: the server fills in the topic and what is known of the student. */
+  skill?: SkillRef;
 }
 
 /** One exchange of the conversation before a lecture is built. */
@@ -198,6 +200,29 @@ export interface MapTopic { project_id: string; title: string; concepts: string[
 export interface KnowledgeMapData { topics: MapTopic[]; concepts: MapConcept[]; links: MapLink[] }
 export interface Knowledge { map: KnowledgeMapData; pending: number }
 
+/** Skill trees (backend/skills). */
+export type Tier = MapConcept["tier"];
+export interface TreeSkill {
+  id: string; name: string; gist: string; concepts: string[];
+  /** Ids of the skills right under it, and those of them that aren't there yet. */
+  needs: string[]; missing: string[];
+  level: number; score: number; tier: Tier;
+  /** What the tier rests on. "above": the skill named in `via` shows it. */
+  because: "test" | "lessons" | "placement" | "above" | null; via: string | null;
+  ready: boolean; project_id: string | null;
+  met: { project_id: string; topic: string; chapter: string; slide: number }[];
+  test: PublicAssignment | null;
+}
+export interface SkillTreeData {
+  tree_id: string; goal: string; title: string; skills: TreeSkill[]; next_id: string | null; solid: number; placed: boolean;
+}
+export interface PlacementQuestion { skill_id: string; name: string; prompt: string; options: string[]; number: number; at_most: number }
+export interface Placement {
+  question: PlacementQuestion | null; answer: { right: boolean; correct: number; why: string } | null; tree: SkillTreeData;
+}
+/** The skill a lecture was made for. */
+export interface SkillRef { tree_id: string; skill_id: string; name?: string; goal?: string }
+
 export interface ExtraSlideInfo {
   extra_id: string;
   after_index: number;
@@ -232,6 +257,7 @@ export interface ProjectDetail extends ProjectSummary {
   building?: { generation_id: string; ready_slides: number; total: number; stage: string } | null;
   /** Why slides are missing, once the build has failed. */
   build_error?: string | null;
+  skill?: SkillRef | null;
 }
 
 export interface SessionUsage {
@@ -283,7 +309,7 @@ export interface ItemGrade {
 
 export interface PublicAssignment {
   assignment_id: string;
-  kind: "checkpoint" | "recap" | "quick_check" | "final_exam";
+  kind: "checkpoint" | "recap" | "quick_check" | "final_exam" | "skill_test";
   chapter_id: string | null;
   slide_range?: [number, number] | null; // recap, quick_check: the slides it covers
   title: string;
@@ -378,16 +404,20 @@ const ask: typeof window.fetch = (input, init) =>
     throw new Error("The app isn't answering. Check that it's still running, then try again.");
   });
 
-async function json<T>(response: Response): Promise<T> {
-  if (!response.ok) {
-    let detail = response.statusText;
-    try {
-      detail = (await response.json()).detail ?? detail;
-    } catch {
-      /* not JSON */
-    }
-    throw new ApiError(response.status, detail);
+/** Throws what the server says went wrong. */
+async function nothing(response: Response): Promise<void> {
+  if (response.ok) return;
+  let detail = response.statusText;
+  try {
+    detail = (await response.json()).detail ?? detail;
+  } catch {
+    /* not JSON */
   }
+  throw new ApiError(response.status, detail);
+}
+
+async function json<T>(response: Response): Promise<T> {
+  await nothing(response);
   return response.json() as Promise<T>;
 }
 
@@ -417,18 +447,7 @@ export const api = {
     ask(`/api/generations/${enc(id)}`).then((r) => json<GenerationStatus>(r)),
   renameProject: (id: string, title: string) =>
     ask(`/api/projects/${enc(id)}`, send("PATCH", { title })).then((r) => json<ProjectSummary>(r)),
-  deleteProject: async (id: string): Promise<void> => {
-    const r = await ask(`/api/projects/${enc(id)}`, send("DELETE"));
-    if (!r.ok) {
-      let detail = r.statusText;
-      try {
-        detail = (await r.json()).detail ?? detail;
-      } catch {
-        /* not JSON */
-      }
-      throw new ApiError(r.status, detail);
-    }
-  },
+  deleteProject: (id: string) => ask(`/api/projects/${enc(id)}`, send("DELETE")).then(nothing),
   getProject: (id: string) => ask(`/api/projects/${enc(id)}`).then((r) => json<ProjectDetail>(r)),
   buildSyllabus: (id: string) => ask(`/api/projects/${enc(id)}/syllabus`, send("POST")).then((r) => json<Chapter[]>(r)),
   calibrate: (id: string, target_depth: Depth, baseline = "") =>
@@ -483,6 +502,20 @@ export const api = {
     assetUrl(`/api/projects/${enc(projectId)}/slides/${index}.png${download ? "?download=1" : ""}`),
   knowledge: () => fetch("/api/knowledge").then(json<Knowledge>),
   findConnections: () => fetch("/api/knowledge/refresh", { method: "POST" }).then(json<Knowledge>),
+  trees: () => ask("/api/trees").then((r) => json<SkillTreeData[]>(r)),
+  tree: (id: string) => ask(`/api/trees/${enc(id)}`).then((r) => json<SkillTreeData>(r)),
+  plantTree: (goal: string) => ask("/api/trees", send("POST", { goal })).then((r) => json<SkillTreeData>(r)),
+  adjustTree: (id: string, change: string) => ask(`/api/trees/${enc(id)}/adjust`, send("POST", { change })).then((r) => json<SkillTreeData>(r)),
+  deleteTree: (id: string) => ask(`/api/trees/${enc(id)}`, send("DELETE")).then(nothing),
+  /** The next question that finds where the student stands, written on first use. */
+  placement: (id: string) => ask(`/api/trees/${enc(id)}/placement`, send("POST")).then((r) => json<Placement>(r)),
+  answerPlacement: (id: string, skillId: string, choice: number | null) =>
+    ask(`/api/trees/${enc(id)}/placement/${enc(skillId)}`, send("POST", { choice })).then((r) => json<Placement>(r)),
+  skillTest: (id: string, skillId: string) =>
+    ask(`/api/trees/${enc(id)}/skills/${enc(skillId)}/test`, send("POST")).then((r) => json<PublicAssignment>(r)),
+  submitSkillTest: (id: string, skillId: string, testId: string, answers: Record<string, ItemSubmission>) =>
+    ask(`/api/trees/${enc(id)}/skills/${enc(skillId)}/test/${enc(testId)}`, send("POST", { answers }))
+      .then((r) => json<{ test: PublicAssignment; tree: SkillTreeData }>(r)),
   slideSpecUrl: (projectId: string, index: number) => `/api/projects/${enc(projectId)}/slides/${index}.json`,
   extraSpecUrl: (projectId: string, extraId: string) => `/api/projects/${enc(projectId)}/extras/${enc(extraId)}.json`,
   slideHtmlUrl: (projectId: string, index: number, download = false) =>

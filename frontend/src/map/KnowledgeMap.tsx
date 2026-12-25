@@ -1,14 +1,14 @@
 // Everything the student has met, on one map: topics as islands, concepts as dots that fill up as they are mastered,
 // and the connections between topics that make the next one easier.
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Knowledge, type KnowledgeMapData, type MapConcept, type MapLink } from "../api";
 import { IconArrowLeft, IconSearch, IconX } from "../components/Icons";
 import { plural, topicTitle } from "../study/text";
+import { usePanZoom, type PanZoom } from "../ui/usePanZoom";
 import { arrange, DOT, LINE, type Spot } from "./arrange";
 
-const TIER: Record<MapConcept["tier"], string> = { solid: "Solid", growing: "Getting there", shaky: "Shaky", new: "Not tested yet" };
-const MIN_ZOOM = 0.5, MAX_ZOOM = 5;
+export const TIER: Record<MapConcept["tier"], string> = { solid: "Solid", growing: "Getting there", shaky: "Shaky", new: "Not tested yet" };
 const READABLE = 0.52; // screen pixels per unit of the map, below which the ideas' names are too small to read
 
 export interface Arrival { slide: number; ask?: string }
@@ -182,8 +182,8 @@ function About({ concept: c, map, byId, onPick, onOpen }: {
 }
 
 /** A concept as a dot that fills up. */
-function Dot({ tier, score }: { tier: MapConcept["tier"]; score?: number }) {
-  return <svg className={`level ${tier}`} width="18" height="18" viewBox="-12 -12 24 24" aria-hidden="true"><Level score={score ?? { new: 0, shaky: 25, growing: 60, solid: 100 }[tier]} /></svg>;
+export function Dot({ tier, score }: { tier: MapConcept["tier"]; score?: number }) {
+  return <svg className={`level ${tier}`} width="18" height="18" viewBox="-14 -14 28 28" aria-hidden="true"><Level score={score ?? { new: 0, shaky: 25, growing: 60, solid: 100 }[tier]} /></svg>;
 }
 function Level({ score }: { score: number }) {
   // The surface of the ink in the dot, as a chord of the circle.
@@ -211,21 +211,10 @@ function Chart({ map, picked, onPick, hover, onHover: setHover, found }: {
   }, [map, fonts]);
 
   // From far away only the topics and what they share are named; the rest comes as you go closer.
-  const [fit, setFit] = useState(1);
-  const zoomTo = useRef<(by: number) => void>(() => undefined);
-  useEffect(() => {
-    let first = true;
-    const seen = new ResizeObserver(([e]) => {
-      const all = Math.min(e.contentRect.width / plan.box.w, e.contentRect.height / plan.box.h);
-      setFit(all);
-      // Nearly readable: open a little closer rather than without names. The edges are mostly margin.
-      if (first && all < READABLE && all > READABLE * 0.78) zoomTo.current(READABLE * 1.01 / all);
-      first = false;
-    });
-    seen.observe(svg.current!);
-    return () => seen.disconnect();
-  }, [plan]);
-  const [look, setLook] = useState({ x: 0, y: 0, k: 1 }); // moved and zoomed from "everything fits"
+  const view = usePanZoom(svg, plan.box, (all, first) => {
+    // Nearly readable: open a little closer rather than without names. The edges are mostly margin.
+    if (first && all < READABLE && all > READABLE * 0.78) view.zoom(READABLE * 1.01 / all);
+  });
   const near = useMemo(() => {
     const id = picked ?? hover;
     if (!id) return null;
@@ -235,62 +224,14 @@ function Chart({ map, picked, onPick, hover, onHover: setHover, found }: {
   }, [picked, hover, map]);
   const dim = (id: string) => (found ? !found.has(id) : near ? !near.has(id) : false);
 
-  // Drag to move, wheel or pinch to zoom around the pointer.
-  const unit = () => {
-    const box = svg.current!.getBoundingClientRect();
-    return { box, scale: Math.max(plan.box.w / box.width, plan.box.h / box.height) };
-  };
-  const zoom = (by: number, at?: { x: number; y: number }) => setLook((v) => {
-    const k = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, v.k * by));
-    const cx = plan.box.x + plan.box.w / 2, cy = plan.box.y + plan.box.h / 2, p = at ?? { x: cx, y: cy };
-    return { k, x: p.x - ((p.x - v.x) * k) / v.k, y: p.y - ((p.y - v.y) * k) / v.k };
-  });
-  const place = (clientX: number, clientY: number) => {
-    const { box, scale } = unit();
-    return { x: plan.box.x + plan.box.w / 2 + (clientX - box.left - box.width / 2) * scale, y: plan.box.y + plan.box.h / 2 + (clientY - box.top - box.height / 2) * scale };
-  };
-  const wheel = useRef(zoom);
-  wheel.current = zoom;
-  zoomTo.current = zoom;
-  useEffect(() => {
-    const node = svg.current!;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      wheel.current(Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016)), place(e.clientX, e.clientY));
-    };
-    node.addEventListener("wheel", onWheel, { passive: false });
-    return () => node.removeEventListener("wheel", onWheel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- place() reads the current plan
-  }, [plan]);
-  const fingers = useRef(new Map<number, { x: number; y: number }>());
-  const travelled = useRef(0);
-  const down = (e: ReactPointerEvent) => {
-    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    travelled.current = 0;
-  };
-  const move = (e: ReactPointerEvent) => {
-    const from = fingers.current.get(e.pointerId);
-    if (!from) return;
-    const to = { x: e.clientX, y: e.clientY }, others = [...fingers.current].filter(([id]) => id !== e.pointerId).map(([, p]) => p);
-    travelled.current += Math.hypot(to.x - from.x, to.y - from.y);
-    if (travelled.current > 4) svg.current!.setPointerCapture(e.pointerId);
-    if (others.length) zoom(Math.hypot(to.x - others[0].x, to.y - others[0].y) / (Math.hypot(from.x - others[0].x, from.y - others[0].y) || 1), place((to.x + others[0].x) / 2, (to.y + others[0].y) / 2));
-    else if (travelled.current > 4) {
-      const { scale } = unit();
-      setLook((v) => ({ ...v, x: v.x + (to.x - from.x) * scale, y: v.y + (to.y - from.y) * scale }));
-    }
-    fingers.current.set(e.pointerId, to);
-  };
-  const up = (e: ReactPointerEvent) => fingers.current.delete(e.pointerId);
-
   const { box } = plan;
   return (
     <div className="map-chart">
       <svg
-        ref={svg} className={fit * look.k < READABLE ? "far" : undefined} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="group" aria-label="Map of what you know"
-        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={() => travelled.current < 5 && onPick(null)}
+        ref={svg} className={view.fit * view.look.k < READABLE ? "far" : undefined} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="group" aria-label="Map of what you know"
+        {...view.handlers} onClick={() => view.clicked() && onPick(null)}
       >
-        <g transform={`translate(${look.x} ${look.y}) scale(${look.k})`}>
+        <g transform={view.transform}>
           {plan.islands.map((i, n) => (
             <g key={i.id} className={`island i${i.color}`} style={{ animationDelay: `${n * 0.12}s` }}>
               <path d={i.path} />
@@ -314,7 +255,7 @@ function Chart({ map, picked, onPick, hover, onHover: setHover, found }: {
                 key={c.id} className={`concept ${c.tier}${near?.has(c.id) || found?.has(c.id) ? " lit" : ""}${picked === c.id ? " picked" : ""}${dim(c.id) ? " dim" : ""}`} transform={`translate(${s.x.toFixed(1)} ${s.y.toFixed(1)})`}
                 role="button" tabIndex={0} aria-label={`${c.name}: ${TIER[c.tier]}`} aria-pressed={picked === c.id}
                 onPointerEnter={() => setHover(c.id)} onPointerLeave={() => setHover(null)}
-                onClick={(e) => { e.stopPropagation(); if (travelled.current < 5) onPick(c.id); }}
+                onClick={(e) => { e.stopPropagation(); if (view.clicked()) onPick(c.id); }}
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(c.id); } }}
               >
                 <g className="concept-in" style={{ animationDelay: `${0.3 + n * 0.018}s` }}>
@@ -328,11 +269,17 @@ function Chart({ map, picked, onPick, hover, onHover: setHover, found }: {
           })}
         </g>
       </svg>
-      <div className="map-zoom">
-        <button type="button" className="icon-btn" aria-label="Closer" onClick={() => zoom(1.35)}>+</button>
-        <button type="button" className="icon-btn" aria-label="Further away" onClick={() => zoom(1 / 1.35)}>−</button>
-        <button type="button" className="link" onClick={() => setLook({ x: 0, y: 0, k: 1 })}>All</button>
-      </div>
+      <ZoomButtons view={view} />
+    </div>
+  );
+}
+
+export function ZoomButtons({ view }: { view: PanZoom }) {
+  return (
+    <div className="map-zoom">
+      <button type="button" className="icon-btn" aria-label="Closer" onClick={() => view.zoom(1.35)}>+</button>
+      <button type="button" className="icon-btn" aria-label="Further away" onClick={() => view.zoom(1 / 1.35)}>−</button>
+      <button type="button" className="link" onClick={view.showAll}>All</button>
     </div>
   );
 }

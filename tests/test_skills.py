@@ -152,6 +152,15 @@ def test_a_passed_test_is_solid_and_a_failed_one_is_not_talked_over():
     assert _views(tree)[1]["Vectors"].tier == "solid"
 
 
+def test_one_missed_question_gives_way_to_a_passed_test_above_it():
+    tree = _tree()
+    tree.skill("slopes").probed = False
+    tree.skill("chain-rule").probed = True
+    assert _views(tree)[1]["Slopes"].tier == "new"
+    _graded(tree, "chain-rule", 1.0)
+    assert _views(tree)[1]["Slopes"].tier == "solid"
+
+
 def test_a_lecture_made_for_a_skill_is_solid_once_most_of_it_was_asked_about():
     tree = _tree()
     tree.skill("loss").project_id = "l"

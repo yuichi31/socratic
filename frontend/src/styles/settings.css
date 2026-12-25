@@ -35,10 +35,10 @@
 .sk-pen { fill: var(--pen); }
 
 .inks { display: flex; gap: 0.55rem; }
-.ink { transition: box-shadow var(--t-small) var(--ease), transform var(--t-small) var(--spring); } .ink:hover { transform: scale(1.12); }
-.ink { width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 3px solid var(--paper); box-shadow: 0 0 0 1px var(--rule-strong); }
-.ink[aria-checked="true"] { box-shadow: 0 0 0 2px var(--ink); }
-.ink.blue { background: #2a45cc; } .ink.green { background: #1a6848; } .ink.plum { background: #8a2f73; } .ink.graphite { background: #353c4a; }
+.inks .ink { transition: box-shadow var(--t-small) var(--ease), transform var(--t-small) var(--spring); } .inks .ink:hover { transform: scale(1.12); }
+.inks .ink { width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 3px solid var(--paper); box-shadow: 0 0 0 1px var(--rule-strong); }
+.inks .ink[aria-checked="true"] { box-shadow: 0 0 0 2px var(--ink); }
+.inks .ink.blue { background: #2a45cc; } .inks .ink.green { background: #1a6848; } .inks .ink.plum { background: #8a2f73; } .inks .ink.graphite { background: #353c4a; }
 .face-serif { font-family: "Literata Variable", Georgia, serif; }
 .face-sans { font-family: "Schibsted Grotesk Variable", sans-serif; }
 .face-legible { font-family: "Atkinson Hyperlegible Next Variable", sans-serif; }
