@@ -23,9 +23,9 @@
 
 .slide-marker { display: flex; gap: 0.6rem; align-items: baseline; padding-top: 0.75rem; border-top: 1px solid var(--rule); color: var(--ink-3); font: var(--aside); }
 .thread-inner > div:first-of-type .slide-marker, .thread-inner > .begin:first-child + div .slide-marker, .last-time + .begin + div .slide-marker, .last-time + div .slide-marker { border-top: 0; padding-top: 0; }
-.slide-marker button { flex: none; font-weight: 600; color: var(--ink-2); } .slide-marker button:hover { text-decoration: underline; }
+.slide-marker button { flex: none; min-height: 24px; font-weight: 600; color: var(--ink-2); } .slide-marker button:hover { text-decoration: underline; }
 .last-time { font: var(--aside); font-size: 0.9688rem; color: var(--ink-2); max-width: 40rem; }
-.last-time summary { padding: 0; } .last-time p { padding: 0.45rem 0 0 1.05rem; line-height: 1.55; }
+.last-time summary { padding: 0; min-height: 24px; } .last-time p { padding: 0.45rem 0 0 1.05rem; line-height: 1.55; }
 .begin { order: 2; display: grid; gap: 1.1rem; padding-top: 0.4rem; }
 .begin p { font: 400 calc(var(--reading-size) * 1.12)/1.55 var(--reading); max-width: 36rem; text-wrap: pretty; }
 .starters { display: flex; flex-wrap: wrap; gap: 0.5rem; }

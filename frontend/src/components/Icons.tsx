@@ -532,10 +532,10 @@ export function IconGrid(props: IconProps) {
 export function IconTree(props: IconProps) {
   return (
     <Svg {...props}>
-      <circle cx="12" cy="4.6" r="2.3" />
-      <circle cx="5.500" cy="12" r="2.1" />
-      <circle cx="18.500" cy="12" r="2.1" />
-      <path d="M12 6.900V21M5.500 14.100c.2 2.900 2.600 3.600 6.500 4.200M18.500 14.100c-.2 2-2.400 2.800-6.500 3.200M8.500 21h7" />
+      <circle cx="12" cy="4.500" r="2.200" />
+      <circle cx="5.300" cy="9.300" r="2.200" />
+      <circle cx="18.700" cy="9.300" r="2.200" />
+      <path d="M12 6.700V21M6.900 10.900 12 16.500l5.100-5.600" />
     </Svg>
   );
 }

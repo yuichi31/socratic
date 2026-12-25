@@ -42,7 +42,7 @@
 .extras { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.2rem 1rem; font-size: 0.875rem; }
 
 .chapter-bar { flex: none; display: flex; gap: 3px; width: 100%; max-width: 40rem; margin: 0 auto; }
-.chapter-bar button { position: relative; height: 1.25rem; min-width: 0.5rem; }
+.chapter-bar button { position: relative; height: 1.5rem; min-width: 0.5rem; }
 .chapter-bar button::before, .chapter-bar i { content: ""; position: absolute; left: 0; top: 50%; height: 4px; margin-top: -2px; border-radius: 4px; transition: height var(--t-small) var(--ease), margin var(--t-small) var(--ease), width var(--t-travel) var(--ease), background var(--t-small); }
 .chapter-bar button::before { right: 0; background: var(--rule-strong); }
 .chapter-bar i { background: var(--ink-2); }

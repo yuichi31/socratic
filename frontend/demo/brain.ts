@@ -2,9 +2,10 @@
 // (backend/agents/directives.py, policy.py). Null when the page can't ask Claude.
 
 import type { IntakeStep, IntakeTurn, ProjectDetail } from "../src/api";
-import type { Assessment, TutorStyle } from "../src/protocol";
+import type { Assessment, PupilPaper, TutorStyle } from "../src/protocol";
+import type { DemoSkill } from "./trees";
 
-interface Sample {
+export interface Sample {
   (input: string, opts?: { onText?: (u: { text: string }) => void; signal?: AbortSignal; cache?: boolean }): Promise<{ text: string }>;
   json: (input: string, opts?: { cache?: boolean }) => Promise<unknown>;
 }
@@ -125,4 +126,63 @@ export async function gradeText(sampler: Sample, question: string, rubric: strin
   return (await sampler.json(
     `Grade this answer. Question: ${question}\nFull credit needs: ${rubric}\nStudent: ${answer}\nReturn JSON {"score": 0 to 1, "feedback": "1-2 sentences to the student: what was right, then exactly what was missing or wrong"}`,
     { cache: false })) as { score: number; feedback: string };
+}
+
+// --- skill trees (backend/skills/planner.py) --------------------------------------------------------------
+
+const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/** Plan a goal, with the questions that go with every skill. */
+export async function planTree(sampler: Sample, goal: string, current: DemoSkill[] = [], change = ""): Promise<{ title: string; skills: DemoSkill[] }> {
+  type Planned = { title: string; skills: { name: string; gist: string; concepts: string[]; needs: string[]; questions: { prompt: string; options: string[]; correct: number; why: string }[] }[] };
+  const out = (await sampler.json([
+    `A student wants to get here: "${goal}". Plan the skill tree that leads there.`,
+    "7 to 11 skills, listed from the ground up. A skill is one thing a person can do after a lesson of 15 minutes. name: 1 to 4 words, as in a textbook's index. gist: what they can then do, at most 10 words, starting with a verb. concepts: the 2 or 3 technical terms it covers. needs: the names of the skills right under it, at most 3; 2 to 4 first skills need nothing. Keep things that don't depend on each other on separate branches. The last skill is the goal itself.",
+    "questions: exactly 3 multiple-choice questions per skill, each a small concrete case that someone with the skill gets right in 30 seconds and someone who only knows the words does not. At most 30 words, 3 options of at most 10 words, exactly one right, its position varied. why: the reason, at most 16 words. Compute every number and check it.",
+    current.length ? `THE TREE THEY HAVE NOW:\n${current.map((s) => `- ${s.name}: ${s.gist} (needs: ${s.needs.join(", ") || "nothing"})`).join("\n")}\nThey ask for this change: "${change}". Change what that asks for and keep the other names as they are.` : "",
+    'Return JSON: {"title": string (the goal in 2 to 5 words), "skills": [{"name", "gist", "concepts": string[], "needs": string[], "questions": [{"prompt", "options": string[], "correct": number, "why"}]}]}',
+  ].filter(Boolean).join("\n\n"), { cache: false })) as Planned;
+  const skills: DemoSkill[] = [], idOf = new Map<string, string>();
+  for (const s of out.skills) {
+    const id = slug(s.name);
+    if (!id || idOf.has(s.name.toLowerCase()) || skills.some((x) => x.id === id)) continue;
+    idOf.set(s.name.toLowerCase(), id);
+    const questions = s.questions.filter((q) => q.options[q.correct] !== undefined);
+    // Only what is listed before it can be needed, so there are no circles.
+    skills.push({ id, name: s.name, gist: s.gist, concepts: s.concepts, needs: s.needs.flatMap((n) => idOf.get(n.toLowerCase()) ?? []).filter((n) => n !== id).slice(0, 3), probe: questions[0] ?? null, questions: questions.slice(1), tests: [] });
+  }
+  if (skills.length < 4) throw new Error("Claude's plan couldn't be used. Try again.");
+  const top = skills[skills.length - 1], needed = new Set(skills.flatMap((s) => s.needs));
+  top.needs = [...new Set([...top.needs, ...skills.filter((s) => s !== top && !needed.has(s.id)).map((s) => s.id)])];
+  return { title: out.title, skills };
+}
+
+// --- the pupil (backend/agents/pupil.py) ------------------------------------------------------------------
+
+export interface Visit { concept: string; belief: string; lines: { who: "teacher" | "pupil"; text: string }[] }
+
+export async function pupilSays(sampler: Sample, topic: string, visit: Visit, onText: (text: string) => void, signal: AbortSignal): Promise<string> {
+  const { text } = await sampler([
+    `You are Pip, a bright pupil who is new to "${topic}". The person you talk to is teaching you ${visit.concept}. You have seen no slides.`,
+    `What you think is true, and act on until your teacher gives you a reason to drop it: "${visit.belief}"`,
+    "One or two short spoken sentences, at most 30 words. You know everyday things and what your teacher has said here, nothing else: never bring in the right explanation, a technical word or a number they haven't given you. Take what they say literally. Say back what you now think, with any mistake their words lead to, then ask about the one thing that still doesn't fit. A bare 'no' doesn't change your mind; a reason does. Once it makes sense, say so plainly. Don't praise, don't teach.",
+    visit.lines.length ? visit.lines.map((l) => `${l.who === "teacher" ? "Teacher" : "You"}: ${l.text}`).join("\n") : "You have just sat down. Say in one sentence what you think it is about, then ask the thing that makes no sense to you.",
+    "Reply with only what you say.",
+  ].join("\n\n"), { signal, cache: false, onText: (u) => u.text !== "Thinking..." && onText(u.text) });
+  return text.trim();
+}
+
+export async function pupilQuiz(sampler: Sample, topic: string, visit: Visit, slides: string): Promise<PupilPaper> {
+  const taught = visit.lines.filter((l) => l.who === "teacher").map((l) => l.text);
+  const out = (await sampler.json([
+    `A pupil called Pip was taught ${visit.concept} (from a lecture on "${topic}") by a student, and now sits a quiz. Do three things.`,
+    `1. Write 3 short questions of at most 25 words. The first decides whether this wrong idea is gone: "${visit.belief}". The others ask for the reason, and for a small new case.`,
+    "2. Answer them as Pip, who knows ONLY the teacher's words below, not the lecture. heard: the teacher's exact words the answer rests on, or empty. With nothing heard, Pip falls back on the wrong idea or doesn't know. At most 25 words, in a child's voice.",
+    '3. Mark strictly. verdict: "correct", "partial" or "incorrect". note: to the teacher as "you", at most 16 words: which words did it, or exactly what was left out.',
+    `THE TEACHER'S WORDS:\n${taught.map((t) => `- "${t}"`).join("\n")}`,
+    `THE LECTURE (Pip has not seen it):\n${slides.slice(0, 3000)}`,
+    'Return JSON: {"answers": [{"question": string, "answer": string, "heard": string, "verdict": string, "note": string}]}',
+  ].join("\n\n"), { cache: false })) as { answers: PupilPaper["answers"] };
+  const worth = { correct: 1, partial: 0.5, incorrect: 0 };
+  return { concept: visit.concept, belief: visit.belief, changed: out.answers[0]?.verdict === "correct", answers: out.answers, score: out.answers.reduce((n, a) => n + (worth[a.verdict] ?? 0), 0) / out.answers.length };
 }

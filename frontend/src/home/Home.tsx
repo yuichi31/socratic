@@ -169,7 +169,7 @@ export function Home({ health, settingsOpen, onOpenSettings, onOpen, onMap, onTr
             </Menu>
             {settings.tools.skillTrees && notes === null && (
               <button type="button" className="btn quiet as-tree" aria-pressed={asTree} aria-label="Plan a skill tree" title="Plan the skills that lead to a goal" onClick={(e) => { setAsTree(!asTree); e.currentTarget.closest("form")?.querySelector("textarea")?.focus(); }}>
-                <IconTree size={18} /> <span className="roomy">Skill tree</span>
+                <IconTree size={18} /> Skill tree
               </button>
             )}
             {!wantsTree && <Menu plain label="Length and depth" icon={<span>{lengthLabel}<span className="roomy"> length, {depthLabel}</span></span>} text={<IconChevronDown size={14} />} align="start" className="btn quiet">

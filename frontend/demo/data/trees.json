@@ -1,0 +1,663 @@
+{
+ "goal": "Train a small GPT from scratch and know why every part is there",
+ "title": "Train a small GPT",
+ "skills": [
+  {
+   "id": "tokens",
+   "name": "Tokens",
+   "gist": "Turn text into numbers a model can read",
+   "concepts": [
+    "Tokenization",
+    "Vocabulary"
+   ],
+   "needs": [],
+   "probe": {
+    "prompt": "A tokenizer knows “un”, “break”, “able” but not “unbreakable”. What does the model receive for that word?",
+    "options": [
+     "Three numbers, one per piece",
+     "One number for the unknown word",
+     "Eleven numbers, one per letter"
+    ],
+    "correct": 0,
+    "why": "Unknown words are cut into known pieces, each with its own number."
+   },
+   "questions": [
+    {
+     "prompt": "Why not give every English word its own number?",
+     "options": [
+      "The numbers would run out",
+      "New words and typos would have none",
+      "Words differ too much in length"
+     ],
+     "correct": 1,
+     "why": "A piece can always be found; a whole word can't."
+    },
+    {
+     "prompt": "A text of 1,000 words becomes about 1,300 tokens. Why more?",
+     "options": [
+      "Every space is a token of its own",
+      "Some words are read twice",
+      "Rarer words are cut into several pieces"
+     ],
+     "correct": 2,
+     "why": "Common words stay whole, rare ones are split."
+    }
+   ]
+  },
+  {
+   "id": "dot-products",
+   "name": "Dot products",
+   "gist": "Say how alike two vectors are",
+   "concepts": [
+    "Dot product",
+    "Vector"
+   ],
+   "needs": [],
+   "probe": {
+    "prompt": "a = (2, 0) and b = (0, 3). What is their dot product, and what does it say?",
+    "options": [
+     "6: they are strongly alike",
+     "0: they have nothing in common",
+     "5: they are somewhat alike"
+    ],
+    "correct": 1,
+    "why": "2×0 + 0×3 = 0, which is what right angles give."
+   },
+   "questions": [
+    {
+     "prompt": "a = (1, 2) and b = (3, 1). What is a·b?",
+     "options": [
+      "6",
+      "(3, 2)",
+      "5"
+     ],
+     "correct": 2,
+     "why": "1×3 + 2×1 = 5, a single number."
+    },
+    {
+     "prompt": "You double every number in a. What happens to a·b?",
+     "options": [
+      "It doubles",
+      "It stays the same",
+      "It becomes four times as large"
+     ],
+     "correct": 0,
+     "why": "Every product in the sum doubles once."
+    }
+   ]
+  },
+  {
+   "id": "softmax",
+   "name": "Softmax",
+   "gist": "Turn any scores into probabilities",
+   "concepts": [
+    "Softmax",
+    "Normalization"
+   ],
+   "needs": [],
+   "probe": {
+    "prompt": "Scores 2, 1 and 0 go through softmax. You add 10 to all three. What happens to the probabilities?",
+    "options": [
+     "They get closer together",
+     "The largest takes almost everything",
+     "Nothing"
+    ],
+    "correct": 2,
+    "why": "Only differences between scores matter to softmax."
+   },
+   "questions": [
+    {
+     "prompt": "Two words have exactly the same score. What does softmax give them?",
+     "options": [
+      "The same probability",
+      "Zero for both",
+      "All of it to the first"
+     ],
+     "correct": 0,
+     "why": "Equal scores can't be told apart."
+    },
+    {
+     "prompt": "One score is far above all others. What does its probability get close to?",
+     "options": [
+      "Its own score",
+      "1",
+      "Infinity"
+     ],
+     "correct": 1,
+     "why": "Probabilities share a total of 1, and it takes nearly all."
+    }
+   ]
+  },
+  {
+   "id": "slopes",
+   "name": "Slopes",
+   "gist": "Tell which way a small change moves an output",
+   "concepts": [
+    "Derivative",
+    "Slope"
+   ],
+   "needs": [],
+   "probe": {
+    "prompt": "f(x) = x² at x = 3. You raise x by 0.01. About how much does f rise?",
+    "options": [
+     "0.06",
+     "0.01",
+     "0.09"
+    ],
+    "correct": 0,
+    "why": "The slope at 3 is 6, and 6 × 0.01 = 0.06."
+   },
+   "questions": [
+    {
+     "prompt": "The slope at a point is −2. You move a little to the right. What does the curve do?",
+     "options": [
+      "It rises twice as far as you moved",
+      "It falls about twice as far as you moved",
+      "It falls to −2"
+     ],
+     "correct": 1,
+     "why": "Slope is how far it moves for each step to the right."
+    },
+    {
+     "prompt": "What is the slope at the bottom of a smooth valley?",
+     "options": [
+      "The most negative it gets",
+      "−1",
+      "0"
+     ],
+     "correct": 2,
+     "why": "It has stopped falling and not yet begun to rise."
+    }
+   ]
+  },
+  {
+   "id": "embeddings",
+   "name": "Embeddings",
+   "gist": "Give every token a place that means something",
+   "concepts": [
+    "Embedding"
+   ],
+   "needs": [
+    "tokens",
+    "dot-products"
+   ],
+   "probe": {
+    "prompt": "After training, “cat” and “dog” sit close together. What put them there?",
+    "options": [
+     "They have the same number of letters",
+     "They appear in similar contexts",
+     "Someone labelled both as animals"
+    ],
+    "correct": 1,
+    "why": "Words used alike are pushed the same way, so they end up near each other."
+   },
+   "questions": [
+    {
+     "prompt": "Two words never appear in the training text. Where do their embeddings end up?",
+     "options": [
+      "Close to each other",
+      "At zero",
+      "Roughly where they started"
+     ],
+     "correct": 2,
+     "why": "Only words that appear are ever moved."
+    },
+    {
+     "prompt": "“Bank” of a river and “bank” with money share one embedding. What does a transformer do about it?",
+     "options": [
+      "Later layers move it using the words around it",
+      "It stores two embeddings",
+      "It ignores the rarer meaning"
+     ],
+     "correct": 0,
+     "why": "The first embedding is one starting point; context shifts it."
+    }
+   ]
+  },
+  {
+   "id": "chain-rule",
+   "name": "Chain rule",
+   "gist": "Follow a change through several steps",
+   "concepts": [
+    "Chain rule"
+   ],
+   "needs": [
+    "slopes"
+   ],
+   "probe": {
+    "prompt": "y grows 3 times as fast as u, and u grows 2 times as fast as x. How fast does y grow with x?",
+    "options": [
+     "5 times as fast",
+     "1.5 times as fast",
+     "6 times as fast"
+    ],
+    "correct": 2,
+    "why": "Rates along a chain multiply: 3 × 2."
+   },
+   "questions": [
+    {
+     "prompt": "A tank's level rises 4 cm for each litre. The tap gives 3 litres a minute. How fast does the level rise?",
+     "options": [
+      "12 cm a minute",
+      "7 cm a minute",
+      "1.33 cm a minute"
+     ],
+     "correct": 0,
+     "why": "Along a chain the rates multiply: 4 × 3."
+    },
+    {
+     "prompt": "y = (3x + 1)². What is dy/dx at x = 1?",
+     "options": [
+      "8",
+      "24",
+      "16"
+     ],
+     "correct": 1,
+     "why": "2 × 4 from the square, times 3 from the inside."
+    }
+   ]
+  },
+  {
+   "id": "cross-entropy",
+   "name": "Cross-entropy",
+   "gist": "Score a guess by how surprised it is",
+   "concepts": [
+    "Cross-entropy",
+    "Log probability"
+   ],
+   "needs": [
+    "softmax"
+   ],
+   "probe": {
+    "prompt": "A model gave the right word 50%, then 25% after an update. What happened to its loss?",
+    "options": [
+     "It doubled",
+     "It halved",
+     "It rose by a quarter"
+    ],
+    "correct": 0,
+    "why": "−log₂ goes from 1 to 2: half the probability costs one more bit."
+   },
+   "questions": [
+    {
+     "prompt": "The model gave the right word probability 1. What is the loss?",
+     "options": [
+      "1",
+      "0",
+      "It depends on the other words"
+     ],
+     "correct": 1,
+     "why": "No surprise, no cost: −log 1 = 0."
+    },
+    {
+     "prompt": "The word that came had been given 1% by one model and 10% by another. Who pays more?",
+     "options": [
+      "The one that said 10%",
+      "Both the same, since both were unsure",
+      "The one that said 1%"
+     ],
+     "correct": 2,
+     "why": "The less likely you called it, the more it costs."
+    }
+   ]
+  },
+  {
+   "id": "attention",
+   "name": "Attention",
+   "gist": "Let each word gather from the ones that matter",
+   "concepts": [
+    "Attention Score",
+    "Query Matrix",
+    "Key Matrix",
+    "Value Matrix"
+   ],
+   "needs": [
+    "embeddings",
+    "softmax"
+   ],
+   "probe": {
+    "prompt": "In “the trophy didn't fit in the case because it was too big”, what should “it” give most weight to?",
+    "options": [
+     "“case”, because it is nearest",
+     "“trophy”, because its key matches what “it” asks for",
+     "Every word equally"
+    ],
+    "correct": 1,
+    "why": "Weight follows how well query and key match, not distance."
+   },
+   "questions": [
+    {
+     "prompt": "The query comes from the word that is looking. Where do the keys come from?",
+     "options": [
+      "From the next word",
+      "From a fixed table of topics",
+      "From every word it may look at"
+     ],
+     "correct": 2,
+     "why": "Each word offers a key that the query is compared with."
+    },
+    {
+     "prompt": "One word's weights are 0.7, 0.2 and 0.1. What does it take with it?",
+     "options": [
+      "A mix of values, mostly the first word's",
+      "Only the first word's value",
+      "All three values added up"
+     ],
+     "correct": 0,
+     "why": "The weights say how much of each value goes into the mix."
+    }
+   ]
+  },
+  {
+   "id": "backpropagation",
+   "name": "Backpropagation",
+   "gist": "Find every weight's share of the error",
+   "concepts": [
+    "Backpropagation",
+    "Gradient"
+   ],
+   "needs": [
+    "chain-rule"
+   ],
+   "probe": {
+    "prompt": "A weight's gradient is exactly 0 for this example. What does this example do to it?",
+    "options": [
+     "Sets it to 0",
+     "Makes it smaller",
+     "Nothing"
+    ],
+    "correct": 2,
+    "why": "The update is the gradient times a step, and that is 0 here."
+   },
+   "questions": [
+    {
+     "prompt": "Why does it start at the loss and work backwards?",
+     "options": [
+      "Each step reuses what the later one worked out",
+      "The last layer matters most",
+      "The inputs are forgotten by then"
+     ],
+     "correct": 0,
+     "why": "One pass back is enough, because nothing is worked out twice."
+    },
+    {
+     "prompt": "A layer's activations weren't kept. What can't be computed now?",
+     "options": [
+      "The next prediction",
+      "The gradients of its weights",
+      "The learning rate"
+     ],
+     "correct": 1,
+     "why": "A weight's gradient needs what went into it."
+    }
+   ]
+  },
+  {
+   "id": "causal-mask",
+   "name": "Causal mask",
+   "gist": "Keep a model from reading ahead",
+   "concepts": [
+    "Causal mask"
+   ],
+   "needs": [
+    "attention"
+   ],
+   "probe": {
+    "prompt": "During training, why can't word 5 look at word 6?",
+    "options": [
+     "It would see the answer it has to predict",
+     "Word 6 has no embedding yet",
+     "It would take too much memory"
+    ],
+    "correct": 0,
+    "why": "Predicting word 6 is the task, so it has to stay hidden."
+   },
+   "questions": [
+    {
+     "prompt": "The mask sets some scores to minus infinity. What do those words weigh after softmax?",
+     "options": [
+      "A little",
+      "0",
+      "−1"
+     ],
+     "correct": 1,
+     "why": "e to the minus infinity is 0, so nothing leaks."
+    },
+    {
+     "prompt": "A model reads whole reviews and says good or bad. Does it need the mask?",
+     "options": [
+      "Yes, every transformer does",
+      "Only for long reviews",
+      "No, it isn't predicting the next word"
+     ],
+     "correct": 2,
+     "why": "Nothing it reads is the answer, so nothing has to be hidden."
+    }
+   ]
+  },
+  {
+   "id": "multi-head-attention",
+   "name": "Multi-head attention",
+   "gist": "Look for several things at once",
+   "concepts": [
+    "Multi-Head Attention"
+   ],
+   "needs": [
+    "attention"
+   ],
+   "probe": {
+    "prompt": "You replace one head of 512 numbers by 8 heads of 64. What do you mostly gain?",
+    "options": [
+     "8 times the capacity",
+     "8 different patterns of attention",
+     "A model that is 8 times faster"
+    ],
+    "correct": 1,
+    "why": "The size stays the same; what each head looks for can differ."
+   },
+   "questions": [
+    {
+     "prompt": "512 numbers per word and 8 heads. How many does each head work with?",
+     "options": [
+      "512",
+      "8",
+      "64"
+     ],
+     "correct": 2,
+     "why": "512 ÷ 8 = 64."
+    },
+    {
+     "prompt": "What happens to what the heads found?",
+     "options": [
+      "It is joined and mixed by one more matrix",
+      "The best head is kept",
+      "It is averaged"
+     ],
+     "correct": 0,
+     "why": "Joining keeps all of it; the matrix lets the parts combine."
+    }
+   ]
+  },
+  {
+   "id": "gradient-descent",
+   "name": "Gradient descent",
+   "gist": "Step downhill without overshooting",
+   "concepts": [
+    "Gradient descent",
+    "Learning rate"
+   ],
+   "needs": [
+    "backpropagation",
+    "cross-entropy"
+   ],
+   "probe": {
+    "prompt": "The loss jumps up and down and never settles. What do you try first?",
+    "options": [
+     "A bigger model",
+     "More training steps",
+     "A smaller learning rate"
+    ],
+    "correct": 2,
+    "why": "Steps that are too long keep jumping over the valley."
+   },
+   "questions": [
+    {
+     "prompt": "A weight is 2, its gradient 3, the learning rate 0.1. Where is the weight after one step?",
+     "options": [
+      "1.7",
+      "2.3",
+      "−1"
+     ],
+     "correct": 0,
+     "why": "2 − 0.1 × 3 = 1.7: against the gradient."
+    },
+    {
+     "prompt": "The loss falls at every step, but only by a hair. What do you try?",
+     "options": [
+      "A smaller learning rate",
+      "A larger learning rate",
+      "Fewer layers"
+     ],
+     "correct": 1,
+     "why": "The direction is right and the steps are short."
+    }
+   ]
+  },
+  {
+   "id": "transformer-block",
+   "name": "Transformer block",
+   "gist": "Stack the parts so that depth helps",
+   "concepts": [
+    "Residual connection",
+    "Layer normalization",
+    "Feed-forward network"
+   ],
+   "needs": [
+    "multi-head-attention",
+    "causal-mask"
+   ],
+   "probe": {
+    "prompt": "You remove the residual connections from a 24-layer model. What goes wrong first?",
+    "options": [
+     "It barely trains, because gradients fade",
+     "It overfits within minutes",
+     "It runs out of memory"
+    ],
+    "correct": 0,
+    "why": "The shortcut around each layer is what carries the gradient back."
+   },
+   "questions": [
+    {
+     "prompt": "Attention lets words exchange. What is the feed-forward part for?",
+     "options": [
+      "Reaching words further away",
+      "Working on each word by itself",
+      "Choosing the next word"
+     ],
+     "correct": 1,
+     "why": "It takes what a word gathered and works it over, one word at a time."
+    },
+    {
+     "prompt": "What does layer normalization keep steady?",
+     "options": [
+      "How many words there are",
+      "The learning rate",
+      "The size of the numbers from layer to layer"
+     ],
+     "correct": 2,
+     "why": "Without it the numbers grow or shrink with every layer."
+    }
+   ]
+  },
+  {
+   "id": "sampling",
+   "name": "Sampling",
+   "gist": "Choose how bold the next word is",
+   "concepts": [
+    "Temperature",
+    "Top-p sampling"
+   ],
+   "needs": [
+    "causal-mask"
+   ],
+   "probe": {
+    "prompt": "Temperature goes from 1 to 0.2. What do you see?",
+    "options": [
+     "Wilder text",
+     "Safer, more repetitive text",
+     "Shorter answers"
+    ],
+    "correct": 1,
+    "why": "Low temperature sharpens the odds towards the likeliest word."
+   },
+   "questions": [
+    {
+     "prompt": "Top-p with p = 0.9. Which words can still be picked?",
+     "options": [
+      "Those above 90%",
+      "Any word, nine times out of ten",
+      "The likeliest ones that together reach 90%"
+     ],
+     "correct": 2,
+     "why": "It cuts off the long tail and keeps the rest."
+    },
+    {
+     "prompt": "You want the same answer every time. What do you set?",
+     "options": [
+      "Temperature 0",
+      "Temperature 1",
+      "Top-p 1"
+     ],
+     "correct": 0,
+     "why": "At 0 it always takes the likeliest word."
+    }
+   ]
+  },
+  {
+   "id": "train-a-small-gpt",
+   "name": "Train a small GPT",
+   "gist": "Build it, train it, and explain what it wrote",
+   "concepts": [
+    "GPT",
+    "Training loop"
+   ],
+   "needs": [
+    "transformer-block",
+    "gradient-descent",
+    "sampling"
+   ],
+   "probe": {
+    "prompt": "Training loss falls while the loss on held-out text rises. What is going on?",
+    "options": [
+     "The learning rate is too low",
+     "The tokenizer is broken",
+     "It is learning the training text by heart"
+    ],
+    "correct": 2,
+    "why": "Getting better only on text it has seen is memorising."
+   },
+   "questions": [
+    {
+     "prompt": "From the first step the loss doesn't move at all. Where do you look first?",
+     "options": [
+      "Whether gradients reach the weights",
+      "At the temperature",
+      "For more data"
+     ],
+     "correct": 0,
+     "why": "No movement means nothing is being updated."
+    },
+    {
+     "prompt": "It writes smooth sentences that aren't true. What did training reward?",
+     "options": [
+      "Long answers",
+      "Likely next words",
+      "Copying the prompt"
+     ],
+     "correct": 1,
+     "why": "Nothing in the loss asks whether it is so."
+    }
+   ]
+  }
+ ]
+}

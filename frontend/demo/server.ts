@@ -4,8 +4,9 @@
 import type { GenerationStatus, IntakeStep, ProjectDetail, ProjectSummary, PublicAssignment, Rating, ReviewCard } from "../src/api";
 import type { ClientMessage, ServerMessage, TutorMode, TutorStyle } from "../src/protocol";
 import { splitSentences, splitTutorTurn } from "../src/session/transcript";
-import { getSample, gradeText, intake, quizQuestion, reply, type Turn } from "./brain";
+import { getSample, gradeText, intake, pupilQuiz, pupilSays, quizQuestion, reply, type Turn, type Visit } from "./brain";
 import { BOND, LESSONS, loadCards, loadProjects, mapOf, SPECS, type RecordedTurn } from "./data";
+import { missing, PLANT_OFFLINE, treeApi } from "./trees";
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -147,7 +148,7 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["POST", /^projects$/, () => { throw new HttpError(503, "The demo can't open your own slides. The app can."); }],
   ["POST", /^projects\/generate$/, (_a, _q, body) => {
     const id = `gen_${uid()}`;
-    db.builds[id] = { startedAt: Date.now(), bond: /bond|yield|interest rate|duration/i.test(`${body.prompt ?? ""} ${body.title ?? ""}`) };
+    db.builds[id] = { startedAt: Date.now(), bond: !body.skill && /bond|yield|interest rate|duration/i.test(`${body.prompt ?? ""} ${body.title ?? ""}`) };
     return { generation_id: id };
   }],
   ["GET", /^generations\/([^/]+)$/, ([id]) => buildStatus(id)],
@@ -170,7 +171,16 @@ const ROUTES: [string, RegExp, Handler][] = [
     if (!spec) throw new HttpError(404, "That slide isn't in the demo.");
     return spec;
   }],
-  ["GET", /^projects\/([^/]+)$/, ([id]) => project(id)],
+  ["GET", /^trees$/, () => treeApi.list(db.projects)],
+  ["POST", /^trees$/, async (_a, _q, body) => { const sampler = await getSample(); if (!sampler) await pause(3800); return treeApi.plant(body.goal, sampler, db.projects); }],
+  ["GET", /^trees\/([^/]+)$/, ([id]) => treeApi.get(id, db.projects)],
+  ["DELETE", /^trees\/([^/]+)$/, ([id]) => { treeApi.remove(id); return {}; }],
+  ["POST", /^trees\/([^/]+)\/adjust$/, async ([id], _q, body) => treeApi.adjust(id, body.change, await getSample(), db.projects)],
+  ["POST", /^trees\/([^/]+)\/placement$/, ([id]) => treeApi.place(id, db.projects)],
+  ["POST", /^trees\/([^/]+)\/placement\/([^/]+)$/, async ([id, s], _q, body) => { await pause(250); return treeApi.answer(id, s, body.choice, db.projects); }],
+  ["POST", /^trees\/([^/]+)\/skills\/([^/]+)\/test$/, async ([id, s]) => { await pause(900); return treeApi.test(id, s); }],
+  ["POST", /^trees\/([^/]+)\/skills\/([^/]+)\/test\/([^/]+)$/, async ([id, s], _q, body) => { await pause(700); return treeApi.submit(id, s, body.answers, db.projects); }],
+  ["GET", /^projects\/([^/]+)$/, ([id]) => ({ ...project(id), skill: treeApi.homeOf(id) })],
   ["PATCH", /^projects\/([^/]+)$/, ([id], _q, body) => Object.assign(project(id), { title: body.title })],
   ["DELETE", /^projects\/([^/]+)$/, ([id]) => { db.projects = db.projects.filter((p) => p.project_id !== id); return {}; }],
   ["GET", /^projects\/([^/]+)\/assignments$/, ([id]) => assignmentsOf(id)],
@@ -219,7 +229,7 @@ async function handle(input: RequestInfo | URL, init?: RequestInit): Promise<Res
       const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
       return json(await run(match.slice(1).map(decodeURIComponent), url.searchParams, body));
     } catch (err) {
-      return json({ detail: err instanceof Error ? err.message : String(err) }, err instanceof HttpError ? err.status : 502);
+      return json({ detail: err instanceof Error ? err.message : String(err) }, err instanceof HttpError ? err.status : err === missing ? 404 : (err as Error).message === PLANT_OFFLINE ? 503 : 502);
     }
   }
   return json({ detail: "The demo leaves this out. The app does it." }, 503);
@@ -247,6 +257,7 @@ class DemoSocket {
   private chatAt = 0;
   private moved: Record<string, number> = {}; // where the student or the tutor left this slide's sliders
   private news = "";
+  private visit: Visit | null = null; // seats are swapped: the pupil the student is teaching
   private running: AbortController | null = null;
   private style: TutorStyle = { questioning: "balanced", patience: 2, length: "normal", about: "", slide_marks: true, diagrams: true, fact_checks: true };
 
@@ -275,10 +286,11 @@ class DemoSocket {
       this.moved = {};
       this.news = "";
       this.emitState();
-      if (m.narrate) void this.explain();
+      if (m.narrate && !this.visit) void this.explain();
     }
     if (m.type === "start_lecture") void this.explain();
-    if (m.type === "text") void this.say(m.text);
+    if (m.type === "text") void (this.visit ? this.pupil(m.text) : this.say(m.text));
+    if (m.type === "pupil") void (m.do === "call" ? this.swap() : m.do === "quiz" ? this.quizPupil() : this.pupilLeaves("gone"));
     if (m.type === "explored") {
       Object.assign(this.moved, m.values);
       this.news = `The student moved the figure on the slide. It now reads: ${m.reading}.`;
@@ -287,7 +299,7 @@ class DemoSocket {
     if (m.type === "help") void this.help(m.kind);
     if (m.type === "interrupt") this.running?.abort();
     if (m.type === "debrief") void this.debrief(m.assignment_id);
-    if (m.type === "mode") {
+    if (m.type === "mode" && !this.visit) {
       this.mode = m.mode;
       this.emitState();
     }
@@ -372,6 +384,91 @@ class DemoSocket {
       const code = (err as { code?: string }).code;
       this.emit({ type: "error", message: code === "not_granted" ? NO_LIVE : "Claude didn't answer this time. Try again in a moment.", turn_id: turn, fatal: false, retry_text: student || null });
     }
+  }
+
+  // --- swapped seats ---
+
+  private tellPupil(status: "here" | "writing" | "gone", concept = this.visit?.concept ?? "") {
+    this.emit({ type: "pupil", status, name: "Pip", concept });
+  }
+
+  private swap() {
+    const written = LESSONS[this.project.project_id]?.pupil;
+    const chapter = this.project.syllabus.find((c) => this.slide >= c.slide_range[0] && this.slide <= c.slide_range[1]);
+    const own = this.project.misconceptions?.find((x) => x.status === "open" && x.chapter_id === chapter?.chapter_id);
+    this.visit = own ? { concept: own.concept, belief: own.description, lines: [] }
+      : written ? { concept: written.concept, belief: written.belief, lines: [] }
+      : { concept: chapter?.key_concepts[0] ?? this.project.title, belief: chapter?.misconceptions?.[0] ?? "", lines: [] };
+    this.mode = "PUPIL";
+    this.tellPupil("here");
+    this.emitState();
+    return this.pupil(null);
+  }
+
+  private async pupil(said: string | null) {
+    const visit = this.visit!, { turn, signal } = this.begin(null), written = LESSONS[this.project.project_id]?.pupil;
+    if (said) {
+      this.emit({ type: "transcript", turn_id: turn, text: said });
+      visit.lines.push({ who: "teacher", text: said });
+    }
+    const end = (text: string) => {
+      visit.lines.push({ who: "pupil", text });
+      this.emit({ type: "turn_end", turn_id: turn, mode: "PUPIL", probe_attempts: 0, tool_calls: [], assessment: null });
+    };
+    const sampler = await getSample();
+    if (!sampler) {
+      if (!written) return this.emit({ type: "error", message: NO_LIVE, turn_id: turn, fatal: false });
+      if (said && visit.lines.length === 2) this.emit({ type: "error", message: "Here Pip follows a script and can't hear you. Allow the demo to ask Claude, or run the app.", turn_id: null, fatal: false });
+      visit.belief = written.belief;
+      const text = written.say[Math.min(visit.lines.filter((l) => l.who === "teacher").length, written.say.length - 1)];
+      await pause(900);
+      for (const [seq, sentence] of splitSentences(text).entries()) {
+        if (signal.aborted) return;
+        this.emit({ type: "sentence", turn_id: turn, seq, text: sentence });
+        await pause((sentence.split(" ").length / WORDS_PER_SECOND) * 1000);
+      }
+      return signal.aborted ? undefined : end(text);
+    }
+    let shown = 0;
+    const show = (text: string, final: boolean) => {
+      const sentences = splitSentences(text);
+      for (; shown < (final ? sentences.length : sentences.length - 1); shown++) this.emit({ type: "sentence", turn_id: turn, seq: shown, text: sentences[shown] });
+    };
+    try {
+      const text = await pupilSays(sampler, this.project.title, visit, (t) => !signal.aborted && show(t, false), signal);
+      if (signal.aborted) return;
+      show(text, true);
+      end(text);
+    } catch (err) {
+      if (!signal.aborted) this.emit({ type: "error", message: (err as { code?: string }).code === "not_granted" ? NO_LIVE : "Pip didn't answer this time. Try again in a moment.", turn_id: turn, fatal: false });
+    }
+  }
+
+  private async quizPupil() {
+    this.running?.abort();
+    const visit = this.visit!, sampler = await getSample(), written = LESSONS[this.project.project_id]?.pupil;
+    this.tellPupil("writing");
+    try {
+      if (!sampler) await pause(3200);
+      const paper = sampler ? await pupilQuiz(sampler, this.project.title, visit, this.project.slides.map((s) => s.text).join("\n")) : written?.paper;
+      if (!paper) throw new Error();
+      learned(this.project, visit.concept, paper.score, this.slide);
+      this.visit = null;
+      this.mode = "EXPLAIN";
+      this.emit({ type: "pupil", status: "marked", name: "Pip", concept: visit.concept, paper });
+      this.emitState();
+    } catch {
+      this.emit({ type: "error", message: "The quiz didn't work out this time. Try again.", turn_id: null, fatal: false });
+      this.tellPupil("here");
+    }
+  }
+
+  private pupilLeaves(status: "gone") {
+    this.running?.abort();
+    this.tellPupil(status);
+    this.visit = null;
+    this.mode = "EXPLAIN";
+    this.emitState();
   }
 
   private explain() {

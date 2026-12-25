@@ -66,7 +66,7 @@ export function PupilQuiz({ name, paper, latest, onAgain, onAsk }: {
       <header>
         <PupilFace mood={right * 2 > all ? "glad" : "puzzled"} size={44} />
         <div>
-          <h3>{name}'s quiz</h3>
+          <h2>{name}'s quiz</h2>
           <p>{paper.concept}, taught by you</p>
         </div>
         <span className="pupil-score" aria-hidden="true" >{right}/{all}<PenRing /></span>

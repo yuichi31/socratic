@@ -27,7 +27,7 @@
 .pupil-quiz { --step: 0.95s; max-width: 40rem; padding: 1.1rem 1.25rem 1rem; border-radius: 4px; background: var(--paper); box-shadow: var(--lift); font: 400 0.9688rem/1.45 var(--sans); text-align: left; animation: settle 0.9s var(--ease) backwards; }
 .pupil-quiz header { display: flex; align-items: center; gap: 0.8rem; padding-bottom: 0.9rem; border-bottom: 1px solid var(--rule); }
 .pupil-quiz header div { flex: 1; min-width: 0; }
-.pupil-quiz h3 { font: 480 1.4375rem/1.2 var(--serif); letter-spacing: -0.02em; }
+.pupil-quiz h2 { font: 480 1.4375rem/1.2 var(--serif); letter-spacing: -0.02em; }
 .pupil-quiz header p, .pupil-belief { color: var(--ink-2); font: var(--aside); }
 .pupil-score { position: relative; flex: none; padding: 0.3rem 0.7rem; color: var(--wrong); font: 640 1.375rem/1 var(--hand); animation: appear 0.4s calc(0.6s + var(--all) * var(--step)) backwards; }
 .pupil-score .pen-ring { position: absolute; inset: -0.45rem -0.35rem; width: calc(100% + 0.7rem); height: calc(100% + 0.9rem); }

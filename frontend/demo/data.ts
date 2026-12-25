@@ -1,5 +1,5 @@
 import type { KnowledgeMapData, MapConcept, ProjectDetail, PublicAssignment, ReviewCard } from "../src/api";
-import type { Assessment, SlideAnnotation, TutorMode } from "../src/protocol";
+import type { Assessment, PupilPaper, SlideAnnotation, TutorMode } from "../src/protocol";
 import type { SlideSpec } from "../src/slides/types";
 import cards from "./data/cards.json";
 import knowledge from "./data/knowledge.json";
@@ -20,6 +20,8 @@ export interface Lesson {
   explain: Record<string, RecordedTurn>;
   /** One conversation about the slide the deck opens on; the first turn answers a drawn guess. */
   chat: (RecordedTurn & { student: string })[];
+  /** What the pupil says when Claude can't: written, not recorded. */
+  pupil?: { concept: string; belief: string; say: string[]; paper: PupilPaper };
   checks: Record<string, { open: PublicAssignment; graded: PublicAssignment; debrief?: RecordedTurn }>;
 }
 
