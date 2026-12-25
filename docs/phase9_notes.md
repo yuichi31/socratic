@@ -26,7 +26,7 @@ A goal ("train a small GPT and know why every part is there") becomes 8 to 15 sk
 
 ## A lecture to take along
 
-Download → "The lecture, to use offline": one HTML file (about 1.5 MB) with live slides, what the tutor would have said, the check questions with their answers, multiple-choice questions from the lesson, notes, and reading aloud where the device has a voice. It loads nothing. `backend/authoring/offline.py` writes the data into the player that `npm run build` makes in `frontend/dist/offline`. It replaces the old "all slides" HTML export.
+Download → "The lecture, to use offline": one HTML file (about 1 MB) with live slides, what the tutor would have said, the check questions with their answers, multiple-choice questions from the lesson, notes, and reading aloud where the device has a voice. It loads nothing. `backend/authoring/offline.py` writes the data into the player that `npm run build` makes in `frontend/dist/offline`. It replaces the old "all slides" HTML export.
 
 ## Smaller things
 

@@ -1,5 +1,6 @@
 /* The lecture in one file. Everything else about its looks is the app's. */
 .lesson-file { height: 100dvh; display: flex; flex-direction: column; background: var(--desk); }
+.lesson-file .study-head { padding-left: 1.25rem; } /* no way back here, so the title takes the edge */
 .offline-lesson { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(20rem, 1fr); }
 .offline-slide { container-type: size; min-width: 0; margin: 1rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.7rem; }
 .offline-slide .slide-frame { width: min(100cqw, calc((100cqh - 4.5rem) * 1.7778)); }
