@@ -14,6 +14,8 @@ interface Props {
   disabled: boolean;
   /** A question is waiting for an answer. */
   answering: boolean;
+  /** The pupil the student is teaching. */
+  pupil?: string;
   textRef: RefObject<HTMLTextAreaElement>;
   onToggleMic: () => void;
   onStartPtt: () => void;
@@ -83,12 +85,13 @@ export function Composer(p: Props) {
 
   const roomy = useRoomy(p.textRef);
   const byTouch = window.matchMedia("(hover: none)").matches;
-  const placeholder = p.disabled ? "Connecting" : talking
+  const placeholder = p.disabled ? (p.pupil ? `Wait for ${p.pupil}` : "Connecting") : talking
     ? p.ptt === "starting" ? "Opening the microphone" : "Listening. Let go to send, Esc to cancel"
     : p.pttHint
       ? p.pttHint
       : listening
         ? "Listening. Just talk, or type"
+        : p.pupil ? `Explain it to ${p.pupil}`
         : p.answering
           ? p.input !== "hold" || !roomy ? "Your answer" : byTouch ? "Your answer, or hold the mic" : "Your answer. Hold Space to say it"
           : p.input !== "hold" || !roomy ? "Ask anything" : byTouch ? "Ask, or hold the mic" : "Ask anything. Hold Space to talk";

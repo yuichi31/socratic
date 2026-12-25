@@ -12,6 +12,7 @@ import { countWords, delays, wordsShown } from "../text/words";
 import { Leaving } from "../ui/Leaving";
 import { Marker } from "../ui/Marker";
 import { useFollowEnd } from "../ui/motion";
+import { PupilSays } from "./Pupil";
 
 interface Props {
   entries: TranscriptEntry[];
@@ -21,6 +22,7 @@ interface Props {
   opening?: ReactNode;
   renderSlide: (entry: TranscriptEntry, latest: boolean) => ReactNode;
   renderCheck: (entry: TranscriptEntry) => ReactNode;
+  renderPaper: (entry: TranscriptEntry) => ReactNode;
   /** Hint and explain, under the open question. */
   questionActions?: ReactNode;
   onGoToSlide: (index: number) => void;
@@ -131,6 +133,9 @@ export function Thread(p: Props) {
           {p.opening}
           {entries.map((e) => {
             if (e.role === "slide") return <div key={e.id}>{p.renderSlide(e, e.id === latestSlide)}</div>;
+            if (e.role === "aside") return <p key={e.id} className="say aside">{e.text}</p>;
+            if (e.role === "paper") return <div key={e.id} className="card-row">{p.renderPaper(e)}</div>;
+            if (e.pupil) return <PupilSays key={e.id} entry={e} />;
             if (e.role === "check") return <div key={e.id} className="card-row">{p.renderCheck(e)}</div>;
             if (e.role === "student") return <p key={e.id} className="say student" aria-label="You"><RichText text={e.text} /></p>;
             if (e.diagram) {

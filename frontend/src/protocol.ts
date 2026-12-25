@@ -6,7 +6,8 @@ export type TutorMode =
   | "EXPLAIN"
   | "SOCRATIC_PROBE"
   | "WHITEBOARD_CRITIQUE"
-  | "ASSIGNMENT_DEBRIEF";
+  | "ASSIGNMENT_DEBRIEF"
+  | "PUPIL";
 
 export type NotesMode = "auto" | "manual";
 
@@ -31,6 +32,16 @@ export interface ServerPreferences {
 }
 
 export type HelpKind = "hint" | "explain";
+
+/** The quiz of the pupil the student taught, marked (backend/agents/pupil.py). */
+export interface PupilPaper {
+  concept: string;
+  belief: string;
+  /** The wrong idea it came with is gone. */
+  changed: boolean;
+  score: number;
+  answers: { question: string; answer: string; heard: string; verdict: "correct" | "partial" | "incorrect"; note: string }[];
+}
 export type Assessment = "correct" | "partial" | "incorrect" | "no_idea";
 
 // client -> server
@@ -49,7 +60,8 @@ export type ClientMessage =
   | { type: "diagram_rendered"; job_id: string; attempt: number; png?: string | null; error?: string | null }
   | { type: "view_extra"; extra_id: string | null }
   | { type: "explored"; slide_index: number; values: Record<string, number>; reading: string }
-  | { type: "guess"; slide_index: number; close: number; summary: string };
+  | { type: "guess"; slide_index: number; close: number; summary: string }
+  | { type: "pupil"; do: "call" | "quiz" | "leave" };
 
 // server -> client
 export type ServerMessage =
@@ -88,6 +100,7 @@ export type ServerMessage =
   | { type: "slide_annotation"; turn_id: string; annotation: SlideAnnotation }
   | { type: "extra_slide"; extra_id: string; after_index: number; title: string }
   | { type: "slide_value"; turn_id: string; id: string; to: number }
+  | { type: "pupil"; status: "here" | "writing" | "marked" | "gone"; name: string; concept: string; paper?: PupilPaper | null }
   | ({ type: "stats" } & SessionStats);
 
 export type JobStatus = "dispatched" | "completed" | "failed" | "cancelled";

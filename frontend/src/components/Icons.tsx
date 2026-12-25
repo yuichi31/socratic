@@ -540,6 +540,14 @@ export function IconTree(props: IconProps) {
   );
 }
 
+export function IconSwap(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 9.500h13.500M13.800 5.500l4 4-4 4M20 15.500H6.500M10.200 11.500l-4 4 4 4" />
+    </Svg>
+  );
+}
+
 export function IconMap(props: IconProps) {
   return (
     <Svg {...props}>

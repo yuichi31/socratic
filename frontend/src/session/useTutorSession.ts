@@ -73,6 +73,8 @@ export interface SessionView {
   /** The last value the tutor moved on a live slide; `n` counts the moves. */
   slideMove: { slide: number; id: string; to: number; n: number } | null;
   latestExtra: LatestExtra | null; // the last extra slide the tutor's background job finished
+  /** Seats are swapped: the student is teaching this pupil, or it is sitting its quiz. */
+  pupil: { name: string; concept: string; quiz: boolean } | null;
 }
 
 const INITIAL: SessionView = {
@@ -99,6 +101,7 @@ const INITIAL: SessionView = {
   marksTurn: null,
   slideMove: null,
   latestExtra: null,
+  pupil: null,
 };
 
 export interface SessionOptions {
@@ -116,6 +119,8 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
   const [view, setView] = useState<SessionView>(INITIAL);
   const viewSlide = useRef(0);
   viewSlide.current = view.slideIndex; // for messages about the slide on screen
+  const teaching = useRef(false);
+  teaching.current = view.pupil !== null;
   const { settings, update } = opts;
   const { rate: playbackRate, narrate: autoNarrate, advance: autoFlip, name: voice } = settings.voice;
   const [autoFlipCountdown, setAutoFlipCountdown] = useState<number | null>(null);
@@ -249,7 +254,7 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
         setView((v) => {
           // Back after a dropped connection: stay on the slide the student went to meanwhile.
           const at = v.lost && v.totalSlides === msg.total_slides ? v.slideIndex : msg.slide_index;
-          return { ...v, connected: true, lost: false, title: msg.title, totalSlides: msg.total_slides, slideIndex: at, mode: msg.mode, transcript: enterSlide(v.transcript, at) };
+          return { ...v, connected: true, lost: false, pupil: null, title: msg.title, totalSlides: msg.total_slides, slideIndex: at, mode: msg.mode, transcript: enterSlide(v.transcript, at) };
         });
         if (moved.current !== null && moved.current !== msg.slide_index && moved.current < msg.total_slides) send({ type: "slide", index: moved.current, narrate: false });
         moved.current = null;
@@ -278,7 +283,7 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
           activeTurn.current = msg.turn_id;
           generating.current = true;
         }
-        setView((v) => ({ ...v, thinking: false, replying: true, transcript: appendTutorText(v.transcript, msg.turn_id, msg.text) }));
+        setView((v) => ({ ...v, thinking: false, replying: true, transcript: appendTutorText(v.transcript, msg.turn_id, msg.text, v.pupil?.name) }));
         break;
       case "audio":
         if (msg.turn_id === interruptedTurn.current) break;
@@ -369,6 +374,17 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
       }
       case "slide_value":
         setView((v) => ({ ...v, slideMove: { slide: v.slideIndex, id: msg.id, to: msg.to, n: (v.slideMove?.n ?? 0) + 1 } }));
+        break;
+      case "pupil":
+        cancelAutoFlip();
+        setView((v) => {
+          const entry = (role: "aside" | "paper", text: string): TranscriptEntry => ({ id: `${role}:${v.transcript.length}`, role, text });
+          const pupil = msg.status === "here" || msg.status === "writing" ? { name: msg.name, concept: msg.concept, quiz: msg.status === "writing" } : null;
+          const added = msg.status === "here" && !v.pupil ? [entry("aside", `${msg.name} sits down. You're the teacher now.`)]
+            : msg.status === "gone" ? [entry("aside", `${msg.name} leaves, and your tutor is back.`)]
+            : msg.paper ? [{ ...entry("paper", ""), paper: msg.paper, pupil: msg.name }] : [];
+          return { ...v, pupil, thinking: msg.status === "here" && !v.pupil, transcript: [...v.transcript, ...added] };
+        });
         break;
       case "stats": {
         const { type: _type, ...stats } = msg;
@@ -567,6 +583,16 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
     send({ type: "guess", slide_index: viewSlide.current, close: guess.close, summary: guess.summary });
   }, [cancelAutoFlip, clearSlideTimer, interruptTutor, send]);
 
+  /** Swap seats ("call"), give the pupil its quiz, or swap back. */
+  const askPupil = useCallback(async (what: "call" | "quiz" | "leave") => {
+    clearSlideTimer();
+    cancelAutoFlip();
+    await player.current.unlock();
+    interruptTutor();
+    setView((v) => ({ ...v, retryText: null }));
+    send({ type: "pupil", do: what });
+  }, [cancelAutoFlip, clearSlideTimer, interruptTutor, send]);
+
   /** Add, change or remove entries the server doesn't know about (quiz cards). */
   const editThread = useCallback((change: (entries: TranscriptEntry[]) => TranscriptEntry[]) => {
     setView((v) => ({ ...v, transcript: change(v.transcript) }));
@@ -752,7 +778,7 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
     send({ type: "slide", index, narrate: false });
     interruptTutor();
     clearSlideTimer();
-    if (autoNarrate && llmConfiguredRef.current) {
+    if (autoNarrate && llmConfiguredRef.current && !teaching.current) {
       slideTimer.current = window.setTimeout(() => {
         slideTimer.current = null;
         void player.current.unlock();
@@ -914,6 +940,6 @@ export function useTutorSession(projectId: string, opts: SessionOptions) {
     speaking, stopSpeaking, ptt, pttHint, isPttHeld, startPushToTalk, stopPushToTalk, cancelPushToTalk,
     audioBlocked, unlockAudio, narrateCurrentSlide, sendText, toggleMic, goToSlide, setMode, sendWhiteboard,
     dismissErrors, debrief, stopMic, retry, reconnect, showDiagram, diagramsPlaced, clearProfessorAnnotations,
-    viewExtra,
+    viewExtra, askPupil,
   };
 }

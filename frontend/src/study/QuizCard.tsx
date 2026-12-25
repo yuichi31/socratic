@@ -5,6 +5,7 @@ import type { ItemSubmission } from "../api";
 import { IconAlertCircle } from "../components/Icons";
 import { useSmoothHeight } from "../ui/motion";
 import { answered, QuizItem } from "./QuizItem";
+import { PUPIL } from "./commands";
 import type { CheckCard } from "./useQuickChecks";
 
 interface Props {
@@ -17,12 +18,14 @@ interface Props {
   onSkip: (skipped: boolean) => void;
   onRetry: () => void;
   onDiscuss: () => void;
+  /** You got it: now teach it to someone. */
+  onTeach?: () => void;
 }
 
 const spanLabel = ({ since, slide }: CheckCard["span"]) =>
   since === slide ? `On slide ${slide + 1}` : `On slides ${since + 1} to ${slide + 1}`;
 
-export function QuizCard({ card, active, onContinue, onSubmit, onSkip, onRetry, onDiscuss }: Props) {
+export function QuizCard({ card, active, onContinue, onSubmit, onSkip, onRetry, onDiscuss, onTeach }: Props) {
   const [answer, setAnswer] = useState<ItemSubmission>();
   const item = card.assignment?.items[0];
   const grade = card.assignment?.grades[0];
@@ -72,6 +75,7 @@ export function QuizCard({ card, active, onContinue, onSubmit, onSkip, onRetry, 
         {grade ? (
           <>
             {onContinue && <button type="button" className="btn compact primary" onClick={onContinue}>Next slide</button>}
+            {grade.verdict === "correct" && onTeach && <button type="button" className="btn compact" onClick={onTeach}>Teach it to {PUPIL}</button>}
             {grade.verdict !== "correct" && <button type="button" className="btn compact" onClick={onDiscuss}>Talk it through</button>}
           </>
         ) : (

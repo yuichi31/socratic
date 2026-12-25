@@ -26,10 +26,11 @@ import { Dialog, Sheet } from "../ui/controls";
 import { Leaving } from "../ui/Leaving";
 import { Caption } from "./Caption";
 import { CommandPalette } from "./CommandPalette";
-import { shortcutKeys, studyCommands, type Modal, type Panel } from "./commands";
+import { PUPIL, shortcutKeys, studyCommands, type Modal, type Panel } from "./commands";
 import { Composer } from "./Composer";
 import { Divider, useSplit } from "./Divider";
 import { OutlinePanel } from "./OutlinePanel";
+import { askAbout, PupilBar, PupilQuiz } from "./Pupil";
 import { QuestionActions } from "./QuestionActions";
 import { QuizCard } from "./QuizCard";
 import { AllSlidesDialog, DownloadDialog, SlideRequestDialog } from "./SlideDialogs";
@@ -139,8 +140,8 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
   });
   holdRef.current = gate.hold;
   const checks = useQuickChecks({
-    projectId, quizzes, enabled: canAsk, chapters, taughtSlide: view.taughtSlide, turnsCompleted: view.turnsCompleted,
-    busy: talking || question !== null || panel === "assignment", editThread: session.editThread, onGraded: quietRefresh,
+    projectId, quizzes, enabled: canAsk && !view.pupil, chapters, taughtSlide: view.taughtSlide, turnsCompleted: view.turnsCompleted,
+    busy: talking || view.pupil !== null || question !== null || panel === "assignment", editThread: session.editThread, onGraded: quietRefresh,
   });
   const assignment = assignments.find((a) => a.assignment_id === assignmentId);
 
@@ -160,6 +161,18 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
     gate.dismiss();
   };
 
+  // --- swapped seats: the student teaches ------------------------------------------------------------------
+
+  const teach = canAsk && tools.pupil && view.connected && !view.pupil ? () => void session.askPupil("call") : undefined;
+  const taught = transcript.slice(transcript.map((e) => e.role).lastIndexOf("aside") + 1).some((e) => e.role === "student");
+  const pupilBar = view.pupil && <PupilBar {...view.pupil} taught={taught && !talking} onQuiz={() => void session.askPupil("quiz")} onLeave={() => void session.askPupil("leave")} />;
+  const pupilQuiz = (entry: TranscriptEntry) => entry.paper && (
+    <PupilQuiz
+      name={entry.pupil ?? PUPIL} paper={entry.paper} latest={!view.pupil && transcript.filter((e) => e.role !== "slide").at(-1)?.id === entry.id} onAgain={teach}
+      onAsk={(question) => void session.sendText(askAbout(entry.paper!, question, entry.pupil ?? PUPIL))}
+    />
+  );
+
   const card = (entry: TranscriptEntry) => {
     const check = checks.cards[entry.id];
     if (!check) return null;
@@ -172,6 +185,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
         onSkip={(skipped) => checks.skip(entry.id, skipped)}
         onRetry={() => checks.retry(entry.id)}
         onDiscuss={() => check.assignment && void session.debrief(check.assignment.assignment_id)}
+        onTeach={isLast ? teach : undefined}
       />
     );
   };
@@ -281,7 +295,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
   const commands = studyCommands({
     layout, tools, voice, dark, canAsk, slideIndex, totalSlides, canRedraw: Boolean(slideMeta?.has_html),
     questionOpen: question !== null, cardOpen: checks.openId !== null,
-    explain: session.narrateCurrentSlide, quiz: quizMe, hint: () => void session.askForHelp("hint"), goToSlide,
+    explain: session.narrateCurrentSlide, quiz: quizMe, teach, hint: () => void session.askForHelp("hint"), goToSlide,
     type: () => textRef.current?.focus(), open: setModal, panel: togglePanel, sketchpad: drawing.toggleBoard, markup: drawing.toggleAnnotating,
     setAdvance: session.setAutoFlip, mic: () => void session.toggleMic(), update, settings: () => onOpenSettings(!settingsOpen),
     finish: () => void finish(), leave: onLeave,
@@ -305,11 +319,11 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
   // --- pieces the layouts share --------------------------------------------------------------------------
 
   const controls = (side: "up" | "down") => (
-    <SlideControls index={slideIndex} total={totalSlides} onGo={goToSlide} canExplain={canAsk && !pending && view.connected}
+    <SlideControls index={slideIndex} total={totalSlides} onGo={goToSlide} canExplain={canAsk && !pending && view.connected && !view.pupil}
       onExplain={session.narrateCurrentSlide} onFinish={() => void finish()}>
       <SlideMenu
         side={side} canAsk={canAsk} canDraw={tools.markup && layout !== "chat"} htmlUrl={slideMeta?.has_html ? api.slideHtmlUrl(projectId, slideIndex) : null}
-        onQuiz={quizMe} onDraw={toggleAnnotating} onOpen={setModal}
+        onQuiz={quizMe} onTeach={teach} onDraw={toggleAnnotating} onOpen={setModal}
       />
     </SlideControls>
   );
@@ -375,21 +389,21 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
   const thread = (
     <Thread
       entries={transcript} openQuestionId={question?.id ?? null} thinking={view.thinking} opening={opening} questionActions={questionActions}
-      renderSlide={threadSlide} renderCheck={card} onGoToSlide={goToSlide}
+      renderSlide={threadSlide} renderCheck={card} renderPaper={pupilQuiz} onGoToSlide={goToSlide}
       onPinDiagram={tools.sketchpad ? (d) => void session.showDiagram(d.format, d.source, d.title, d.caption) : undefined}
     />
   );
   const composer = (
     <Composer
       input={voice.input} mic={view.mic} ptt={session.ptt} pttHint={session.pttHint} speaking={session.speaking}
-      disabled={!view.connected} answering={question !== null} textRef={textRef}
+      disabled={!view.connected || view.pupil?.quiz === true} answering={question !== null} pupil={view.pupil?.name} textRef={textRef}
       onToggleMic={() => void session.toggleMic()} onStartPtt={() => void session.startPushToTalk()} onStopPtt={() => void session.stopPushToTalk()}
       onCancelPtt={session.cancelPushToTalk} onStopSpeaking={session.stopSpeaking} onSend={(t) => void session.sendText(t)}
     />
   );
   const openCheck = checks.openId && transcript.find((e) => e.id === checks.openId);
-  const lastCheck = [...transcript].reverse().find((e) => e.role === "check" || e.role === "tutor" || e.role === "slide");
-  const captionCheck = openCheck || (lastCheck?.role === "check" ? lastCheck : null);
+  const lastCheck = [...transcript].reverse().find((e) => e.role === "check" || e.role === "paper" || e.role === "tutor" || e.role === "slide");
+  const captionCheck = openCheck || (lastCheck?.role === "check" || lastCheck?.role === "paper" ? lastCheck : null);
 
   // --- status, in words, only when there is something to say -----------------------------------------------
 
@@ -437,18 +451,19 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
               )}
             </section>
             <Divider {...split} />
-            <section className="talk-side" aria-label="Conversation">{thread}{composer}</section>
+            <section className="talk-side" aria-label="Conversation">{thread}{pupilBar}{composer}</section>
           </>
         )}
-        {layout === "chat" && <section className="talk-side" aria-label="Conversation">{thread}{composer}</section>}
+        {layout === "chat" && <section className="talk-side" aria-label="Conversation">{thread}{pupilBar}{composer}</section>}
         {layout === "slides" && (
           <section className="slide-side" aria-label="Slide">
             <div className={captionCheck ? "slide-row with-card" : "slide-row"}>
               {stage}
-              {captionCheck && <div className="slide-card">{card(captionCheck)}</div>}
+              {captionCheck && <div className="slide-card">{captionCheck.role === "paper" ? pupilQuiz(captionCheck) : card(captionCheck)}</div>}
             </div>
             <ChapterBar chapters={chapters} index={slideIndex} total={totalSlides} onGo={goToSlide} />
             {!openCheck && <Caption entries={transcript} openQuestionId={question?.id ?? null} thinking={view.thinking} idle={starters} actions={questionActions} />}
+            {pupilBar}
             <div className="slides-foot">{controls("up")}{composer}</div>
           </section>
         )}

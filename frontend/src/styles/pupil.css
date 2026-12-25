@@ -1,0 +1,48 @@
+/* Swapped seats: the student's pupil. Third voice in the thread, in pencil. */
+:root { --pencil: #6d5a3c; --pencil-wash: #f6f1e6; --hand: "Shantell Sans Variable", "Comic Sans MS", cursive; }
+:root[data-theme="dark"] { --pencil: #dcc9a3; --pencil-wash: #2c281f; }
+:root[data-reading="legible"] { --hand: var(--sans); }
+
+.pupil-face { flex: none; overflow: visible; }
+.pupil-face path { fill: none; stroke: var(--pencil); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.pupil-face .skin { fill: var(--pencil-wash); }
+.pupil-face .eyes circle { fill: var(--pencil); }
+.pupil-face .eyes { transform-box: fill-box; transform-origin: center; animation: s-blink 5.2s 1.4s infinite; }
+@keyframes s-blink { 0%, 95%, 100% { transform: none; } 97.5% { transform: scaleY(0.12); } }
+
+.say.pupil { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 0.7rem; }
+.say.pupil p { padding-top: 0.32rem; color: var(--pencil); font: 440 calc(var(--reading-size) * 0.98)/1.5 var(--hand); }
+.say.pupil .pupil-face { animation: settle var(--t-enter) var(--ease) backwards; }
+.say.aside { color: var(--ink-3); font: var(--aside); font-size: 0.9688rem; animation: appear 0.9s backwards; }
+
+.pupil-bar { flex: none; display: flex; align-items: center; gap: 0.45rem; margin: 0 1.25rem 0.55rem; padding: 0.4rem 0.5rem 0.4rem 0.6rem; border-radius: var(--r-surface); background: var(--pencil-wash); color: var(--pencil); font-size: 0.9375rem; animation: rise var(--t-enter) var(--ease) backwards; }
+.pupil-bar > span { flex: 1; min-width: 0; line-height: 1.35; } .pupil-bar strong { font-weight: 600; }
+.pupil-bar .btn { flex: none; }
+.layout-chat .pupil-bar { width: min(46rem, calc(100% - 2.5rem)); margin-left: auto; margin-right: auto; }
+.layout-slides .pupil-bar { width: min(64rem, 100%); margin: 0 auto; }
+.scribble { display: inline-block; width: 1.4rem; height: 0.6rem; margin-left: 0.5rem; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 18'%3E%3Cpath d='M2 12c4-12 7-10 6-2s4 6 7-1 6-5 5 1 5 5 7-1 6-5 6 1 4 4 8-1' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") left / 1.4rem 100% no-repeat; animation: s-scribble 1.6s steps(12) infinite; }
+@keyframes s-scribble { from { clip-path: inset(0 100% 0 0); } 70%, to { clip-path: inset(0); } }
+
+/* The quiz comes back marked: one answer after the other, the result last. */
+.pupil-quiz { --step: 0.95s; max-width: 40rem; padding: 1.1rem 1.25rem 1rem; border-radius: 4px; background: var(--paper); box-shadow: var(--lift); font: 400 0.9688rem/1.45 var(--sans); text-align: left; animation: settle 0.9s var(--ease) backwards; }
+.pupil-quiz header { display: flex; align-items: center; gap: 0.8rem; padding-bottom: 0.9rem; border-bottom: 1px solid var(--rule); }
+.pupil-quiz header div { flex: 1; min-width: 0; }
+.pupil-quiz h3 { font: 480 1.4375rem/1.2 var(--serif); letter-spacing: -0.02em; }
+.pupil-quiz header p, .pupil-belief { color: var(--ink-2); font: var(--aside); }
+.pupil-score { position: relative; flex: none; padding: 0.3rem 0.7rem; color: var(--wrong); font: 640 1.375rem/1 var(--hand); animation: appear 0.4s calc(0.6s + var(--all) * var(--step)) backwards; }
+.pupil-score .pen-ring { position: absolute; inset: -0.45rem -0.35rem; width: calc(100% + 0.7rem); height: calc(100% + 0.9rem); }
+.pupil-score .pen-ring path { fill: none; stroke: var(--wrong); stroke-width: 1.7; stroke-linecap: round; animation-delay: calc(0.8s + var(--all) * var(--step)); }
+.pupil-quiz ol { display: grid; gap: 1rem; padding: 1rem 0 0.2rem; }
+.pupil-quiz li { display: grid; gap: 0.2rem; animation: appear 0.5s calc(0.35s + var(--n) * var(--step)) backwards; }
+.pupil-asked { padding-left: 2.1rem; font-weight: 500; }
+.pupil-answer { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: 0.6rem; align-items: start; color: var(--pencil); font: 440 1.0625rem/1.5 var(--hand); }
+.by-hand { animation: s-write 0.9s cubic-bezier(0.4, 0.1, 0.5, 1) calc(0.5s + var(--n) * var(--step)) backwards; }
+@keyframes s-write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+.pupil-quiz li .pen-mark path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; animation-delay: calc(1.25s + var(--n) * var(--step)); }
+.pupil-quiz .correct .pen-mark { color: var(--right); } .pupil-quiz .partial .pen-mark { color: var(--partly); } .pupil-quiz .incorrect .pen-mark { color: var(--wrong); }
+.pupil-note { padding-left: 2.1rem; color: var(--ink-2); font-size: 0.9063rem; animation: appear 0.5s calc(1.4s + var(--n) * var(--step)) backwards; }
+.pupil-belief { margin-top: 0.8rem; padding-top: 0.8rem; border-top: 1px solid var(--rule); }
+.pupil-belief s { text-decoration-color: var(--wrong); text-decoration-thickness: 1.5px; }
+.pupil-quiz .quiz-actions { margin-top: 0.9rem; flex-wrap: wrap; }
+.pupil-belief, .pupil-quiz .quiz-actions { animation: appear 0.7s calc(1.3s + var(--all) * var(--step)) backwards; }
+.caption .say.pupil { justify-content: center; grid-template-columns: auto auto; }

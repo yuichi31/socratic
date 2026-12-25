@@ -5,6 +5,7 @@ import { splitSentences, splitTutorTurn, type TranscriptEntry } from "../session
 import { InkText, RichText } from "../text/RichText";
 import { countWords } from "../text/words";
 import { Marker } from "../ui/Marker";
+import { PupilSays } from "./Pupil";
 import { useMarkDelay } from "./Thread";
 
 const SENTENCES_SHOWN = 2;
@@ -17,7 +18,7 @@ export function Caption({ entries, openQuestionId, thinking, idle, actions }: {
   idle: ReactNode;
   actions: ReactNode;
 }) {
-  const last = [...entries].reverse().find((e) => e.role !== "check" && !e.diagram);
+  const last = [...entries].reverse().find((e) => e.role !== "check" && e.role !== "aside" && !e.diagram);
   if (thinking || last?.role === "student") {
     return (
       <div className="caption">
@@ -26,6 +27,8 @@ export function Caption({ entries, openQuestionId, thinking, idle, actions }: {
       </div>
     );
   }
+  if (last?.pupil && last.role === "tutor") return <div className="caption" aria-live="polite"><PupilSays key={last.id} entry={last} /></div>;
+  if (last?.role === "paper") return null; // it is beside the slide
   if (!last || last.role === "slide") return <div className="caption">{idle}</div>;
   return <Saying key={last.id} entry={last} open={last.id === openQuestionId} actions={actions} />;
 }

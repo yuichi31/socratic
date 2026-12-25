@@ -1,7 +1,7 @@
 // The lesson as one thread: what the tutor and the student said, which slide they were on, and the quiz
 // cards between them. Every layout draws the same thread. Pure; tested in transcript.test.ts.
 
-import type { Assessment } from "../protocol";
+import type { Assessment, PupilPaper } from "../protocol";
 
 export interface InlineDiagramPayload {
   diagramId: string;
@@ -14,11 +14,14 @@ export interface InlineDiagramPayload {
 
 export interface TranscriptEntry {
   id: string; // `${turn_id}:${role}`, plus ":2", ":3" when something came in between
-  role: "student" | "tutor" | "slide" | "check";
+  /** "aside": a stage direction. "paper": the pupil's quiz, marked. */
+  role: "student" | "tutor" | "slide" | "check" | "aside" | "paper";
   text: string;
   interrupted?: boolean;
   diagram?: InlineDiagramPayload;
   slideIndex?: number; // role "slide": the slide arrived at; role "check": the slide it follows
+  pupil?: string; // on a tutor entry: said by this pupil, not by the tutor
+  paper?: PupilPaper;
   outcome?: Assessment; // on a tutor entry that asked something: how the student's answer was judged
 }
 
@@ -96,13 +99,13 @@ export function splitTutorTurn(text: string): TutorTurnParts {
 
 /** Add one streamed sentence to the tutor's entry for this turn. If a slide or a diagram arrived in the
  *  middle of the turn, the rest of the reply continues below it in an entry of its own. */
-export function appendTutorText(entries: TranscriptEntry[], turnId: string, text: string): TranscriptEntry[] {
+export function appendTutorText(entries: TranscriptEntry[], turnId: string, text: string, pupil?: string): TranscriptEntry[] {
   const id = `${turnId}:tutor`;
   const isOurs = (e: TranscriptEntry) => e.id === id || e.id.startsWith(`${id}:`);
   const last = entries[entries.length - 1];
   if (last && isOurs(last)) return [...entries.slice(0, -1), { ...last, text: `${last.text} ${text}` }];
   const parts = entries.filter(isOurs).length;
-  return [...entries, { id: parts ? `${id}:${parts + 1}` : id, role: "tutor", text }];
+  return [...entries, { id: parts ? `${id}:${parts + 1}` : id, role: "tutor", text, ...(pupil && { pupil }) }];
 }
 
 /** Replace the tutor's text for this turn with what the student actually heard. */
@@ -140,7 +143,7 @@ export function openQuestion(entries: TranscriptEntry[]): TranscriptEntry | null
   for (let i = entries.length - 1; i >= 0; i--) {
     const e = entries[i];
     if (e.role === "check" || e.diagram) continue;
-    if (e.role !== "tutor" || e.interrupted) return null;
+    if (e.role !== "tutor" || e.interrupted || e.pupil) return null;
     return splitTutorTurn(e.text).question ? e : null;
   }
   return null;

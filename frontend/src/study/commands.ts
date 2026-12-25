@@ -5,6 +5,9 @@ import type { Settings, SettingsPatch, StudyLayout } from "../settings/schema";
 import { LAYOUTS } from "../settings/SettingsSheet";
 import type { Command } from "./CommandPalette";
 
+/** The pupil's name before it has said it (backend/agents/pupil.py). */
+export const PUPIL = "Pip";
+
 export type Modal = "slides" | "add" | "redraw" | "download" | "rename" | "palette" | "finish" | "review";
 export type Panel = "outline" | "notes" | "assignment";
 
@@ -22,6 +25,8 @@ export interface CommandContext {
   cardOpen: boolean;
   explain: () => void;
   quiz: () => void;
+  /** Swap seats; missing while that is going on. */
+  teach?: () => void;
   hint: () => void;
   goToSlide: (index: number) => void;
   type: () => void;
@@ -41,6 +46,7 @@ export function studyCommands(c: CommandContext): Command[] {
   const list: (Command | false)[] = [
     c.canAsk && { id: "explain", label: "Explain this slide", keys: "E", run: c.explain },
     c.canAsk && { id: "quiz", label: "Quiz me on this slide", keys: "Q", also: "test question check", run: c.quiz },
+    c.teach !== undefined && { id: "teach", label: `Teach it to ${PUPIL}`, keys: "T", also: "swap seats explain pupil student protege", run: c.teach },
     c.canAsk && c.questionOpen && { id: "hint", label: "Give me a hint", keys: "H", run: c.hint },
     c.slideIndex < c.totalSlides - 1 && { id: "next", label: "Next slide", keys: "→", run: () => c.goToSlide(c.slideIndex + 1) },
     c.slideIndex > 0 && { id: "back", label: "Previous slide", keys: "←", run: () => c.goToSlide(c.slideIndex - 1) },

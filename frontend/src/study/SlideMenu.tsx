@@ -1,9 +1,9 @@
 // The "…" beside the slide controls: everything about this slide that isn't needed all the time.
 
 import type { ReactNode } from "react";
-import { IconDownload, IconExternalLink, IconGrid, IconHelp, IconMore, IconPen, IconPlus, IconRedo } from "../components/Icons";
+import { IconDownload, IconExternalLink, IconGrid, IconHelp, IconMore, IconPen, IconPlus, IconRedo, IconSwap } from "../components/Icons";
 import { Menu } from "../ui/controls";
-import type { Modal } from "./commands";
+import { PUPIL, type Modal } from "./commands";
 
 interface Props {
   side: "up" | "down";
@@ -12,6 +12,8 @@ interface Props {
   /** The slide's own page; null for slides that were uploaded, which can't be redrawn either. */
   htmlUrl: string | null;
   onQuiz: () => void;
+  /** Swap seats; missing when that is switched off or going on. */
+  onTeach?: () => void;
   onDraw: () => void;
   onOpen: (modal: Modal) => void;
 }
@@ -26,6 +28,7 @@ export function SlideMenu(p: Props) {
         return (
           <>
             {p.canAsk && item(<IconHelp size={16} />, "Quiz me on this", p.onQuiz, "Q")}
+            {p.onTeach && item(<IconSwap size={16} />, `Teach it to ${PUPIL}`, p.onTeach, "T")}
             {p.canDraw && item(<IconPen size={16} />, "Draw on it", p.onDraw, "A")}
             {item(<IconGrid size={16} />, "All slides", () => p.onOpen("slides"), "G")}
             {p.canAsk && <hr />}
