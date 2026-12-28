@@ -8,7 +8,8 @@ On top of routing, every call gets:
     before yielding anything, so text is never duplicated;
   * on the free tier, a stand-in while a model is out of allowance (``Settings.stand_ins_for``): for the rest
     of the day once its daily quota is gone, and for a conversation also through a per-minute limit, because
-    the student would otherwise sit and wait;
+    the student would otherwise sit and wait. The same when a model is overloaded or silent twice in a row: free
+    calls are the first to be turned away then, and it can last for hours;
   * a telemetry record (tokens, cost, latency, attempts), when a
     ``UsageRecorder`` is attached. Session / turn / purpose come from
     ``backend.telemetry.tag`` scopes set by the caller.
@@ -40,6 +41,8 @@ log = logging.getLogger(__name__)
 
 DEFAULT_QUOTA_PAUSE_S = 3600.0  # when the vendor doesn't say how long a daily quota needs
 DEFAULT_BURST_PAUSE_S = 60.0
+OVERLOAD_TRIES = 2  # failures in a row before a stand-in takes over
+OVERLOAD_PAUSE_S = 300.0
 
 
 class RoutingError(ProviderError):
@@ -110,15 +113,19 @@ class ModelRouter:
     def _stand_in(self, model: str) -> Optional[str]:
         return next((m for m in self.settings.stand_ins_for(model) if not self._is_resting(m)), None)
 
-    def _rest(self, model: str, error: ProviderError, default_s: float) -> bool:
+    def _rest(self, model: str, error: ProviderError, default_s: float, why: str = "out of free allowance") -> bool:
         """Take ``model`` out of use until its allowance returns. False when nothing can stand in for it."""
         stand_in = self._stand_in(model)
         if stand_in is None:
             return False
         pause = getattr(error, "retry_after", None) or default_s
         self._resting[model] = time.monotonic() + pause
-        log.warning("%s is out of free allowance for %.0f s; using %s meanwhile", model, pause, stand_in)
+        log.warning("%s is %s; using %s for %.0f s", model, why, stand_in, pause)
         return True
+
+    def _overloaded(self, model: str, error: ProviderError, attempts: int) -> bool:
+        """Turned away or left waiting again: let a stand-in take over, when there is one."""
+        return attempts >= OVERLOAD_TRIES and not isinstance(error, RateLimitedError) and self._rest(model, error, OVERLOAD_PAUSE_S, "not answering")
 
     def _provider(self, name: str) -> BaseLLMProvider:
         if name not in self._providers:
@@ -196,6 +203,10 @@ class ModelRouter:
                     tokens=response.tokens, search_queries=len(response.search_queries),
                 )
                 return response
+            if self._overloaded(model, error, attempts):
+                self._record(role, model, start, attempts, purpose, ok=False, error=str(error))
+                (provider, model), attempts = self.resolve(role), 0
+                continue
             if attempts > self.settings.model_max_retries:
                 raise self._give_up(role, model, start, attempts, purpose, error)
             await self._sleep(pause_seconds(role, error, attempts))
@@ -275,6 +286,10 @@ class ModelRouter:
                         await aclose()
                     except Exception:  # pragma: no cover - best effort cleanup
                         pass
+            if not yielded and self._overloaded(model, error, attempts):
+                self._record(role, model, start, attempts, purpose, ok=False, error=str(error))
+                (provider, model), attempts = self.resolve(role), 0
+                continue
             if yielded or attempts > self.settings.model_max_retries:
                 raise self._give_up(role, model, start, attempts, purpose, error, first_token_ms)
             await self._sleep(backoff_seconds(attempts))

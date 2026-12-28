@@ -218,6 +218,10 @@ def _api_429(message: str):
     return genai_errors.ClientError(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": message}})
 
 
+def _api_503():
+    return genai_errors.ServerError(503, {"error": {"code": 503, "status": "UNAVAILABLE", "message": "This model is currently experiencing high demand."}})
+
+
 def test_free_tier_per_minute_429_is_transient():
     # A per-minute free-tier quota with room left (limit: 10) clears after a backoff, so it must retry.
     per_minute = _api_429(
@@ -275,6 +279,24 @@ async def test_when_the_stand_in_runs_out_too_the_next_one_takes_over(settings):
     assert mock.requests[-1].thinking_level == settings.thinking_for("author")
     with pytest.raises(QuotaExhaustedError):  # nothing left: say so instead of going round in circles
         await router.generate("author", MSG)
+
+
+async def test_an_overloaded_model_gives_way_to_the_stand_in(settings):
+    busy = translate_error(_api_503())
+    mock = MockProvider().push(_raise(busy), reply("one"), _raise(busy), _raise(busy), reply("two"), reply("three"))
+    router = _free_router(settings, mock)
+    assert (await router.generate("deep_grader", MSG)).text == "one"  # a single hiccup is only tried again
+    assert (await router.generate("deep_grader", MSG)).text == "two"
+    assert (await router.generate("deep_grader", MSG)).text == "three"  # and isn't asked again for a while
+    assert [r.model for r in mock.requests] == ["mock-grader"] * 4 + [settings.cheap_model] * 2
+
+
+async def test_a_paid_model_is_never_swapped(settings):
+    busy = translate_error(_api_503())
+    mock = MockProvider().push(*[_raise(busy)] * 12)
+    with pytest.raises(ModelCallError):
+        await ModelRouter(settings, {"mock": mock}, sleep=_no_sleep).generate("deep_grader", MSG)
+    assert {r.model for r in mock.requests} == {"mock-grader"}
 
 
 async def test_a_last_resort_talks_without_thinking_first(settings):
