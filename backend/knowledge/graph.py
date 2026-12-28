@@ -31,6 +31,7 @@ class Place(BaseModel):
     name: str  # what this topic calls it
     score: int = 0
     attempts: int = 0
+    seen_at: Optional[str] = None  # the last answer about it, ISO-8601
 
 
 class Concept(BaseModel):
@@ -42,6 +43,7 @@ class Concept(BaseModel):
     tier: Tier = "new"
     mistakes: list[str] = Field(default_factory=list)  # open misconceptions about it
     past: list[str] = Field(default_factory=list)  # what the student got wrong once and has since put right
+    seen_at: Optional[str] = None
 
 
 class Link(BaseModel):
@@ -85,7 +87,8 @@ def places_of(project: ProjectState) -> list[Place]:
             seen = scores.get(name.strip().lower())
             out.append(Place(project_id=project.project_id, topic=project.title or project.project_id, chapter_id=chapter.chapter_id,
                              chapter=chapter.title, slide=chapter.slide_range[0], name=name.strip(),
-                             score=seen.score if seen else 0, attempts=seen.attempts if seen else 0))
+                             score=seen.score if seen else 0, attempts=seen.attempts if seen else 0,
+                             seen_at=seen.last_assessed_at if seen else None))
     return out
 
 
@@ -155,7 +158,7 @@ def build_map(projects: Sequence[ProjectState], stored: Sequence[StoredLink] = (
         tested = sum(p.attempts for p in at)
         score = round(sum(p.score * p.attempts for p in at) / tested) if tested else 0
         concept = Concept(id=f"c{top}", name=_best_name([p.name for p in at]), places=at, score=score, attempts=tested,
-                          tier=tier_of(score, tested))
+                          tier=tier_of(score, tested), seen_at=max((p.seen_at for p in at if p.seen_at), default=None))
         concepts.append(concept)
         for p in at:
             id_of[(p.project_id, p.name.lower())] = concept.id

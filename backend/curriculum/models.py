@@ -13,8 +13,8 @@ Item kinds (each maps to one frontend widget):
 
 Assignment kinds: ``checkpoint`` (on demand, per chapter), ``recap`` (5-10 questions at a breakpoint,
 covering ``slide_range``, set in new situations), ``quick_check`` (one question on the slides just taught,
-shown as a card in the conversation), ``final_exam``, ``skill_test`` (three questions on one skill of a tree,
-kept with the tree: ``backend/skills``).
+shown as a card in the conversation), ``final_exam``, ``skill_test`` (three questions on one skill of a tree)
+and ``practice`` (a few across a tree), both kept with the tree: ``backend/skills``.
 
 Hidden from the student until graded: ``rubric``, blank answers, the correct option and the per-option
 explanations and misconceptions.
@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field, model_validator
 
 ItemKind = Literal["short_answer", "fill_blank", "whiteboard", "teach_back", "mcq"]
 Verdict = Literal["correct", "partial", "incorrect"]
-AssignmentKind = Literal["checkpoint", "recap", "quick_check", "final_exam", "skill_test"]
+AssignmentKind = Literal["checkpoint", "recap", "quick_check", "final_exam", "skill_test", "practice"]
 MIN_MCQ_OPTIONS, MAX_MCQ_OPTIONS = 3, 5
 HIDDEN_FIELDS = {"rubric", "blanks", "correct", "explanations", "option_misconceptions"}
 

@@ -1,4 +1,5 @@
-"""The I/O around skill trees: plan one, place the student in it, test a skill, and hand its lecture to the builder."""
+"""The I/O around skill trees: plan one and change it, place the student in it, test a skill, run practice, and hand a
+skill's lecture to the builder."""
 
 from __future__ import annotations
 
@@ -12,14 +13,18 @@ from pydantic import BaseModel
 
 from backend.curriculum.assignments import recap_text
 from backend.curriculum.grading import grade_assignment
-from backend.curriculum.models import Answer, Assignment
+from backend.curriculum.models import Answer, Assignment, ItemGrade
 from backend.curriculum.progress import record_concept_evidence
 from backend.knowledge.graph import record
 from backend.knowledge.service import read_map
 from backend.skills import placement
-from backend.skills.planner import lecture_request, plan_tree, write_probes, write_test
+from backend.skills.planner import (
+    Ahead, grow_on, lecture_request, look_ahead, place_skill, plan_tree, write_practice, write_probes, write_test,
+)
+from backend.skills.practice import pick
 from backend.skills.standing import TreeView, latest_graded, open_test, read_tree
-from backend.skills.tree import Skill, SkillTree, carry_over
+from backend.knowledge.names import same_concept
+from backend.skills.tree import MAX_GROWN, MAX_GIST_CHARS, MAX_NAME_CHARS, MIN_SKILLS, Check, Skill, SkillTree, carry_over, without
 from backend.state.manager import ProjectNotFound
 from backend.telemetry import tag
 
@@ -29,6 +34,8 @@ if TYPE_CHECKING:  # the services container holds the store, which this package 
 log = logging.getLogger(__name__)
 
 MAX_KEPT_TESTS = 6  # per skill
+MAX_KEPT_CHECKS = 24
+MAX_KEPT_ROUNDS = 4
 
 
 class SkillError(ValueError):
@@ -92,6 +99,116 @@ class SkillService:
             tree.title, tree.skills = title, skills
 
         return self.view(self._update(tree_id, store)[0])
+
+    # changing it by hand
+
+    def rename(self, tree_id: str, title: str) -> TreeView:
+        return self.view(self._update(tree_id, lambda t: setattr(t, "title", title))[0])
+
+    async def add_skill(self, tree_id: str, wanted: str) -> tuple[TreeView, str]:
+        """``wanted``: a skill in the student's words. The model says where it belongs; also returns its id."""
+        async with self.s.tree_locks.setdefault(f"{tree_id}/grow", asyncio.Lock()):
+            tree = self._tree(tree_id)
+            twin = next((s for s in tree.skills if same_concept(s.name, wanted)), None)
+            if twin is not None:
+                raise SkillError(f"{twin.name} is in the tree already.")
+            if len(tree.skills) >= MAX_GROWN:
+                raise SkillError("This tree is full. Start a new one for this.")
+            skills, made = await place_skill(self.s.router, tree, wanted)
+            return self.view(self._regrow(tree_id, skills)), made
+
+    def _regrow(self, tree_id: str, skills: list[Skill], title: Optional[str] = None, goal: Optional[str] = None) -> SkillTree:
+        def store(tree: SkillTree) -> None:
+            carry_over(tree.skills, skills)  # something may have been answered while the model was thinking
+            tree.skills, tree.title, tree.goal = skills, title or tree.title, goal or tree.goal
+
+        return self._update(tree_id, store)[0]
+
+    def edit_skill(self, tree_id: str, skill_id: str, *, name: Optional[str] = None, gist: Optional[str] = None, waived: Optional[bool] = None,
+                   project_id: Optional[str] = None) -> TreeView:
+        """``project_id``: a topic they have that teaches it; "" takes it off again."""
+        if project_id:
+            self.s.state.get_project(self.user_id, project_id)
+
+        def store(tree: SkillTree) -> None:
+            skill = self._skill(tree, skill_id)
+            if name is not None:
+                skill.name = name[:MAX_NAME_CHARS]
+            if gist is not None:
+                skill.gist = gist[:MAX_GIST_CHARS]
+            if waived is not None:
+                skill.waived = waived
+            if project_id is not None:
+                skill.project_id = project_id or None
+
+        return self.view(self._update(tree_id, store)[0])
+
+    def remove_skill(self, tree_id: str, skill_id: str) -> TreeView:
+        def store(tree: SkillTree) -> None:
+            skill = self._skill(tree, skill_id)
+            if skill is tree.skills[-1]:
+                raise SkillError("That is the goal itself.")
+            if len(tree.skills) <= MIN_SKILLS:
+                raise SkillError("A tree needs at least that many skills.")
+            tree.skills = without(tree, skill_id)
+
+        return self.view(self._update(tree_id, store)[0])
+
+    # beyond the goal
+
+    async def ahead(self, tree_id: str) -> list[Ahead]:
+        return await look_ahead(self.s.router, self._tree(tree_id))
+
+    async def grow_on(self, tree_id: str, goal: str) -> TreeView:
+        async with self.s.tree_locks.setdefault(f"{tree_id}/grow", asyncio.Lock()):
+            tree = self._tree(tree_id)
+            if len(tree.skills) >= MAX_GROWN:
+                raise SkillError("This tree is full. Start a new one for this.")
+            title, skills = await grow_on(self.s.router, tree, goal)
+            return self.view(self._regrow(tree_id, skills, title, goal))
+
+    # practice
+
+    async def practise(self, tree_id: str) -> Assignment:
+        """A few questions across what the student has met, or the round that is still open."""
+        async with self.s.tree_locks.setdefault(f"{tree_id}/practice", asyncio.Lock()):
+            tree = self._tree(tree_id)
+            if tree.rounds and tree.rounds[-1].practice.status == "open":
+                return tree.rounds[-1].practice
+            picks = [s for s in (tree.skill(i) for i in pick(self.view(tree))) if s is not None]
+            if not picks:
+                raise SkillError("Learn a skill first: there is nothing to practise yet.")
+            made = await write_practice(self.s.router, tree, picks)
+            self._update(tree_id, lambda t: setattr(t, "rounds", [*t.rounds, made][-MAX_KEPT_ROUNDS:]))
+            return made.practice
+
+    async def submit_practice(self, tree_id: str, assignment_id: str, answers: dict[str, Answer]) -> tuple[Assignment, dict[str, str], TreeView]:
+        """The graded round, which question was about which skill, and the tree after it."""
+        made = next((r for r in self._tree(tree_id).rounds if r.practice.assignment_id == assignment_id), None)
+        if made is None:
+            raise SkillError("that practice isn't here any more")
+        if made.practice.status == "graded":
+            raise SkillError("that practice was already graded; start a new one")
+        graded = await grade_assignment(self.s.router, made.practice, answers, {}, "intuition")
+
+        def store(tree: SkillTree) -> tuple[Assignment, bool]:
+            mine = next(r for r in tree.rounds if r.practice.assignment_id == assignment_id).practice
+            if mine.status != "open":
+                return mine, False
+            _mark(mine, answers, [g.grade for g in graded])
+            for grade in mine.grades:
+                skill = tree.skill(made.skills.get(grade.item_id, ""))
+                if skill is not None and mine.graded_at:
+                    skill.checks = [*skill.checks, Check(at=mine.graded_at, score=grade.score)][-MAX_KEPT_CHECKS:]
+            return mine, True
+
+        tree, (done, first) = self._update(tree_id, store)
+        if first:
+            for grade in done.grades:
+                skill = tree.skill(made.skills.get(grade.item_id, ""))
+                if skill is not None and skill.project_id:
+                    self._tell_lecture(skill.project_id, [([skill.name, *skill.concepts], grade.score)])
+        return done, made.skills, self.view(tree)
 
     # placement
 
@@ -186,26 +303,21 @@ class SkillService:
         def store(tree: SkillTree) -> Assignment:
             mine = next(t for t in self._skill(tree, skill_id).tests if t.assignment_id == assignment_id)
             if mine.status == "open":
-                mine.answers = {i.id: answers.get(i.id, Answer()) for i in mine.items}
-                mine.grades = [g.grade for g in graded]
-                mine.score = sum(g.score for g in mine.grades) / len(mine.grades)
-                mine.status, mine.graded_at = "graded", datetime.now(timezone.utc).isoformat(timespec="seconds")
+                _mark(mine, answers, [g.grade for g in graded])
             return mine
 
         tree, done = self._update(tree_id, store)
         if skill.project_id:
-            self._tell_lecture(skill.project_id, done)
+            self._tell_lecture(skill.project_id, [([about.concept], g.score) for g in done.grades if (about := done.item(g.item_id)) and about.concept])
         return done, self.view(tree)
 
-    def _tell_lecture(self, project_id: str, test: Assignment) -> None:
-        """What a test showed counts in the skill's lecture too, and with it on the knowledge map."""
+    def _tell_lecture(self, project_id: str, shown: list[tuple[list[str], float]]) -> None:
+        """What a test or practice showed counts in the skill's lecture too, and with it on the knowledge map. ``shown``:
+        the names an answer's idea may go by there, and how it went."""
 
         def store(project) -> None:
-            for grade in test.grades:
-                about = test.item(grade.item_id)
-                for chapter in project.syllabus if about and about.concept else ():
-                    if record_concept_evidence(project, chapter.chapter_id, about.concept, grade.score)["status"] == "updated":
-                        break
+            for names, score in shown:
+                any(record_concept_evidence(project, chapter.chapter_id, name, score)["status"] == "updated" for name in names for chapter in project.syllabus)
 
         try:
             self.s.state.update_project(self.user_id, project_id, store)
@@ -234,6 +346,13 @@ class SkillService:
             if skill is not None:
                 return tree, skill
         return None
+
+
+def _mark(assignment: Assignment, answers: dict[str, Answer], grades: list[ItemGrade]) -> None:
+    assignment.answers = {i.id: answers.get(i.id, Answer()) for i in assignment.items}
+    assignment.grades = grades
+    assignment.score = sum(g.score for g in grades) / len(grades)
+    assignment.status, assignment.graded_at = "graded", datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def _missed(skill: Skill) -> str:

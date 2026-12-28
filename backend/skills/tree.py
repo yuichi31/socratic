@@ -15,9 +15,22 @@ from backend.curriculum.models import Assignment, AssignmentItem
 from backend.knowledge.names import same_concept
 
 MIN_SKILLS, MAX_SKILLS = 4, 18
+MAX_GROWN = 32  # with what the student added since
 MAX_NEEDS = 3
 MAX_NAME_CHARS, MAX_GIST_CHARS = 48, 120
 MAX_CONCEPTS = 5
+RIGHT = 0.8  # of an answer in practice
+
+
+class Check(BaseModel):
+    """One answer about a skill in a practice round."""
+
+    at: str  # ISO-8601 UTC
+    score: float
+
+    @property
+    def right(self) -> bool:
+        return self.score >= RIGHT
 
 
 class Skill(BaseModel):
@@ -30,6 +43,15 @@ class Skill(BaseModel):
     probed: Optional[bool] = None  # how that went; None: not asked
     tests: list[Assignment] = Field(default_factory=list)
     project_id: Optional[str] = None  # the lecture made for it
+    checks: list[Check] = Field(default_factory=list)  # answers in practice, oldest first
+    waived: bool = False  # the student says they have it
+
+
+class Round(BaseModel):
+    """A practice round: a few questions across several skills."""
+
+    practice: Assignment
+    skills: dict[str, str]  # question id -> skill id
 
 
 class SkillTree(BaseModel):
@@ -38,6 +60,7 @@ class SkillTree(BaseModel):
     title: str
     skills: list[Skill]  # what needs nothing first, the goal last
     created_at: str = ""
+    rounds: list[Round] = Field(default_factory=list)  # the latest few
 
     def skill(self, skill_id: str) -> Optional[Skill]:
         return next((s for s in self.skills if s.id == skill_id), None)
@@ -111,7 +134,7 @@ def _direct(needs: dict[str, list[str]]) -> dict[str, list[str]]:
     return {i: [n for n in own if not any(n in beneath[other] for other in own if other != n)] for i, own in needs.items()}
 
 
-def sound(planned: Sequence[PlannedSkill]) -> list[Skill]:
+def sound(planned: Sequence[PlannedSkill], at_most: int = MAX_SKILLS) -> list[Skill]:
     """The planned skills as a tree that holds: raises ``UnusableTree`` when too little of it is left."""
     skills: list[Skill] = []
     id_of: dict[str, str] = {}
@@ -120,7 +143,7 @@ def sound(planned: Sequence[PlannedSkill]) -> list[Skill]:
         if not name:
             continue
         twin = next((s for s in skills if same_concept(s.name, name)), None)
-        if twin is None and len(skills) < MAX_SKILLS:
+        if twin is None and len(skills) < at_most:
             taken = {s.id for s in skills}
             base = slug(name)
             made = next(i for i in (base, *(f"{base}-{n}" for n in range(2, 99))) if i not in taken)
@@ -162,10 +185,43 @@ def sound(planned: Sequence[PlannedSkill]) -> list[Skill]:
 
 def carry_over(old: Iterable[Skill], new: Sequence[Skill]) -> None:
     """After a change of plan, a skill that is still there keeps what was learned of it."""
-    before = list(old)
+    before, done = list(old), set()
     for same in (lambda was, now: was.id == now.id, lambda was, now: same_concept(was.name, now.name)):
         for skill in new:
-            was = None if skill.probe or skill.tests or skill.project_id else next((s for s in before if same(s, skill)), None)
+            was = None if skill.id in done else next((s for s in before if same(s, skill)), None)
             if was is not None:
                 before.remove(was)
-                skill.probe, skill.probed, skill.tests, skill.project_id = was.probe, was.probed, was.tests, was.project_id
+                done.add(skill.id)
+                for what in ("probe", "probed", "tests", "project_id", "checks", "waived"):
+                    setattr(skill, what, getattr(was, what))
+
+
+# --- changing a tree by hand ---
+
+
+def _as_planned(skill: Skill) -> PlannedSkill:
+    return PlannedSkill(key=skill.id, name=skill.name, gist=skill.gist, concepts=skill.concepts, needs=skill.needs)
+
+
+def graft(tree: SkillTree, new: Sequence[PlannedSkill], before: Iterable[str] = ()) -> list[Skill]:
+    """The tree's skills with new ones among them. ``before``: skills there already that from now on need the new ones."""
+    planned = [_as_planned(s) for s in tree.skills]
+    waiting = {b.strip().lower() for b in before}
+    for p in planned:
+        if p.key in waiting:
+            p.needs = [*p.needs, *(n.key for n in new)]
+    grown = sound([*planned, *new], MAX_GROWN)
+    carry_over(tree.skills, grown)
+    return grown
+
+
+def without(tree: SkillTree, skill_id: str) -> list[Skill]:
+    """The tree's skills but one. What rested on it rests on what it rested on."""
+    gone = tree.skill(skill_id)
+    planned = [_as_planned(s) for s in tree.skills if s.id != skill_id]
+    for p in planned:
+        if gone is not None and skill_id in p.needs:
+            p.needs = [*(n for n in p.needs if n != skill_id), *gone.needs]
+    left = sound(planned, MAX_GROWN)
+    carry_over(tree.skills, left)
+    return left

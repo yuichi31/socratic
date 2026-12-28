@@ -2,6 +2,7 @@
 
 import json
 import random
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,7 +18,8 @@ from backend.services import Services
 from backend.skills import placement
 from backend.skills.service import SkillService
 from backend.skills.standing import read_tree
-from backend.skills.tree import PlannedSkill, Skill, SkillTree, UnusableTree, carry_over, levels, sound, under
+from backend.skills.practice import pick
+from backend.skills.tree import Check, PlannedSkill, Skill, SkillTree, UnusableTree, carry_over, graft, levels, sound, under, without
 from backend.state.models import ProjectState, SyllabusNode
 from tests.fakes import FakeSTT, FakeTTS
 
@@ -171,6 +173,115 @@ def test_a_lecture_made_for_a_skill_is_solid_once_most_of_it_was_asked_about():
     assert _views(tree)[1]["Loss"].project_id is None  # deleted since
 
 
+# --- practice and fading ---
+
+NOW = datetime(2026, 6, 1, tzinfo=timezone.utc)
+
+
+def _ago(days: float) -> str:
+    return (NOW - timedelta(days=days)).isoformat(timespec="seconds")
+
+
+def _at(tree, *topics):
+    view = read_tree(tree, build_map(list(topics)), NOW)
+    return view, {v.name: v for v in view.skills}
+
+
+def test_practice_can_make_a_skill_solid_and_take_the_shine_off():
+    tree = _tree()
+    slopes = tree.skill("slopes")
+    slopes.checks = [Check(at=_ago(3), score=1)]
+    assert (_at(tree)[1]["Slopes"].tier, _at(tree)[1]["Slopes"].because) == ("growing", "practice")
+    slopes.checks += [Check(at=_ago(2), score=0.9), Check(at=_ago(1), score=1)]
+    assert _at(tree)[1]["Slopes"].tier == "solid"
+    _graded(tree, "vectors", 1.0)
+    tree.skill("vectors").tests[-1].graded_at = _ago(5)
+    tree.skill("vectors").checks = [Check(at=_ago(1), score=0)]
+    assert (_at(tree)[1]["Vectors"].tier, _at(tree)[1]["Vectors"].because) == ("growing", "practice")
+    tree.skill("vectors").checks += [Check(at=_ago(0.5), score=1)]
+    assert _at(tree)[1]["Vectors"].tier == "solid"  # right again: as it was
+
+
+def test_a_slip_is_not_talked_over_by_what_rests_on_it():
+    tree = _tree()
+    _graded(tree, "chain-rule", 1.0)
+    assert _at(tree)[1]["Slopes"].tier == "solid"
+    tree.skill("slopes").checks = [Check(at=_ago(1), score=0)]
+    assert _at(tree)[1]["Slopes"].tier == "shaky"
+
+
+def test_what_is_not_used_fades_and_each_return_makes_it_last_longer():
+    tree = _tree()
+    _graded(tree, "slopes", 1.0)
+    test = tree.skill("slopes").tests[-1]
+    test.graded_at = _ago(9)
+    assert not _at(tree)[1]["Slopes"].fading
+    test.graded_at = _ago(12)
+    view, by = _at(tree)
+    assert by["Slopes"].fading and view.fading == 1 and by["Slopes"].tier == "solid"  # still theirs
+    test.graded_at = _ago(40)
+    tree.skill("slopes").checks = [Check(at=_ago(20), score=1)]
+    assert not _at(tree)[1]["Slopes"].fading  # twice now, so for longer
+    tree.skill("slopes").checks[-1].at = _ago(25)
+    assert _at(tree)[1]["Slopes"].fading
+    _graded(tree, "chain-rule", 1.0)
+    tree.skill("chain-rule").tests[-1].graded_at = _ago(1)
+    assert not _at(tree)[1]["Slopes"].fading  # using it keeps it fresh
+
+
+def test_answers_in_lessons_fade_too():
+    topic = _topic("calc", {"slope": 0.95})
+    topic.syllabus[0].concepts[0].last_assessed_at = _ago(30)
+    assert _at(_tree(), topic)[1]["Slopes"].fading
+    topic.syllabus[0].concepts[0].last_assessed_at = _ago(2)
+    assert not _at(_tree(), topic)[1]["Slopes"].fading
+
+
+def test_practice_asks_about_what_needs_it_most():
+    tree = _tree()
+    assert pick(_at(tree)[0]) == []
+    _graded(tree, "slopes", 1.0)
+    tree.skill("slopes").tests[-1].graded_at = _ago(1)
+    assert pick(_at(tree)[0]) == ["slopes"] * 3  # one skill still makes a round
+    _graded(tree, "loss", 1.0)
+    tree.skill("loss").tests[-1].graded_at = _ago(30)
+    tree.skill("vectors").probed = True
+    assert pick(_at(tree)[0]) == ["loss", "vectors", "slopes"]
+
+
+def test_a_skill_knows_its_ideas_on_the_map():
+    tree = _tree()
+    tree.skill("slopes").concepts = ["Slope", "Tangent line"]
+    slopes = _at(tree, _topic("calc", {"slope": 0.95, "limit": -1}))[1]["Slopes"]
+    assert [(i.name, i.tier, i.on_map is not None) for i in slopes.ideas] == [("Slope", "solid", True), ("Tangent line", "new", False)]
+    assert slopes.on_map == [slopes.ideas[0].on_map]
+
+
+# --- changing a tree by hand ---
+
+
+def test_a_new_skill_takes_its_place():
+    tree = _tree()
+    tree.skill("slopes").probed = True
+    skills = graft(tree, [PlannedSkill(key="m", name="Momentum", gist="roll downhill", needs=["gradients"])], ["gradient-descent"])
+    by = {s.name: s for s in skills}
+    assert by["Momentum"].needs == ["gradients"] and "momentum" in by["Gradient descent"].needs and "gradients" not in by["Gradient descent"].needs
+    assert skills[-1].name == "Train a network" and by["Slopes"].probed and len(skills) == 9
+    loose = graft(tree, [PlannedSkill(key="h", name="Hardware")])
+    assert "hardware" in loose[-1].needs  # nothing said where it leads, so it leads to the goal
+
+
+@pytest.mark.parametrize("gone", ["slopes", "gradients", "backprop"])
+def test_a_removed_skill_leaves_no_gap(gone):
+    tree = _tree()
+    skills = without(tree, gone)
+    needs = {s.id: s.needs for s in skills}
+    assert gone not in needs and not any(gone in n for n in needs.values())
+    assert len(under(needs)["train-a-network"]) == len(skills) - 1 == 6
+    if gone == "gradients":
+        assert set(needs["backprop"]) >= {"chain-rule", "vectors"}
+
+
 # --- placement ---
 
 
@@ -229,17 +340,21 @@ GRADE = json.dumps({"score": 0.9, "feedback": "Good."})
 @pytest.fixture
 def app(settings):
     said: list[str] = []
+    extra: dict[str, str] = {}
 
     def answer(call):
         purpose = call.messages[0].parts[0].text
         said.append(purpose)
+        for asks, says in extra.items():
+            if asks in purpose:
+                return reply(says)
         return reply(TREE if "skill tree that leads" in purpose else PROBES if "multiple-choice question for each" in purpose
                      else TEST if "settle whether a student has this skill" in purpose else GRADE)
 
     provider = MockProvider([answer] * 60)
     services = Services.from_settings(settings, router=ModelRouter(settings, providers={"mock": provider}), stt=FakeSTT(), tts=FakeTTS())
     client = TestClient(create_app(services))
-    client.said, client.services = said, services
+    client.said, client.services, client.extra = said, services, extra
     return client
 
 
@@ -308,6 +423,78 @@ def test_a_change_keeps_progress(app):
     out = app.post(f"/api/trees/{tid}/adjust", json={"change": "less maths"}).json()
     assert next(s for s in out["skills"] if s["id"] == "slopes")["tier"] == "growing"
     assert "less maths" in app.said[-1] and "THE TREE THEY HAVE NOW" in app.said[-1]
+
+
+def _plant(app) -> str:
+    return app.post("/api/trees", json={"goal": "train a network"}).json()["tree_id"]
+
+
+def _of(tree, skill_id):
+    return next(s for s in tree["skills"] if s["id"] == skill_id)
+
+
+def test_adding_a_skill_of_your_own(app):
+    tid = _plant(app)
+    app.extra['They want to add: "how to stop overfitting"'] = json.dumps({"skill": {"key": "r", "name": "Regularization", "gist": "Keep it general",
+                                                                          "concepts": ["Dropout"], "needs": ["loss"]}, "before": ["train-a-network", "nobody"]})
+    out = app.post(f"/api/trees/{tid}/skills", json={"name": "how to stop overfitting"}).json()
+    assert out["skill_id"] == "regularization" and _of(out["tree"], "regularization")["needs"] == ["loss"]
+    assert "covers: Slopes" in app.said[-1]
+    again = app.post(f"/api/trees/{tid}/skills", json={"name": "regularisation"})
+    assert again.status_code == 409 and "in the tree already" in again.json()["detail"]
+
+
+def test_editing_and_removing_skills(app):
+    tid = _plant(app)
+    assert app.patch(f"/api/trees/{tid}", json={"title": " My  network "}).json()["title"] == "My network"
+    tree = app.patch(f"/api/trees/{tid}/skills/loss", json={"waived": True, "name": "Loss functions"}).json()
+    loss = _of(tree, "loss")
+    assert (loss["name"], loss["tier"], loss["because"], loss["waived"]) == ("Loss functions", "growing", "said", True)
+    app.services.state.create_project("mine", "local", title="Mine", total_slides=2)
+    app.services.state.update_project("local", "mine", lambda p: setattr(p, "syllabus", [SyllabusNode(chapter_id="c", title="C", slide_range=(0, 1), key_concepts=["Vector"])]))
+    assert _of(app.patch(f"/api/trees/{tid}/skills/vectors", json={"project_id": "mine"}).json(), "vectors")["project_id"] == "mine"
+    assert app.patch(f"/api/trees/{tid}/skills/vectors", json={"project_id": "gone"}).status_code == 404
+    assert _of(app.patch(f"/api/trees/{tid}/skills/vectors", json={"project_id": ""}).json(), "vectors")["project_id"] is None
+    assert all(s["id"] != "backprop" for s in app.delete(f"/api/trees/{tid}/skills/backprop").json()["skills"])
+    assert app.delete(f"/api/trees/{tid}/skills/train-a-network").status_code == 409
+    assert app.delete(f"/api/trees/{tid}/skills/nobody").status_code == 404
+
+
+def test_practice_mixes_skills_and_counts_for_each(app):
+    tid = _plant(app)
+    assert app.post(f"/api/trees/{tid}/practice").status_code == 409  # nothing learned yet
+    app.services.trees.update("local", tid, lambda t: [setattr(t.skill(i), "probed", True) for i in ("slopes", "vectors", "loss")] and None)
+    items = [{**_item("mcq", 1), "concept": "slopes"}, {**_item("mcq", 1), "concept": "Vectors"}, {**_item("mcq", 1), "concept": "nothing here"},
+             {**_item("short_answer", 2), "concept": "loss"}]
+    app.extra["practises what they have learned"] = json.dumps({"title": "x", "items": items})
+    round_ = app.post(f"/api/trees/{tid}/practice").json()
+    assert [i["concept"] for i in round_["items"]] == ["Slopes", "Vectors", "Loss"] and round_["kind"] == "practice"
+    assert app.post(f"/api/trees/{tid}/practice").json() == round_  # the open one
+    answers = {i["id"]: {"text": "because"} if i["kind"] == "short_answer" else {"choice": i["options"].index("one" if i["concept"] == "Slopes" else "two")}
+               for i in round_["items"]}
+    done = app.post(f"/api/trees/{tid}/practice/{round_['assignment_id']}", json={"answers": answers}).json()
+    assert sorted(done["skills"].values()) == ["loss", "slopes", "vectors"]
+    assert (_of(done["tree"], "slopes")["tier"], _of(done["tree"], "vectors")["tier"]) == ("growing", "shaky")
+    assert _of(done["tree"], "slopes")["seen_at"] and app.post(f"/api/trees/{tid}/practice/{round_['assignment_id']}", json={"answers": {}}).status_code == 409
+
+
+def test_growing_past_the_goal(app):
+    tid = _plant(app)
+    app.services.trees.update("local", tid, lambda t: setattr(t.skill("loss"), "probed", True))
+    app.extra["What could they go on to?"] = json.dumps({"goals": [{"goal": "Serve a model", "why": "you can train one"}] * 5})
+    assert len(app.post(f"/api/trees/{tid}/ahead").json()) == 3
+    app.extra['Now they want to go on, to: "Serve a model"'] = json.dumps({"title": "Serve a model", "skills": [
+        {"key": "q", "name": "Quantization", "gist": "", "concepts": [], "needs": ["loss"]}, {"key": "again", "name": "Slope", "gist": "", "concepts": [], "needs": []},
+        {"key": "s", "name": "Serve a model", "gist": "", "concepts": [], "needs": ["q"]}]})
+    tree = app.post(f"/api/trees/{tid}/extend", json={"goal": "Serve a model"}).json()
+    assert (tree["title"], tree["goal"], tree["skills"][-1]["name"], len(tree["skills"])) == ("Serve a model", "Serve a model", "Serve a model", 10)
+    assert set(tree["skills"][-1]["needs"]) == {"train-a-network", "quantization"} and _of(tree, "loss")["tier"] == "growing"
+
+
+def test_a_skills_lecture_is_kept_where_its_tree_is(app):
+    fid = app.post("/api/folders", json={"name": "Machine learning"}).json()[0]["folder_id"]
+    tid = app.post("/api/trees", json={"goal": "train a network", "folder_id": fid}).json()["tree_id"]
+    assert app.get("/api/folders").json()[0]["items"] == [tid]
 
 
 def test_an_unusable_plan_says_so(settings):
