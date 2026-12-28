@@ -227,6 +227,7 @@ class ProjectState(BaseModel):
     baseline: str = ""  # what the student said they already know (calibration)
     brief: Optional[CourseBrief] = None  # why / prerequisites / objectives for the whole deck
     extra_slides: list[ExtraSlide] = Field(default_factory=list)  # made mid-session, in creation order
+    touched_at: Optional[str] = None  # when anything in it last changed, ISO-8601 UTC; set by StateManager
 
     def chapter(self, chapter_id: str) -> Optional[SyllabusNode]:
         return next((c for c in self.syllabus if c.chapter_id == chapter_id), None)

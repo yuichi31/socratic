@@ -43,6 +43,7 @@ class ProjectRecord(SQLModel, table=True):
     extra_slides: list[dict[str, Any]] = Field(
         default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]")
     )
+    touched_at: Optional[str] = None
 
 
 class SlideRecord(SQLModel, table=True):

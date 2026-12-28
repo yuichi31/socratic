@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 from typing import Callable, Optional, TypeVar
 
 from sqlalchemy.engine import Engine
@@ -13,6 +14,10 @@ from backend.state.models import ProjectState, SessionState, TutorMode
 INTERRUPTED_MARKER = "[user interrupted]"
 
 T = TypeVar("T")
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
 class ProjectNotFound(KeyError):
@@ -81,7 +86,7 @@ class StateManager:
     # ProjectState (persistent)
 
     def create_project(self, project_id: str, user_id: str = "local", **fields) -> ProjectState:
-        state = ProjectState(project_id=project_id, user_id=user_id, **fields)
+        state = ProjectState(project_id=project_id, user_id=user_id, **{"touched_at": _now(), **fields})
         with Session(self.engine) as db:
             if db.get(ProjectRecord, (user_id, project_id)) is not None:
                 raise ValueError(f"project already exists: {user_id}/{project_id}")
@@ -121,6 +126,7 @@ class StateManager:
                 raise ProjectNotFound(f"{user_id}/{project_id}")
             state = _to_state(record)
             outcome = change(state)
+            state.touched_at = _now()
             for key, value in state.model_dump(mode="json").items():
                 setattr(record, key, value)
             db.add(record)

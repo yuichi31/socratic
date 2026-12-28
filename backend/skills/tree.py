@@ -60,6 +60,7 @@ class SkillTree(BaseModel):
     title: str
     skills: list[Skill]  # what needs nothing first, the goal last
     created_at: str = ""
+    touched_at: str = ""  # when anything in it last changed; set by the store
     rounds: list[Round] = Field(default_factory=list)  # the latest few
 
     def skill(self, skill_id: str) -> Optional[Skill]:

@@ -80,6 +80,7 @@ class TreeView(BaseModel):
     next_id: Optional[str] = None
     solid: int
     fading: int = 0
+    touched_at: str = ""
     placed: bool  # a placement question has been answered
     unknown: int  # skills that placement questions could still settle; 0 when it is over
 
@@ -242,7 +243,7 @@ def read_tree(tree: SkillTree, knowledge: KnowledgeMap, now: Optional[datetime] 
     have = {v.id for v in order if _RANK[v.tier] >= _RANK["growing"]}
     left = len(undecided(tree, have)) if asked(tree) < MAX_QUESTIONS else 0
     return TreeView(tree_id=tree.tree_id, goal=tree.goal, title=tree.title, skills=order, next_id=_next(order, beneath),
-                    solid=sum(v.tier == "solid" for v in order), fading=sum(v.fading for v in order), placed=asked(tree) > 0, unknown=left)
+                    solid=sum(v.tier == "solid" for v in order), fading=sum(v.fading for v in order), placed=asked(tree) > 0, unknown=left, touched_at=tree.touched_at or tree.created_at)
 
 
 def _next(views: Sequence[SkillView], beneath: dict[str, set[str]]) -> Optional[str]:

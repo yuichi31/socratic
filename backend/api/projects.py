@@ -81,6 +81,7 @@ class ProjectSummary(BaseModel):
     mastery_score: int = 0
     readiness_score: int = 0
     rolling_summary: str = ""
+    touched_at: Optional[str] = None  # when anything in it last changed
     # While a deck is still being drawn: how many of its slides are ready, out of how many (else None).
     building_ready: Optional[int] = None
     building_total: Optional[int] = None
@@ -207,6 +208,7 @@ def _summary_data(p: ProjectState) -> dict:
         "mastery_score": mastery_score,
         "readiness_score": readiness.readiness_score,
         "rolling_summary": p.rolling_summary,
+        "touched_at": p.touched_at,
     }
 
 
@@ -297,9 +299,10 @@ def _building_info(svc: Services, project_id: str) -> Optional[dict]:
 
 @router.get("/projects", response_model=list[ProjectSummary])
 def list_projects(request: Request):
+    """The one worked on last comes first."""
     svc = services(request)
     rows = []
-    for p in svc.state.list_projects(USER_ID):
+    for p in sorted(svc.state.list_projects(USER_ID), key=lambda p: p.touched_at or "", reverse=True):
         building = _building_info(svc, p.project_id)
         rows.append(ProjectSummary(**_summary_data(p), building_ready=building["ready_slides"] if building else None,
                                    building_total=building["total"] if building else None))

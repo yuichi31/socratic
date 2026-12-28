@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from datetime import datetime, timezone
 from typing import Callable, TypeVar
 
 from sqlalchemy import Engine
@@ -24,10 +25,10 @@ class SkillTreeStore:
         self._writing = threading.Lock()  # the whole tree is one value, so a read and its write belong together
 
     def list(self, user_id: str) -> list[SkillTree]:
-        """Newest first."""
+        """The one worked on last comes first."""
         with Session(self.engine) as db:
             rows = db.exec(select(SkillTreeRecord).where(SkillTreeRecord.user_id == user_id)).all()
-            return [SkillTree.model_validate(r.data) for r in sorted(rows, key=lambda r: r.created_at, reverse=True)]
+            return sorted((SkillTree.model_validate(r.data) for r in rows), key=lambda t: t.touched_at or t.created_at, reverse=True)
 
     def get(self, user_id: str, tree_id: str) -> SkillTree:
         with Session(self.engine) as db:
@@ -48,6 +49,7 @@ class SkillTreeStore:
                 raise TreeNotFound(tree_id)
             tree = SkillTree.model_validate(row.data)
             outcome = change(tree)
+            tree.touched_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
             row.data = tree.model_dump(mode="json")
             db.add(row)
             db.commit()

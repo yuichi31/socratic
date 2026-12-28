@@ -61,7 +61,7 @@ def _prompt(loose: Sequence[Loose], folders: Sequence[Folder], titles: dict[str,
              *(f"{n}. {x.title}" + (f" ({x.about})" if x.about else "") for n, x in enumerate(loose, 1))]
     if folders:
         lines += ["", "Folders they have. Use one of these, with its exact name, wherever a topic belongs there:",
-                  *(f"- {f.name}" + (f": {'; '.join(titles[i] for i in f.items[:6] if i in titles)}" if f.items else "") for f in folders)]
+                  *(f'- "{f.name}"' + (f" (in it: {'; '.join(titles[i] for i in f.items[:6] if i in titles)})" if f.items else "") for f in folders)]
     return "\n".join(lines + [
         "",
         f"Name folders by subject, as a school or a bookshop would: Maths, Finance, Machine learning, Biology. 1 or 2 words. At most {MAX_NEW} new "
@@ -78,11 +78,11 @@ async def propose(router: ModelRouter, loose: Sequence[Loose], folders: Sequence
     piles: list[Pile] = []
     placed: set[int] = set()
     for named in said.folders:
-        name = clean_name(named.name)
+        name = clean_name(named.name).strip('"')
         numbers = [n for n in dict.fromkeys(named.numbers) if 1 <= n <= len(loose) and n not in placed]
         if not name or not numbers:
             continue
-        old = next((f for f in folders if same_folder(f.name, name)), None)
+        old = next((f for f in folders if same_folder(f.name, name) or name.lower().startswith((f.name.lower() + ":", f.name.lower() + " ("))), None)
         pile = next((p for p in piles if (old is not None and p.folder_id == old.folder_id) or same_folder(p.name, name)), None)
         if pile is None:
             if old is None and sum(p.folder_id is None for p in piles) >= MAX_NEW:

@@ -82,7 +82,7 @@ def test_sorting_proposes_and_moves_nothing_until_told(app):
     maths = app.post("/api/folders", json={"name": "Maths", "items": ["eig"]}).json()[0]
     # A folder that exists under another spelling, a number that isn't there, one topic named twice, and an empty pile.
     app.answers.append(json.dumps({"folders": [
-        {"name": "maths", "numbers": [1, 9]}, {"name": "finance", "numbers": [2]}, {"name": "Money", "numbers": [2]}, {"name": "Art", "numbers": []},
+        {"name": "maths: Eigenvectors", "numbers": [1, 9]}, {"name": "finance", "numbers": [2]}, {"name": "Money", "numbers": [2]}, {"name": "Art", "numbers": []},
         {"name": "Mathematics of data", "numbers": [3]}]}))
     piles = app.post("/api/folders/proposal").json()
     assert "2. Bond prices (Coupon)" in app.said[0] and "Eigenvectors" in app.said[0].split("Folders they have")[1]
@@ -104,3 +104,13 @@ def test_a_folder_that_is_gone_costs_nothing(app):
     fid = app.post("/api/folders", json={"name": "Maths"}).json()[0]["folder_id"]
     file_away(app.services, "bond", fid)
     assert app.services.folders.of("local", "bond") == fid
+
+
+def test_what_was_worked_on_last_comes_first(app):
+    app.services.state.update_project("local", "bond", lambda p: setattr(p, "last_slide_index", 1))
+    app.services.state.update_project("local", "eig", lambda p: setattr(p, "last_slide_index", 1))
+    assert [p["project_id"] for p in app.get("/api/projects").json()][:2] == ["eig", "bond"]
+    app.services.trees.add("local", SkillTree(tree_id="tree_2", goal="b", title="B", skills=sound([PlannedSkill(key=k, name=k) for k in "WXYZ"]), created_at="2026-01-01"))
+    app.patch("/api/trees/tree_1", json={"title": "Calculus one"})
+    trees = app.get("/api/trees").json()
+    assert [t["tree_id"] for t in trees] == ["tree_1", "tree_2"] and trees[0]["touched_at"]
