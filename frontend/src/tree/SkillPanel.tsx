@@ -51,7 +51,7 @@ export function SkillActions({ skill: s, act, quiet = false }: { skill: TreeSkil
     <div className="row-actions">
       {s.project_id
         ? <button type="button" className={s.tier === "solid" ? "btn" : main} onClick={() => act.open(s.project_id!)}>{s.tier === "solid" ? "Open the lecture" : "Carry on"}</button>
-        : act.canAsk && s.tier !== "solid" && <button type="button" className={s.missing.length ? "btn" : main} onClick={() => act.learn(s)}>{s.missing.length ? "Learn it anyway" : "Learn it"}</button>}
+        : act.canAsk && <button type="button" className={s.missing.length || s.tier === "solid" ? "btn" : main} onClick={() => act.learn(s)}>{s.tier === "solid" ? "Go over it" : s.missing.length ? "Learn it anyway" : "Learn it"}</button>}
       {act.canAsk && <button type="button" className="btn" onClick={() => act.test(s)}>{s.tier === "solid" ? "Test me again" : s.project_id || s.tier !== "new" ? "Test me" : "I know this"}</button>}
     </div>
   );

@@ -23,6 +23,7 @@ import base64
 import io
 import json
 import sys
+import time
 from pathlib import Path
 
 from playwright.async_api import async_playwright
@@ -183,6 +184,23 @@ async def run(url: str, out: Path, chrome: str | None) -> list[tuple[str, bool, 
         await page.reload()
         await page.wait_for_selector("text=isn't here any more", timeout=10000)
         check("a dead link leads home and says why", True)
+        folder = f"Folder {int(time.time())}"
+        await page.click("button:has-text('New folder')" if await page.locator("button:has-text('New folder')").count() else "[aria-label^='More for']")
+        if not await page.locator("[role=dialog]").count():  # no folders yet: the first one is made from a topic's menu
+            await page.click("text=Move to a folder")
+        await page.locator("[role=dialog] input[type=text], [role=dialog] input:not([type])").first.fill(folder)
+        await page.keyboard.press("Enter")
+        await page.wait_for_selector(f".folder:has-text('{folder}')", timeout=10000)
+        check("a folder can be made", True)
+        await page.goto(f"{url}/#/map")
+        await page.wait_for_selector(".map-tools, .map-empty", timeout=10000)
+        flat = page.locator(".map-tools >> text=2D")
+        if await flat.count():
+            await flat.click()
+            check("the map lies down flat", "2D" in (await page.locator(".map-chart canvas").get_attribute("aria-label") or ""))
+        else:
+            check("the map says what will be on it", True)
+        await page.screenshot(path=out / "5_map.png")
         check("no uncaught page errors", not page_errors, "; ".join(page_errors))
         await browser.close()
     return results

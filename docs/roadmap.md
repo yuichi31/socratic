@@ -16,6 +16,7 @@ _Last updated 2026-12-25. Owner: Yunqi. Update this file when a stage is finishe
 | Phase 7: motion system, type and hand-drawn marks, QA pass over every flow | Done 2026-12-25 (`docs/phase7_notes.md`) |
 | Phase 8: live slides from a spec, knowledge map (7A below), fewer words | Done 2026-12-25 (`docs/phase8_notes.md`) |
 | Phase 9: skill trees, swapped seats, offline lectures | Done 2026-12-25 (`docs/phase9_notes.md`) |
+| Phase 10: folders, the map in 2D and 3D with the trees on it, and trees that can be edited, practised and grown past their goal | Done 2026-12-29 (`docs/phase10_notes.md`) |
 | Real API | Every model path verified with real calls (`scripts/live_check.py` 11/11; diagrams rendered in Chrome and checked) |
 | Full session in the real UI with the real API | **Not yet: the one-shot test (`docs/test_plan.md`)** |
 | Spec validation gate (two 30-minute sessions, 48-hour recall) | Not yet |

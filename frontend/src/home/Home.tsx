@@ -22,7 +22,7 @@ import { useLectureBuild } from "./useLectureBuild";
 const SLIDES = /\.(pdf|pptx|ppt|odp)$/i;
 const NOTES = /\.(md|markdown|txt)$/i;
 const SEARCH_FROM = 7; // topics before a search box is worth its space
-const SORT_FROM = 4; // loose things before sorting them is worth offering
+const SORT_FROM = 3; // loose things before sorting them is worth offering
 const COLORS = ["Blue", "Ochre", "Sage", "Rose", "Violet", "Brick"];
 const EXAMPLES = [
   "Why bond prices fall when rates rise",
@@ -250,7 +250,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
             <ul>{rows([latest], true)}</ul>
           </section>
         )}
-        {!folder && !found && items.length > 1 && (
+        {!folder && !found && (items.length > 1 || folders.length > 0) && (
           <section className="topics" aria-label="Folders">
             <div className="topics-head">
               <h2>Folders</h2>

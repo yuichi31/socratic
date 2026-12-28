@@ -182,6 +182,18 @@ Get `<project_id>` from `curl -s http://127.0.0.1:8000/api/projects`. Expect per
 | 16.6 | In a lesson press `T`, explain, **Quiz Pip** | Pip starts from a wrong idea, needs a reason to drop it, and can only answer what you said |
 | 16.7 | Lesson title → **Download** → the lecture, to use offline; open it with the network off | Sliders, guessing, explanations and questions all work |
 
+## 17. Folders, the map, and what trees do
+
+| # | Do | Expect |
+|---|---|---|
+| 17.1 | Drag a topic onto **New folder**, name it; open the folder and start a topic there | The topic is in it; the new one is built into it |
+| 17.2 | With three loose topics, **Sort my topics for me** | A proposal you can change; nothing has moved until **Move them** |
+| 17.3 | **What you know** → drag, scroll, pull an idea; **2D**, **3D**, **Freeze** | It turns, comes closer, springs back; lies flat and stands up; frozen, dragging moves it, and the angle is still there next time |
+| 17.4 | Click a skill of the tree on the map → **Learn it**, then Back | A lecture starts; Back returns to the same skill on the map |
+| 17.5 | In a tree, **Add a skill or a topic**: "KV cache" | It finds its place, with its own branch |
+| 17.6 | **Practise** | Mixed questions, what is fading first; a wrong answer dulls the skill, a right one brings its leaves back |
+| 17.7 | **Go past the goal** → **Suggest three goals**, pick one | The tree grows on; the old goal is a skill on the way |
+
 ## Reporting back
 
 For each failed step, record:
