@@ -139,7 +139,7 @@ export function SkillTree({ treeId, at, health, onLeave, onLook, onOpen, onStart
         </h1>
         <span className="spacer" />
         <button type="button" className="btn quiet" onClick={() => onMap()} aria-label="On the map"><IconMap size={18} /> <span className="roomy">On the map</span></button>
-        {canAsk && <button type="button" className="btn" onClick={() => setDialog("new")}><IconPlus size={16} /> New</button>}
+        {canAsk && <button type="button" className="btn" aria-label="New" onClick={() => setDialog("new")}><IconPlus size={16} /> <span className="roomy">New</span></button>}
         <Menu label="More" icon={<IconMore size={18} />}>
           {(close) => (
             <>

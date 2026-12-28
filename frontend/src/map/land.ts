@@ -163,12 +163,12 @@ export function layOut(map: KnowledgeMapData, trees: readonly SkillTreeData[], f
   const isles = map.topics.map((t, i): Isle => {
     const mine = t.concepts.map((id) => beads.get(id)!), others = all.filter((b) => !b.isles.includes(i));
     const between = t.concepts.slice(1).flatMap((id, k) => { const a = beads.get(t.concepts[k])!, b = mine[k + 1]; return b.id === id ? [mid(a, b)] : []; });
-    const water = others.map((p) => ({ ...p, ...COAST, w: -1.05 }));
+    const water = others.map((p) => blob(p, COAST, -1.05));
     const grown = mine.filter((b) => b.tier === "growing" || b.tier === "solid"), solid = mine.filter((b) => b.tier === "solid");
-    const low = (set: Bead[]) => mine.filter((b) => !set.includes(b)).map((p) => ({ ...p, x: p.x, y: p.y, rx: 46, ry: 42, w: -1.4 }));
-    const hill = (set: Bead[], size: { x: number; y: number }) => set.length ? contours([...set.map((p) => blob(p, size, 1)), ...low(set), ...water.map((p) => blob(p, COAST, -1.05))]) : [];
+    const low = (set: Bead[]) => mine.filter((b) => !set.includes(b)).map((p) => ({ x: p.x, y: p.y, rx: 46, ry: 42, w: -1.4 }));
+    const hill = (set: Bead[], size: { x: number; y: number }) => set.length ? contours([...set.map((p) => blob(p, size, 1)), ...low(set), ...water]) : [];
     const plates: Plate[] = [
-      { top: TOPS[0], bottom: 0, step: 0 as const, rings: contours([...mine.map((p) => blob(p, COAST, 1)), ...between.map((p) => blob(p, COAST, 0.6)), ...water.map((p) => blob(p, COAST, -1.05))]) },
+      { top: TOPS[0], bottom: 0, step: 0 as const, rings: contours([...mine.map((p) => blob(p, COAST, 1)), ...between.map((p) => blob(p, COAST, 0.6)), ...water]) },
       { top: TOPS[1], bottom: TOPS[0], step: 1 as const, rings: hill(grown, RISE) },
       { top: TOPS[2], bottom: TOPS[1], step: 2 as const, rings: hill(solid, PEAK) },
     ].filter((p) => p.rings.length > 0);

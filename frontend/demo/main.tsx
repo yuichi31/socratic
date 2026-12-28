@@ -23,7 +23,8 @@ document.addEventListener("click", (e) => {
   }
 }, true);
 
-const badge = document.createElement("p");
+const badge = document.createElement("aside");
+badge.setAttribute("aria-label", "About this demo");
 badge.className = "demo-badge";
 badge.innerHTML = "<strong>Demo.</strong> Recorded lessons. What you type is answered live, by Claude. ";
 const button = (text: string, does: () => void) => {

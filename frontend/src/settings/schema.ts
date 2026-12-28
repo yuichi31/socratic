@@ -81,8 +81,8 @@ export interface Settings {
 
   lecture: { length: LectureLength; depth: Depth };
 
-  /** The knowledge map: flat or in 3D, held at one angle or free to turn, with the skill trees on it. */
-  map: { view: "2d" | "3d"; frozen: boolean; trees: boolean };
+  /** The knowledge map: flat or in 3D, free to turn or held at the angle it was frozen at, with the skill trees on it. */
+  map: { view: "2d" | "3d"; frozen: boolean; yaw: number; tilt: number; trees: boolean };
 }
 
 export const DEFAULTS: Settings = {
@@ -98,7 +98,7 @@ export const DEFAULTS: Settings = {
   },
   look: { theme: "system", ink: "blue", reading: "serif", textSize: "m", calm: false },
   lecture: { length: "medium", depth: "intuition" },
-  map: { view: "3d", frozen: false, trees: true },
+  map: { view: "3d", frozen: false, yaw: -0.38, tilt: 0.8, trees: true },
 };
 
 export const SPLIT_MIN = 40;
@@ -234,6 +234,7 @@ type Store = Pick<Storage, "getItem" | "setItem">;
 
 const oneOf = <T,>(value: unknown, allowed: readonly T[], fallback: T): T =>
   allowed.includes(value as T) ? (value as T) : fallback;
+const between = (value: unknown, least: number, most: number, fallback: number): number => (typeof value === "number" && value >= least && value <= most ? value : fallback);
 const bool = (value: unknown, fallback: boolean): boolean => (typeof value === "boolean" ? value : fallback);
 const within = (value: unknown, min: number, max: number, fallback: number): number =>
   typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
@@ -285,6 +286,8 @@ export function sanitize(raw: unknown): Settings {
     map: {
       view: oneOf(map?.view, ["2d", "3d"] as const, d.map.view),
       frozen: bool(map?.frozen, d.map.frozen),
+      yaw: between(map?.yaw, -100, 100, d.map.yaw),
+      tilt: between(map?.tilt, 0, 1, d.map.tilt),
       trees: bool(map?.trees, d.map.trees),
     },
   };

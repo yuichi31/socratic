@@ -155,4 +155,4 @@ details > summary::marker { color: var(--ink-3); }
   .welcome-card .sketch { grid-row: 1 / 3; margin: 0; }
   .welcome-card > span { grid-column: 2; }
 }
-@media (max-width: 480px) { .roomy { display: none; } }
+@media (max-width: 480px) { .roomy { display: none; } .topic .folder-tag { display: none; } }

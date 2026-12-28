@@ -36,6 +36,11 @@ describe("settings", () => {
     expect(load(memoryStore({ [STORAGE_KEY]: "{broken" }))).toEqual(DEFAULTS);
   });
 
+  it("holds the map at the angle it was frozen at, and at no other nonsense", () => {
+    expect(sanitize({ map: { view: "3d", frozen: true, yaw: 2.4, tilt: 0.3, trees: false } }).map).toEqual({ view: "3d", frozen: true, yaw: 2.4, tilt: 0.3, trees: false });
+    expect(sanitize({ map: { view: "4d", frozen: "yes", yaw: "left", tilt: 7 } }).map).toEqual(DEFAULTS.map);
+  });
+
   it("keeps preferences saved under the old keys", () => {
     const s = load(memoryStore({
       "socratic:playbackRate": "1.6", "socratic:voice": "Kore", "socratic:autoFlip": "1", "socratic:darkChat": "1",

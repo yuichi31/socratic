@@ -143,7 +143,7 @@ export function KnowledgeMap({ at, health, onLeave, onLook, onOpen, onTree, onSt
         {looking && <span className="study-status"><span className="spinner" /><span>Looking for connections</span></span>}
         <span className="spacer" />
         {map && !empty && <label className="search"><IconSearch size={16} /><input type="search" value={query} placeholder="Find an idea" aria-label="Find an idea" onChange={(e) => setQuery(e.target.value)} /></label>}
-        {canAsk && <button type="button" className="btn" onClick={() => onNew()}><IconPlus size={16} /> New</button>}
+        {canAsk && <button type="button" className="btn" aria-label="New" onClick={() => onNew()}><IconPlus size={16} /> <span className="roomy">New</span></button>}
       </header>
       <main>
         {error ? <p className="map-empty error-text">{error}</p>

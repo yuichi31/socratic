@@ -1,6 +1,7 @@
 // The map in motion: where we look from, what is being dragged, and one frame after another for as long as anything
 // moves. It knows nothing of React; Landscape.tsx tells it what to show and hears what was touched.
 
+import { DEFAULTS } from "../settings/schema";
 import { lessMotion } from "../ui/motion";
 import type { Bead, Land } from "./land";
 import { inside } from "./contour";
@@ -25,7 +26,7 @@ export interface Stay { look: Look; angle: { yaw: number; tilt: number }; touche
 const CLICK_PX = 5; // a pointer that travelled further was dragging
 const REACH_PX = 9, REACH_TOUCH_PX = 18;
 const GLIDE_MS = 1300, FOLD_MS = 1900;
-const START = { yaw: -0.38, tilt: 0.8 };
+const START = { yaw: DEFAULTS.map.yaw, tilt: DEFAULTS.map.tilt };
 const LEAST_TILT = 0.12; // in 3D it never goes quite flat: that is what 2D is for
 const TURN = 0.0062, NOD = 0.0036; // per pixel dragged
 const FRICTION = 3.6;
@@ -56,9 +57,11 @@ export class Scene {
   private readonly watch: ResizeObserver; private readonly theme: MutationObserver;
   private readonly off: () => void;
 
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly heard: Heard, stay: Stay | null) {
+  /** `first`: the angle to open at, when there is nowhere to come back to. */
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly heard: Heard, stay: Stay | null, private readonly first = START) {
     this.ctx = canvas.getContext("2d")!;
     this.pal = palette(canvas.parentElement!);
+    this.angle = { ...first };
     if (stay) {
       this.look = stay.look; this.angle = stay.angle; this.touched = stay.touched;
       this.opened = true;
@@ -87,6 +90,12 @@ export class Scene {
     this.theme.disconnect();
     this.off();
     return { look: this.tween?.to ?? this.look, angle: this.angle, touched: this.touched };
+  }
+
+  /** How it is held now, or will be once it has come to rest. */
+  held3d(): { yaw: number; tilt: number } {
+    const { yaw, tilt } = this.tween?.to ?? this.look;
+    return this.show.mode === "3d" ? { yaw, tilt: Math.max(LEAST_TILT, tilt) } : this.angle;
   }
 
   // --- what to show ---
@@ -186,7 +195,7 @@ export class Scene {
     this.canvas.height = Math.round(box.height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!this.land) return;
-    const to = this.all(this.show.mode === "3d" ? (this.opened ? { yaw: this.look.yaw, tilt: this.look.tilt } : START) : { yaw: 0, tilt: 0 });
+    const to = this.all(this.show.mode === "3d" ? (this.opened ? { yaw: this.look.yaw, tilt: this.look.tilt } : this.first) : { yaw: 0, tilt: 0 });
     if (!this.opened) { // it arrives flat, and what is on it stands up
       this.opened = true;
       if (lessMotion()) { this.look = to; this.age = 99; } else {

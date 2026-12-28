@@ -11,20 +11,27 @@ export function recall<T>(): T | null {
 }
 
 let waiting = 0;
+let latest: (() => unknown) | null = null;
+function write() {
+  window.clearTimeout(waiting);
+  if (!latest) return;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(latest()));
+  } catch {
+    /* no room, or not allowed */
+  }
+  latest = null;
+}
+window.addEventListener("pagehide", write);
 /** Written once things have settled. Too much to store, or storage blocked: the demo then lasts until a reload. */
 export function keep(state: () => unknown) {
+  latest = state;
   window.clearTimeout(waiting);
-  waiting = window.setTimeout(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(state()));
-    } catch {
-      /* no room, or not allowed */
-    }
-  }, 400);
+  waiting = window.setTimeout(write, 400);
 }
 
 export function startOver() {
-  window.clearTimeout(waiting);
+  latest = null;
   try {
     localStorage.removeItem(KEY);
   } catch {

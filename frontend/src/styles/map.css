@@ -46,7 +46,8 @@ svg.level { flex: none; background: none; }
 @media (max-width: 760px) {
   .map-screen > main { flex-direction: column; }
   .map-side { flex: 0 0 44%; border-left: 0; border-top: 1px solid var(--rule); }
-  .map-screen .search { flex: 0 1 9rem; min-width: 0; } .map-screen .search input { width: 100%; min-width: 0; }
+  .map-screen .map-title { flex: 0 0.2 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .map-screen .search { flex: 0 1 9rem; min-width: 0; margin-right: 0.4rem; } .map-screen .search input { width: 100%; min-width: 0; }
   .map-tools { left: 0.5rem; bottom: 0.5rem; }
   .map-tools .btn { font-size: 0; gap: 0; } /* the snowflake says it */
 }

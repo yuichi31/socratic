@@ -160,7 +160,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
         <span className="spacer" />
         {items.length >= SEARCH_FROM && <label className="search"><IconSearch size={16} /><input type="search" value={query} placeholder="Find a topic" aria-label="Find a topic" onChange={(e) => setQuery(e.target.value)} /></label>}
         {settings.tools.reviewCards && due > 0 && (
-          <button type="button" className="btn quiet" onClick={() => setReviewing(true)}><IconCards size={18} /> {plural(due, "card")} to review</button>
+          <button type="button" className="btn quiet" onClick={() => setReviewing(true)}><IconCards size={18} /> {plural(due, "card")}<span className={folder ? "roomy" : undefined}> to review</span></button>
         )}
         {(projects?.length ?? 0) > 0 && <button type="button" className="btn quiet" onClick={() => onMap(folder?.folder_id)} aria-label="What you know"><IconMap size={18} /> <span className="roomy">What you know</span></button>}
         <button type="button" className="icon-btn" aria-label="Settings" title="Settings" aria-pressed={settingsOpen} onClick={() => onOpenSettings(!settingsOpen)}><IconSettings size={18} /></button>

@@ -4,6 +4,7 @@
 import type { Isle, Land, Limb, Plate, Shelf, Sprout } from "./land";
 import { BEAD, LINE } from "./land";
 import type { Point } from "./contour";
+import { wrap } from "../ui/wrap";
 import { Lens, mix, settle, smooth, type Seen } from "./view";
 
 export const FOLDER_COLORS = 6;
@@ -188,7 +189,9 @@ export function paint(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal
     if (!rim) return;
     const seen = rim.map((p) => lens.at(p.x, p.y, 11 * up)), above = i.sign.side === "above" || up > 0.5, y = above ? Math.min(...seen.map((p) => p.y)) : Math.max(...seen.map((p) => p.y)), left = Math.min(...seen.map((p) => p.x)), right = Math.max(...seen.map((p) => p.x));
     const tall = size(lens.at(i.x, i.y).s, 15, 25), lit = !m.lit || m.lit.has(i.id) || i.beads.some((b) => m.lit!.has(b));
-    names.push({ key: i.id, lines: [i.title], x: mix(left, right, up > 0.5 ? 0.5 : i.sign.along), y, off: 7, side: above ? "above" : "below", font: `italic 520 ${tall}px ${SERIF}`, size: tall, ink: i.color === null ? pal.ink2 : pal.folders[i.color % FOLDER_COLORS].name, alpha: arrived(n) * (lit ? 1 : 0.35) * smooth(Math.abs(up - 0.5) * 8 - 0.4), halo: pal.desk, high: 400 + rank(i.id, m), room: right - left });
+    const face = `italic 520 ${tall}px ${SERIF}`;
+    const lines = folded(ctx, i.title, face, (right - left) * TITLE_OVERHANG);
+    names.push({ key: i.id, lines, shy: lines.length > 2, x: mix(left, right, up > 0.5 ? 0.5 : i.sign.along), y, off: 7, side: above ? "above" : "below", font: face, size: tall, ink: i.color === null ? pal.ink2 : pal.folders[i.color % FOLDER_COLORS].name, alpha: arrived(n) * (lit ? 1 : 0.35) * smooth(Math.abs(up - 0.5) * 8 - 0.4), halo: pal.desk, high: 400 + rank(i.id, m) });
   });
   write(ctx, names, spots, lens, pal, m);
 
@@ -198,6 +201,17 @@ export function paint(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal
 }
 
 const TREE_FOOT = 11;
+const TITLE_OVERHANG = 1.25; // a title may be this much wider than its island before it takes a second line
+/** A title in as many lines as it needs to stay over its own island, three at most. */
+function folded(ctx: CanvasRenderingContext2D, text: string, font: string, room: number): string[] {
+  ctx.font = font;
+  const all = ctx.measureText(text).width;
+  if (all <= room) return [text];
+  for (let max = Math.ceil(text.length / Math.min(3, Math.ceil(all / room))) + 2; ; max += 2) {
+    const lines = wrap(text, max);
+    if (lines.join(" ") === text) return lines;
+  }
+}
 const size = (s: number, least: number, most: number) => Math.round(Math.min(most, Math.max(least, least * 0.55 + (least + most) * 0.24 * s)) * 2) / 2;
 const rank = (key: string, m: Moment) => (m.picked === key ? 2000 : m.hover === key ? 1500 : m.lit?.has(key) ? 600 : 0) + (m.labels.get(key) ?? 0) * 26; // what is shown stays, or names would flicker
 
@@ -375,7 +389,9 @@ function ellipse(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number
 
 // --- names: the most useful ones that fit, and they come and go softly ---
 
-interface Label { key: string; lines: string[]; x: number; y: number; off: number; side: "above" | "below"; font: string; size: number; ink: string; halo: string; alpha: number; high: number; mark?: boolean; room?: number }
+interface Label { key: string; lines: string[]; x: number; y: number; off: number; side: "above" | "below"; font: string; size: number; ink: string; halo: string; alpha: number; high: number; mark?: boolean;
+  /** Seen from too far away to be written over its island. */
+  shy?: boolean }
 interface Rect { x0: number; y0: number; x1: number; y1: number }
 const wide = new Map<string, number>();
 
@@ -393,7 +409,7 @@ function write(ctx: CanvasRenderingContext2D, names: Label[], spots: readonly Sp
     if (w === undefined) wide.set(key, (w = Math.max(...n.lines.map((t) => ctx.measureText(t).width))));
     const tall = n.lines.length * step, top = n.side === "below" ? n.y + n.off + 2 : n.y - n.off - tall - 2, box = { x0: n.x - w / 2 - 3, x1: n.x + w / 2 + 3, y0: top, y1: top + tall };
     const off = box.x1 < 0 || box.y1 < 0 || box.x0 > lens.w || box.y0 > lens.h, first = n.high >= 600;
-    const fits = !off && !taken.some((t) => hits(t, box)) && (first || n.high >= 300 || !beads.some((b) => b.key !== n.key && hits(b, box)));
+    const fits = !off && (first || !n.shy) && !taken.some((t) => hits(t, box)) && (first || n.high >= 300 || !beads.some((b) => b.key !== n.key && hits(b, box)));
     if (fits) taken.push(box);
     const was = m.labels.get(n.key) ?? 0, now = was + ((fits ? 1 : 0) - was) * (m.dt > 1 ? 1 : fade);
     m.labels.set(n.key, now < 0.01 ? 0 : now > 0.99 ? 1 : now);

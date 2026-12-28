@@ -32,7 +32,7 @@ export function Landscape({ map, trees, folders, picked, lit, onPick, go }: {
   const heard = useRef({ onPick });
   heard.current = { onPick };
   useEffect(() => {
-    scene.current = new Scene(canvas.current!, { onPick: (k) => heard.current.onPick(k), onHover: setHover }, stay);
+    scene.current = new Scene(canvas.current!, { onPick: (k) => heard.current.onPick(k), onHover: setHover }, stay, look.frozen ? { yaw: look.yaw, tilt: look.tilt } : undefined);
     return () => {
       stay = scene.current!.destroy();
       scene.current = null;
@@ -68,7 +68,7 @@ export function Landscape({ map, trees, folders, picked, lit, onPick, go }: {
       <div className="map-tools">
         <Choice label="View" value={look.view} onChange={(view) => update({ map: { view } })} options={[{ id: "2d", label: "2D", title: "Flat, seen from above" }, { id: "3d", label: "3D", title: "Tilted, so you can turn it" }]} />
         {look.view === "3d" && (
-          <button type="button" className="btn quiet" aria-pressed={look.frozen} title={look.frozen ? "Let it turn again" : "Keep this angle. Dragging then moves the map."} onClick={() => update({ map: { frozen: !look.frozen } })}>
+          <button type="button" className="btn quiet" aria-pressed={look.frozen} title={look.frozen ? "Let it turn again" : "Keep this angle. Dragging then moves the map."} onClick={() => update({ map: look.frozen ? { frozen: false } : { frozen: true, ...scene.current?.held3d() } })}>
             <IconFreeze size={17} /> {look.frozen ? "Frozen" : "Freeze"}
           </button>
         )}
