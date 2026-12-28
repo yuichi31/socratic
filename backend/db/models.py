@@ -180,3 +180,26 @@ class SkillTreeRecord(SQLModel, table=True):
     tree_id: str = Field(primary_key=True)
     created_at: str = ""  # ISO-8601 UTC
     data: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+
+
+class FolderRecord(SQLModel, table=True):
+    """A folder for topics and skill trees (``backend/library``)."""
+
+    __tablename__ = "folders"
+
+    user_id: str = Field(default="local", primary_key=True)
+    folder_id: str = Field(primary_key=True)
+    name: str = ""
+    color: int = 0
+    created_at: str = ""  # ISO-8601 UTC
+
+
+class FolderItemRecord(SQLModel, table=True):
+    """Which folder a topic (``project_id``) or a tree (``tree_id``) is in."""
+
+    __tablename__ = "folder_items"
+
+    user_id: str = Field(default="local", primary_key=True)
+    item_id: str = Field(primary_key=True)
+    folder_id: str = Field(index=True)
+    added_at: str = ""  # ISO-8601 UTC

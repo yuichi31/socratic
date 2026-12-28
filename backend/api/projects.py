@@ -45,6 +45,7 @@ from backend.authoring.tracker import contiguous_prefix
 from backend.ingestion import IngestionError, LibreOfficeNotFound, convert_pptx_to_pdf, ingest_pdf, merge_pdfs
 from backend.ingestion.pdf import deck_key, slide_key
 from backend.ingestion.pptx import ConversionError
+from backend.library.folders import FolderNotFound
 from backend.llm.providers.base import ProviderError
 from backend.llm.router import ModelRouter
 from backend.llm.schemas import CanonicalMessage, TextPart
@@ -146,6 +147,7 @@ class GenerateProjectRequest(BaseModel):
     length: LectureLength = "medium"  # short 5-10 slides, medium 10-20, long 20-30
     student: str = Field(default="", max_length=4000)  # what the opening conversation learned (api/intake.py)
     skill: Optional[SkillRef] = None  # build it for this skill of a tree, which then says what it is about
+    folder_id: Optional[str] = None  # where to keep it; a skill's lecture goes where its tree is
 
 
 class GenerationStarted(BaseModel):
@@ -520,9 +522,19 @@ def _open_generated(svc: Services, project_id: str, plan, body: GenerateProjectR
         svc.state.update_project(USER_ID, project_id, apply)
         if body.skill:
             SkillService(svc, USER_ID).attach(body.skill.tree_id, body.skill.skill_id, project_id)
+        file_away(svc, project_id, svc.folders.of(USER_ID, body.skill.tree_id) if body.skill else body.folder_id)
     except Exception:
         _cleanup_failed_upload(svc, project_id)
         raise
+
+
+def file_away(svc: Services, item_id: str, folder_id: Optional[str]) -> None:
+    """Put something new in the folder it was started from. The folder may be gone by now; that never costs the lecture."""
+    if folder_id:
+        try:
+            svc.folders.move(USER_ID, [item_id], folder_id)
+        except FolderNotFound:
+            log.info("folder %s is gone; %s stays loose", folder_id, item_id)
 
 
 def _save_generated_slide(svc: Services, project_id: str, plan, slide, generation_id: str) -> None:
@@ -573,6 +585,7 @@ def upload_project(
     file: Optional[UploadFile] = File(None),
     files: Optional[list[UploadFile]] = File(None),
     title: Optional[str] = Form(None),
+    folder_id: Optional[str] = Form(None),
 ):
     svc = services(request)
     uploads = [u for u in ([file] if file else []) + (files or []) if u is not None]
@@ -621,6 +634,7 @@ def upload_project(
         if suggested and suggested != initial_title:
             svc.state.update_project(USER_ID, project_id, lambda p: setattr(p, "title", suggested))
 
+    file_away(svc, project_id, folder_id)
     return ProjectSummary(**_summary_data(svc.state.get_project(USER_ID, project_id)))
 
 
@@ -692,6 +706,7 @@ def delete_project(project_id: str, request: Request):
                 svc.storage.delete(answer.image_key)
     svc.reviews.delete_project(USER_ID, project_id)
     svc.knowledge.forget(USER_ID, project_id)
+    svc.folders.forget(USER_ID, project_id)
 
 
 def _convert_to_pdf(data: bytes, suffix: str) -> bytes:

@@ -24,6 +24,7 @@ from backend.db import init_db, make_engine
 from backend.ingestion.slides import SlideStore
 from backend.jobs.registry import JobRegistry
 from backend.knowledge.store import KnowledgeStore
+from backend.library.folders import FolderStore
 from backend.llm.router import ModelRouter
 from backend.skills.store import SkillTreeStore
 from backend.speech.base import STTProvider, TTSProvider
@@ -52,6 +53,7 @@ class Services:
     reviews: ReviewStore
     knowledge: KnowledgeStore
     trees: SkillTreeStore
+    folders: FolderStore
     tree_locks: dict[str, asyncio.Lock] = field(default_factory=dict)  # one model call at a time for the same thing
     generations: GenerationTracker = field(default_factory=GenerationTracker)
     _stt: Optional[STTProvider] = field(default=None, repr=False)
@@ -88,6 +90,7 @@ class Services:
             reviews=ReviewStore(engine),
             knowledge=KnowledgeStore(engine),
             trees=SkillTreeStore(engine),
+            folders=FolderStore(engine),
             _stt=stt,
             _tts=tts,
             _renderer_factory=renderer_factory,
