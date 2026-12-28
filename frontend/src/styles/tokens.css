@@ -28,6 +28,9 @@
   --wrong: #b3302a;
   --wrong-wash: #fbe9e7;
 
+  /* Folders. Paper colours, not inks: the inks already say how well something is known. */
+  --folder-0: #4d78d6; --folder-1: #c98b2f; --folder-2: #4f9a77; --folder-3: #c2618f; --folder-4: #7d64c4; --folder-5: #bb5f45;
+
   /* Light falls from above: a hard edge where things touch, a wide soft one where they float. */
   --shade: color-mix(in oklab, var(--pen) 35%, #0c0e14);
   --rest: 0 0 0 1px color-mix(in oklab, var(--shade) 9%, transparent), 0 1px 1px color-mix(in oklab, var(--shade) 5%, transparent);
@@ -91,6 +94,8 @@
   --partly-wash: #37301c;
   --wrong: #ff9d94;
   --wrong-wash: #3d2423;
+
+  --folder-0: #7ea0f0; --folder-1: #dba95a; --folder-2: #74bd9b; --folder-3: #df8db3; --folder-4: #a490e6; --folder-5: #dd8a71;
 
   --rest: 0 0 0 1px var(--rule);
   --lift: 0 0 0 1px var(--rule-strong), 0 10px 24px -6px rgba(0, 0, 0, 0.6);

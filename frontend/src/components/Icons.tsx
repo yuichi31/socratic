@@ -567,3 +567,21 @@ export function IconCards(props: IconProps) {
     </Svg>
   );
 }
+
+export function IconFolder(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M3.500 18V6.800A1.800 1.800 0 0 1 5.300 5h4l2.200 2.600h7.200a1.800 1.800 0 0 1 1.800 1.800V18a1.800 1.800 0 0 1-1.800 1.800H5.300A1.800 1.800 0 0 1 3.500 18Z" />
+    </Svg>
+  );
+}
+
+/** A snowflake: hold it as it is. */
+export function IconFreeze(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9" />
+      <path d="M9.600 4.700 12 6.900l2.400-2.200M9.600 19.300l2.400-2.200 2.400 2.200M4 10.500l3.100-.900-.800-3.200M20 13.500l-3.100.900.800 3.200M20 10.500l-3.100-.900.800-3.200M4 13.500l3.100.900-.800 3.200" />
+    </Svg>
+  );
+}

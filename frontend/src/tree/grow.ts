@@ -7,7 +7,7 @@
 // 4. Branches: a line of points with a thickness, thicker the more grows out of them, as real ones are.
 
 import type { TreeSkill } from "../api";
-import { wrap } from "../map/arrange";
+import { wrap } from "../ui/wrap";
 
 export interface Point { x: number; y: number }
 export interface Bud extends Point {

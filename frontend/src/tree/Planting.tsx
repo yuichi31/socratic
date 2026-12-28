@@ -4,12 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { IconArrowLeft } from "../components/Icons";
 
-export function Planting({ goal, onBack, onReady }: { goal: string; onBack: () => void; onReady: (treeId: string) => void }) {
+export function Planting({ goal, folderId = null, onBack, onReady }: { goal: string; folderId?: string | null; onBack: () => void; onReady: (treeId: string) => void }) {
   const [error, setError] = useState<string | null>(null);
   const plant = useCallback(() => {
     let wanted = true;
     setError(null);
-    api.plantTree(goal).then((t) => wanted && onReady(t.tree_id)).catch((e) => wanted && setError(e instanceof Error ? e.message : String(e)));
+    api.plantTree(goal, folderId).then((t) => wanted && onReady(t.tree_id)).catch((e) => wanted && setError(e instanceof Error ? e.message : String(e)));
     return () => {
       wanted = false;
     };

@@ -64,7 +64,7 @@ export function WrapUp({ sitting: s, skill, onTree, onReview, onWorkOnGap, onLea
         {skill && onTree ? (
           <>
             <button type="button" className="btn" onClick={() => onTree(skill.tree_id)}>Back to the tree</button>
-            <button type="button" className="btn primary" data-autofocus onClick={() => onTree(`${skill.tree_id}/${skill.skill_id}`)}>Test me on it</button>
+            <button type="button" className="btn primary" data-autofocus onClick={() => onTree(`${skill.tree_id}/${skill.skill_id}/test`)}>Test me on it</button>
           </>
         ) : <button type="button" className="btn primary" data-autofocus onClick={onLeave}>Done for now</button>}
       </div>

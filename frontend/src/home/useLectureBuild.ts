@@ -39,8 +39,9 @@ export interface LectureBuild {
   reset: () => void;
 }
 
-export function useLectureBuild(): LectureBuild {
-  const [id, setId] = useState<string | null>(remembered);
+/** `fresh`: don't pick up a build that was running before. */
+export function useLectureBuild(fresh = false): LectureBuild {
+  const [id, setId] = useState<string | null>(fresh ? null : remembered);
   const [starting, setStarting] = useState(false);
   const [status, setStatus] = useState<GenerationStatus | null>(null);
   const [plan, setPlan] = useState<ProjectDetail | null>(null);

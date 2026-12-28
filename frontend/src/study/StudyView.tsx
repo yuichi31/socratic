@@ -62,7 +62,7 @@ interface Props {
   /** Where the lesson was opened from, which is not always home. */
   onBack: () => void;
   backTo: string;
-  /** Go to a skill tree: its id, or "id/skill" to be tested on that skill. */
+  /** Go to a skill tree: its id, or "id/skill/test" to be tested on that skill. */
   onTree: (at: string) => void;
   /** The topic in the address doesn't exist. */
   onMissing: () => void;

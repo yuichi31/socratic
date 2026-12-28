@@ -57,14 +57,39 @@ svg.tree.rising .limb, svg.tree.rising .skill { --at: calc(0.35s + var(--row) * 
 .skill.goal.solid .petal { transform: none; fill: var(--mark); stroke: color-mix(in oklab, var(--mark) 70%, #7a4b00); stroke-dasharray: none; }
 .seed .petal { transform: scale(0) !important; }
 
+.leafy.fading .leaf path { fill: color-mix(in oklab, var(--folder-1) 82%, var(--paper)); }
+.leafy.fading .leaf:nth-of-type(3n) { transform: translateY(26px) rotate(70deg); opacity: 0.7; }
+
 .tree-screen .map-side { flex-basis: 24rem; }
 .tree-screen .map-side section h2 .link { font: inherit; }
 .tree-screen .map-key b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .tree-screen .map-side section > .muted, .tree-gist { margin: 0.25rem 0 0.9rem; line-height: 1.5; }
 .tree-screen .map-key { margin-top: 2.2rem; padding-top: 1.1rem; border-top: 1px solid var(--rule); }
 .tree-gist { font: 400 1.0938rem/1.5 var(--reading); margin-top: 0.6rem; }
-.tree-needs { margin-bottom: 1rem; }
-.tree-screen .map-state { align-items: flex-start; } .tree-screen .map-state svg { flex: none; margin-top: 0.15rem; }
+.tree-gist-small { margin: 0.2rem 0 0.8rem; }
+.tree-fading { margin: -0.4rem 0 1.1rem; padding-left: 0.8rem; border-left: 3px solid var(--partly); }
+.tree-way ol { margin: 0.6rem 0 1rem; display: grid; gap: 0.15rem; counter-reset: way; }
+.tree-way li { counter-increment: way; position: relative; display: flex; align-items: center; min-height: 1.75rem; padding-left: 1.9rem; }
+.tree-way li::before { content: counter(way); position: absolute; left: 0; width: 1.25rem; height: 1.25rem; border-radius: 50%; border: 1.5px solid var(--rule-strong); font: 600 0.75rem/1.1rem var(--sans); text-align: center; color: var(--ink-2); background: var(--paper); }
+.tree-way li:not(:last-child)::after { content: ""; position: absolute; left: 0.6rem; top: 1.5rem; bottom: -0.35rem; border-left: 1.5px dotted var(--rule-strong); }
+.tree-way li:last-child::before { background: var(--mark); border-color: color-mix(in oklab, var(--mark) 60%, var(--ink)); color: var(--on-mark); }
+.tree-way strong { font-weight: 600; } .tree-way .row-actions + .row-actions { margin-top: 0.5rem; }
+.tree-ideas { display: grid; gap: 0.1rem; margin-top: 0.35rem; }
+.tree-ideas li > * { display: flex; align-items: center; gap: 0.55rem; min-height: 1.9rem; width: 100%; text-align: left; }
+.tree-ideas li > span { color: var(--ink-2); }
+.tree-ideas button span { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; transition: color var(--t-touch), text-decoration-color var(--t-touch); }
+.tree-ideas button:hover span { color: var(--pen); text-decoration-color: currentColor; }
+.map-sum + .tree-ideas { margin: 0.8rem 0 1.1rem; }
+.tree-left { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; margin-top: 0.3rem; }
+.tree-adding { display: flex; align-items: center; gap: 0.5rem; margin-top: 1rem; color: var(--ink-2); }
+.tree-add { display: flex; align-items: center; gap: 0.5rem; margin-top: 1.8rem; border-bottom: 1.5px solid var(--rule-strong); color: var(--ink-3); transition: border-color var(--t-small); }
+.tree-add:focus-within { border-color: var(--pen); color: var(--pen); }
+.tree-add input { flex: 1; min-width: 0; min-height: 2.6rem; border: 0; background: none; outline: none; color: var(--ink); }
+.tree-add .btn { margin-bottom: 0.4rem; }
+.tree-onwards .map-list { margin-bottom: 0.4rem; } .tree-onwards > .btn { margin-top: 0.6rem; } .tree-onwards .tree-add { margin-top: 0.8rem; }
+.tree-change .tree-onwards { margin-top: 0; } .tree-change .tree-onwards h2 { display: none; }
+.title-menu { display: flex; align-items: center; gap: 0.35rem; font: inherit; letter-spacing: inherit; padding: 0.2rem 0.4rem; margin-left: -0.4rem; border-radius: var(--r-control); text-align: left; } .title-menu:hover { background: var(--hover); }
+.map-title .menu { font: 400 0.9375rem/1.4 var(--sans); letter-spacing: 0; min-width: 16rem; } .map-title .menu-item .muted { margin-left: auto; }
 .tree-change { margin-top: 1.2rem; }
 .tree-more { margin-top: 1.2rem; }
 .tree-change form { display: grid; justify-items: start; gap: 0.6rem; padding-top: 0.3rem; }

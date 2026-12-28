@@ -25,6 +25,8 @@ export interface Topic {
   title: string;
   /** A skill of a tree: a short lecture, and the server knows what goes into it. */
   skill?: SkillRef;
+  /** Where to keep it. */
+  folderId?: string | null;
 }
 
 interface Props {
@@ -56,7 +58,7 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
 
   const begun = useRef(false);
   const start = (student: string, depth: Depth, length: LectureLength) =>
-    moveTo("step", () => build.start({ prompt: topic.prompt || undefined, notes: topic.notes || undefined, title: topic.title || undefined, depth, length: topic.skill ? "short" : length, student, skill: topic.skill }));
+    moveTo("step", () => build.start({ prompt: topic.prompt || undefined, notes: topic.notes || undefined, title: topic.title || undefined, depth, length: topic.skill ? "short" : length, student, skill: topic.skill, folder_id: topic.folderId ?? undefined }));
   useEffect(() => {
     if (begun.current || build.running) return;
     begun.current = true;

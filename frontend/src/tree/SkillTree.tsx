@@ -1,54 +1,62 @@
 // One goal, drawn as a tree: what it rests on, what of that you have, and what to do next. Beside it one panel at a
-// time: the overview, a skill, the questions that find your place, or a test.
+// time: the overview, a skill, the questions that find your place, a test, or practice.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type Health, type Placement, type SkillTreeData, type TreeSkill } from "../api";
-import { IconArrowLeft, IconMore, IconTrash, IconX } from "../components/Icons";
-import { Intake } from "../home/Intake";
-import { useLectureBuild } from "../home/useLectureBuild";
-import { Dot, TIER, type Arrival } from "../map/KnowledgeMap";
+import { api, type Folder, type GoalAhead, type Health, type Placement, type SkillTreeData } from "../api";
+import { IconArrowLeft, IconCheck, IconChevronDown, IconFolder, IconMap, IconMore, IconPencil, IconPlus, IconTrash } from "../components/Icons";
+import { NewTopic, type Start } from "../home/Begin";
+import { MoveTo } from "../home/folders";
+import { Dot, TIER } from "../map/Dot";
 import { QuizItem } from "../study/QuizItem";
-import { list, plural, topicTitle } from "../study/text";
+import { plural } from "../study/text";
 import { Dialog, Menu } from "../ui/controls";
-import { moveTo } from "../ui/motion";
 import { Drawing, skillsHad } from "./Drawing";
-import { SkillTest } from "./SkillTest";
+import { has, lessons, NameIt, SkillActions, SkillPanel, type Arrival, type SkillAct } from "./SkillPanel";
+import { Practice, SkillTest } from "./SkillTest";
 
 const WORTH_ASKING = 4; // unknown skills that make it worth finding someone's place before anything else
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-type Panel = { kind: "tree" } | { kind: "skill" | "test"; id: string } | { kind: "place"; now: Placement | null };
+type Panel = { kind: "tree" } | { kind: "skill" | "test"; id: string } | { kind: "practise"; round: number } | { kind: "place"; now: Placement | null };
+/** What to open with. */
+export interface TreeArrival { skillId: string | null; what: "test" | "practise" | null }
 
-export function SkillTree({ treeId, skillId, health, onLeave, onOpen, onGone }: {
-  treeId: string;
-  /** Arriving from its lecture: test this skill. */
-  skillId: string | null;
-  health: Health | null;
+export function SkillTree({ treeId, at, health, onLeave, onOpen, onStart, onMap, onTree, onGone }: {
+  treeId: string; at: TreeArrival; health: Health | null;
   onLeave: () => void;
   onOpen: (projectId: string, at?: Arrival) => void;
+  onStart: (what: Start) => void;
+  /** To the knowledge map: this tree on it, or one idea. */
+  onMap: (idea?: string) => void;
+  onTree: (treeId: string) => void;
   onGone: () => void;
 }) {
   const [tree, setTree] = useState<SkillTreeData | null>(null);
-  const [panel, setPanel] = useState<Panel>(skillId ? { kind: "test", id: skillId } : { kind: "tree" });
-  const [learning, setLearning] = useState<TreeSkill | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const [others, setOthers] = useState<SkillTreeData[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [panel, setPanel] = useState<Panel>(at.what === "practise" ? { kind: "practise", round: 0 } : at.skillId ? { kind: at.what === "test" ? "test" : "skill", id: at.skillId } : { kind: "tree" });
+  const [dialog, setDialog] = useState<"delete" | "rename" | "new" | "move" | null>(null);
   const [marked, setMarked] = useState(false); // a test just came back: show the whole tree, not only what it rests on
   const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null); // a skill that is finding its place
   const [opened, setOpened] = useState<string[]>([]); // what that test put within reach
-  const build = useLectureBuild();
   const canAsk = health === null || health.llm_configured;
 
   const load = useCallback(() => api.tree(treeId).then(setTree).catch((e) => (e?.missing ? onGone() : setError(message(e)))), [treeId, onGone]);
   useEffect(() => void load(), [load]);
   useEffect(() => {
+    void api.trees().then((all) => setOthers(all.filter((t) => t.tree_id !== treeId))).catch(() => undefined);
+    void api.folders().then(setFolders).catch(() => undefined);
+  }, [treeId]);
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || learning || deleting) return;
+      if (e.key !== "Escape" || dialog) return;
       if (panel.kind === "tree") onLeave();
       else if (panel.kind === "skill") setPanel({ kind: "tree" });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [panel.kind, learning, deleting, onLeave]);
+  }, [panel.kind, dialog, onLeave]);
 
   // The placement questions take a while to write, so they are started as soon as they could be wanted.
   const placement = useRef<Promise<Placement> | null>(null);
@@ -69,19 +77,20 @@ export function SkillTree({ treeId, skillId, health, onLeave, onOpen, onGone }: 
       setError(message(err));
     }
   };
-
-  const learn = (skill: TreeSkill) => moveTo("step", () => {
-    build.reset();
-    setLearning(skill);
-  });
-  if (learning) {
-    return (
-      <Intake
-        topic={{ prompt: "", notes: "", title: learning.name, skill: { tree_id: treeId, skill_id: learning.id } }} ask={false} build={build}
-        onBack={() => { moveTo("home", () => { setLearning(null); build.reset(); }); void load(); }} onOpen={(id) => onOpen(id)}
-      />
-    );
-  }
+  const add = async (name: string) => {
+    setError(null);
+    setPanel({ kind: "tree" });
+    setAdding(name);
+    try {
+      const made = await api.addSkill(treeId, name);
+      setTree(made.tree);
+      setPanel({ kind: "skill", id: made.skill_id });
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setAdding(null);
+    }
+  };
 
   const skill = panel.kind === "skill" || panel.kind === "test" ? tree?.skills.find((s) => s.id === panel.id) : undefined;
   const tested = (after: SkillTreeData) => {
@@ -90,39 +99,65 @@ export function SkillTree({ treeId, skillId, health, onLeave, onOpen, onGone }: 
     setTree(after);
     setMarked(true);
   };
-  const act = { learn, open: onOpen, test: (s: TreeSkill) => { setMarked(false); setPanel({ kind: "test", id: s.id }); }, pick: (id: string) => setPanel({ kind: "skill", id }), canAsk };
+  const home = () => { setPanel({ kind: "tree" }); setMarked(false); };
+  const act: SkillAct = {
+    canAsk, open: onOpen, changed: setTree, practise: () => setPanel({ kind: "practise", round: 0 }),
+    learn: (s) => onStart({ kind: "lecture", topic: { prompt: "", notes: "", title: s.name, skill: { tree_id: treeId, skill_id: s.id } } }),
+    test: (s) => { setMarked(false); setPanel({ kind: "test", id: s.id }); }, pick: (id) => setPanel({ kind: "skill", id }),
+    idea: (id) => onMap(tree?.skills.flatMap((s) => s.ideas ?? []).find((i) => i.on_map === id)?.name),
+  };
+  const busy = panel.kind === "place" || panel.kind === "test" || panel.kind === "practise";
+  const folder = folders.find((f) => f.items.includes(treeId));
   return (
     <div className="map-screen tree-screen">
       <header className="study-head">
         <button type="button" className="icon-btn" aria-label="Back to your topics" title="Back" onClick={onLeave}><IconArrowLeft size={18} /></button>
-        <h1 className="map-title">{tree?.title ?? ""}</h1>
+        <h1 className="map-title">
+          {others.length === 0 ? tree?.title ?? "" : (
+            <Menu label="Your skill trees" icon={<span>{tree?.title ?? ""}</span>} text={<IconChevronDown size={15} />} align="start" className="title-menu">
+              {(close) => others.map((t) => <button key={t.tree_id} type="button" role="menuitem" className="menu-item" onClick={() => { close(); onTree(t.tree_id); }}>{t.title} <span className="muted">{skillsHad(t)} of {t.skills.length}</span></button>)}
+            </Menu>
+          )}
+        </h1>
         <span className="spacer" />
+        <button type="button" className="btn quiet" onClick={() => onMap()} aria-label="On the map"><IconMap size={18} /> <span className="roomy">On the map</span></button>
+        {canAsk && <button type="button" className="btn" onClick={() => setDialog("new")}><IconPlus size={16} /> New</button>}
         <Menu label="More" icon={<IconMore size={18} />}>
-          {(close) => <button type="button" role="menuitem" className="menu-item danger" onClick={() => { close(); setDeleting(true); }}><IconTrash size={16} /> Delete this tree</button>}
+          {(close) => (
+            <>
+              <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); setDialog("rename"); }}><IconPencil size={16} /> Rename</button>
+              <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); setDialog("move"); }}><IconFolder size={16} /> Move to a folder</button>
+              <button type="button" role="menuitem" className="menu-item danger" onClick={() => { close(); setDialog("delete"); }}><IconTrash size={16} /> Delete this tree</button>
+            </>
+          )}
         </Menu>
       </header>
-      <main className={panel.kind === "place" || panel.kind === "test" ? "busy" : undefined}>
+      <main className={busy ? "busy" : undefined}>
         {!tree ? <p className={error ? "map-empty error-text" : "map-empty"}>{error ?? <span className="spinner" />}</p> : (
           <>
             <Drawing
               tree={tree} picked={marked ? null : skill?.id ?? null} asking={panel.kind === "place" ? panel.now?.question?.skill_id ?? null : null}
-              onPick={(id) => panel.kind !== "place" && panel.kind !== "test" && setPanel(id ? { kind: "skill", id } : { kind: "tree" })}
+              onPick={(id) => !busy && setPanel(id ? { kind: "skill", id } : { kind: "tree" })}
             />
-            <aside className="map-side" key={panel.kind + (skill?.id ?? "")}>
-              {panel.kind === "place" ? <Place now={panel.now} treeId={treeId} onTree={setTree} onNow={(now) => setPanel({ kind: "place", now })} onDone={() => setPanel({ kind: "tree" })} />
-                : panel.kind === "test" && skill ? <SkillTest treeId={treeId} skill={skill} opened={opened} onTree={tested} onLearn={() => (skill.project_id ? onOpen(skill.project_id) : learn(skill))} onClose={() => { setPanel(marked ? { kind: "tree" } : { kind: "skill", id: skill.id }); setMarked(false); }} />
-                : skill ? <About skill={skill} tree={tree} act={act} onClose={() => setPanel({ kind: "tree" })} />
-                : <Overview tree={tree} fresh={fresh} act={act} error={error} onPlace={() => void findPlace()} onTree={setTree} />}
+            <aside className="map-side" key={panel.kind + (skill?.id ?? "") + (panel.kind === "practise" ? panel.round : "")}>
+              {panel.kind === "place" ? <Place now={panel.now} treeId={treeId} onTree={setTree} onNow={(now) => setPanel({ kind: "place", now })} onDone={home} />
+                : panel.kind === "practise" ? <Practice tree={tree} onTree={(t) => { setTree(t); setMarked(true); }} onPick={act.pick} onAgain={() => setPanel({ kind: "practise", round: panel.round + 1 })} onClose={home} />
+                : panel.kind === "test" && skill ? <SkillTest treeId={treeId} skill={skill} opened={opened} onTree={tested} onLearn={() => (skill.project_id ? onOpen(skill.project_id) : act.learn(skill))} onClose={() => { setPanel(marked ? { kind: "tree" } : { kind: "skill", id: skill.id }); setMarked(false); }} />
+                : skill ? <SkillPanel skill={skill} tree={tree} act={act} onClose={home} />
+                : <Overview tree={tree} folder={folder} fresh={fresh} adding={adding} act={act} error={error} onPlace={() => void findPlace()} onAdd={(name) => void add(name)} onTree={setTree} />}
             </aside>
           </>
         )}
       </main>
-      {deleting && tree && (
-        <Dialog title={`Delete “${tree.title}”?`} onClose={() => setDeleting(false)}>
+      {dialog === "new" && <NewTopic folders={folders} folderId={folder?.folder_id} tree={tree ?? undefined} onStart={onStart} onAdd={(name) => void add(name)} onClose={() => setDialog(null)} />}
+      {dialog === "rename" && tree && <NameIt title="Rename this tree" name={tree.title} onClose={() => setDialog(null)} onSave={(title) => void api.renameTree(treeId, title).then(setTree).catch((e) => setError(message(e)))} />}
+      {dialog === "move" && tree && <MoveTo itemId={treeId} title={tree.title} folders={folders} onFolders={setFolders} onClose={() => setDialog(null)} />}
+      {dialog === "delete" && tree && (
+        <Dialog title={`Delete “${tree.title}”?`} onClose={() => setDialog(null)}>
           <p>Its tests go with it. Lectures you made from it stay in your topics.</p>
           <div className="dialog-actions">
-            <button type="button" className="btn quiet" data-autofocus onClick={() => setDeleting(false)}>Keep it</button>
-            <button type="button" className="btn danger" onClick={() => { setDeleting(false); void api.deleteTree(treeId).then(onLeave).catch((e) => setError(message(e))); }}>Delete</button>
+            <button type="button" className="btn quiet" data-autofocus onClick={() => setDialog(null)}>Keep it</button>
+            <button type="button" className="btn danger" onClick={() => { setDialog(null); void api.deleteTree(treeId).then(onLeave).catch((e) => setError(message(e))); }}>Delete</button>
           </div>
         </Dialog>
       )}
@@ -130,20 +165,17 @@ export function SkillTree({ treeId, skillId, health, onLeave, onOpen, onGone }: 
   );
 }
 
-interface Act {
-  learn: (s: TreeSkill) => void; open: (projectId: string, at?: Arrival) => void; test: (s: TreeSkill) => void; pick: (id: string) => void; canAsk: boolean;
-}
-
-function Overview({ tree, fresh, act, error, onPlace, onTree }: {
-  tree: SkillTreeData; fresh: boolean; act: Act; error: string | null; onPlace: () => void; onTree: (tree: SkillTreeData) => void;
+function Overview({ tree, folder, fresh, adding, act, error, onPlace, onAdd, onTree }: {
+  tree: SkillTreeData; folder: Folder | undefined; fresh: boolean; adding: string | null; act: SkillAct; error: string | null;
+  onPlace: () => void; onAdd: (name: string) => void; onTree: (tree: SkillTreeData) => void;
 }) {
-  const next = tree.skills.find((s) => s.id === tree.next_id), have = skillsHad(tree);
+  const next = tree.skills.find((s) => s.id === tree.next_id), had = skillsHad(tree), left = tree.skills.length - had, met = tree.skills.some((s) => s.tier !== "new"), there = has(tree.skills[tree.skills.length - 1]) && left === 0;
   return (
     <>
-      <p className="map-sum">
-        {tree.solid === tree.skills.length ? "You got there." : have ? `${have} of ${tree.skills.length} skills.` : `${plural(tree.skills.length, "skill")} to get there.`}
-      </p>
+      <p className="map-sum">{there ? "You got there." : had ? `${had} of ${tree.skills.length} skills.` : `${plural(tree.skills.length, "skill")} to get there.`}</p>
+      {(left > 0 || folder) && <p className="muted tree-left">{left > 0 && `${lessons(left)[0].toUpperCase()}${lessons(left).slice(1)} to go.`}{folder && <span className={`folder-tag f${folder.color}`}><IconFolder size={14} /> {folder.name}</span>}</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
+      {adding && <p className="tree-adding" role="status"><span className="spinner" /> Finding a place for {adding}</p>}
       {fresh && act.canAsk && (
         <section>
           <h2>Know some of this already?</h2>
@@ -151,19 +183,76 @@ function Overview({ tree, fresh, act, error, onPlace, onTree }: {
           <button type="button" className="btn primary" onClick={onPlace}>Find my place</button>
         </section>
       )}
-      {next && (
+      {there && act.canAsk && <Onwards tree={tree} onTree={onTree} />}
+      {next && !there && (
         <section>
           <h2>{fresh ? "Or start with" : "Next:"} <button type="button" className="link" onClick={() => act.pick(next.id)}>{next.name}</button></h2>
           <p className="muted">{next.gist}</p>
-          <Actions skill={next} act={act} quiet={fresh} />
+          <SkillActions skill={next} act={act} quiet={fresh} />
         </section>
       )}
       {!fresh && act.canAsk && tree.unknown > 1 && <button type="button" className="link tree-more" onClick={onPlace}>{tree.placed ? "Go on finding my place" : "Find my place"}</button>}
+      {met && act.canAsk && (
+        <section>
+          <h2>Keep it fresh</h2>
+          <p className="muted">{tree.fading ? `${plural(tree.fading, "skill is", "skills are")} fading. ` : ""}A few questions, mixed across what you have.</p>
+          <button type="button" className={tree.fading && !fresh ? "btn primary" : "btn"} onClick={act.practise}>Practise</button>
+        </section>
+      )}
+      {act.canAsk && !adding && <Add onAdd={onAdd} />}
       <ul className="map-key" aria-label="Key">
         {(["shaky", "growing", "solid"] as const).map((t) => <li key={t}><Dot tier={t} /> {TIER[t]} <b>{tree.skills.filter((s) => s.tier === t).length}</b></li>)}
       </ul>
       {act.canAsk && <Change tree={tree} onTree={onTree} />}
+      {act.canAsk && !there && (
+        <details className="tree-change">
+          <summary>Go past the goal</summary>
+          <Onwards tree={tree} onTree={onTree} />
+        </details>
+      )}
     </>
+  );
+}
+
+/** Anything they want to know that the tree doesn't have. */
+function Add({ onAdd }: { onAdd: (name: string) => void }) {
+  const [text, setText] = useState("");
+  return (
+    <form className="tree-add" onSubmit={(e) => { e.preventDefault(); if (text.trim().length > 1) onAdd(text.trim()); }}>
+      <IconPlus size={16} />
+      <input value={text} maxLength={200} placeholder="Add a skill or a topic" aria-label="Add a skill or a topic" onChange={(e) => setText(e.target.value)} />
+      {text.trim().length > 1 && <button type="submit" className="icon-btn" aria-label="Add it"><IconCheck size={16} /></button>}
+    </form>
+  );
+}
+
+/** Where this goal could lead: three ways on, or one of their own. The tree grows; the old goal becomes a skill on the way. */
+function Onwards({ tree, onTree }: { tree: SkillTreeData; onTree: (tree: SkillTreeData) => void }) {
+  const [ahead, setAhead] = useState<GoalAhead[] | null>(null);
+  const [text, setText] = useState("");
+  const [state, setState] = useState<"open" | "looking" | "growing">("open");
+  const [error, setError] = useState<string | null>(null);
+  const run = async (as: "looking" | "growing", what: () => Promise<void>) => {
+    setState(as);
+    setError(null);
+    await what().catch((e) => setError(message(e)));
+    setState("open");
+  };
+  const grow = (goal: string) => void run("growing", async () => { onTree(await api.extendTree(tree.tree_id, goal)); setAhead(null); setText(""); });
+  if (state === "growing") return <p className="tree-adding" role="status"><span className="spinner" /> Growing towards it</p>;
+  return (
+    <section className="tree-onwards">
+      <h2>Where next?</h2>
+      {ahead ? (
+        <ul className="map-list">{ahead.map((a) => <li key={a.goal}><button type="button" onClick={() => grow(a.goal)}><strong>{a.goal.replace(/\.$/, "")}</strong><span>{a.why}</span></button></li>)}</ul>
+      ) : <button type="button" className="btn" disabled={state === "looking"} onClick={() => void run("looking", async () => setAhead(await api.goalsAhead(tree.tree_id)))}>{state === "looking" ? <><span className="spinner" /> Looking ahead</> : "Suggest three goals"}</button>}
+      <form className="tree-add" onSubmit={(e) => { e.preventDefault(); if (text.trim().length > 2) grow(text.trim()); }}>
+        <IconPlus size={16} />
+        <input value={text} maxLength={400} placeholder="Or a goal of your own" aria-label="A goal of your own" onChange={(e) => setText(e.target.value)} />
+        {text.trim().length > 2 && <button type="submit" className="icon-btn" aria-label="Grow towards it"><IconCheck size={16} /></button>}
+      </form>
+      {error && <p className="error-text" role="alert">{error}</p>}
+    </section>
   );
 }
 
@@ -192,52 +281,6 @@ function Change({ tree, onTree }: { tree: SkillTreeData; onTree: (tree: SkillTre
         <p className="muted small">What you've shown so far is kept.</p>
       </form>
     </details>
-  );
-}
-
-/** What can be done about a skill: at most two things, the likelier one first. */
-function Actions({ skill: s, act, quiet = false }: { skill: TreeSkill; act: Act; quiet?: boolean }) {
-  const main = quiet ? "btn" : "btn primary";
-  return (
-    <div className="row-actions">
-      {s.project_id
-        ? <button type="button" className={s.tier === "solid" ? "btn" : main} onClick={() => act.open(s.project_id!)}>{s.tier === "solid" ? "Open the lecture" : "Carry on"}</button>
-        : act.canAsk && s.tier !== "solid" && <button type="button" className={s.missing.length ? "btn" : main} onClick={() => act.learn(s)}>{s.missing.length ? "Learn it anyway" : "Learn it"}</button>}
-      {act.canAsk && <button type="button" className="btn" onClick={() => act.test(s)}>{s.tier === "solid" ? "Test me again" : s.project_id || s.tier !== "new" ? "Test me" : "I know this"}</button>}
-    </div>
-  );
-}
-
-function About({ skill: s, tree, act, onClose }: { skill: TreeSkill; tree: SkillTreeData; act: Act; onClose: () => void }) {
-  const names = new Map(tree.skills.map((x) => [x.id, x.name]));
-  const link = (id: string) => <button key={id} type="button" className="link" onClick={() => act.pick(id)}>{names.get(id)}</button>;
-  const joined = (ids: string[]) => ids.map((id, i) => <span key={id}>{i > 0 && (i === ids.length - 1 ? " and " : ", ")}{link(id)}</span>);
-  const right = s.test?.grades.filter((g) => g.verdict === "correct").length ?? 0;
-  const why = s.because === "test" ? `${right} of ${s.test?.items.length} right in your last test.`
-    : s.because === "lessons" ? "From your answers in lessons."
-    : s.because === "placement" ? "You got its question right."
-    : s.because === "above" ? `You have ${s.via}, which rests on it.` : null;
-  return (
-    <>
-      <div className="map-about">
-        <h2>{s.name}</h2>
-        <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><IconX size={16} /></button>
-      </div>
-      <p className="tree-gist">{s.gist}</p>
-      {s.tier !== "new" && <p className="map-state"><Dot tier={s.tier} score={s.score} /> <span>{TIER[s.tier]}. {why}</span></p>}
-      {s.missing.length > 0 && s.tier !== "solid" && <p className="tree-needs">Easier after {joined(s.missing)}.</p>}
-      <Actions skill={s} act={act} />
-      {s.concepts.length > 0 && <section><h3>Covers</h3><p>{list(s.concepts)}</p></section>}
-      {s.needs.length > 0 && s.missing.length === 0 && <section><h3>Rests on</h3><p>{joined(s.needs)}</p></section>}
-      {s.met.length > 0 && (
-        <section>
-          <h3>You've met it in</h3>
-          <ul className="map-list">
-            {s.met.map((m) => <li key={m.project_id + m.chapter}><button type="button" onClick={() => act.open(m.project_id, { slide: m.slide })}><strong>{topicTitle(m.topic)}</strong><span>{m.chapter}</span></button></li>)}
-          </ul>
-        </section>
-      )}
-    </>
   );
 }
 

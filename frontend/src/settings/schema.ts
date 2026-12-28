@@ -80,6 +80,9 @@ export interface Settings {
   };
 
   lecture: { length: LectureLength; depth: Depth };
+
+  /** The knowledge map: flat or in 3D, held at one angle or free to turn, with the skill trees on it. */
+  map: { view: "2d" | "3d"; frozen: boolean; trees: boolean };
 }
 
 export const DEFAULTS: Settings = {
@@ -95,6 +98,7 @@ export const DEFAULTS: Settings = {
   },
   look: { theme: "system", ink: "blue", reading: "serif", textSize: "m", calm: false },
   lecture: { length: "medium", depth: "intuition" },
+  map: { view: "3d", frozen: false, trees: true },
 };
 
 export const SPLIT_MIN = 40;
@@ -237,7 +241,7 @@ const within = (value: unknown, min: number, max: number, fallback: number): num
 /** Settings from untrusted JSON: anything missing or out of range falls back to its default. */
 export function sanitize(raw: unknown): Settings {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, any>;
-  const { tutor = {}, quizzes = {}, voice = {}, tools = {}, look = {}, lecture = {} } = r;
+  const { tutor = {}, quizzes = {}, voice = {}, tools = {}, look = {}, lecture = {}, map = {} } = r;
   const d = DEFAULTS;
   const cleanTools = Object.fromEntries(
     Object.entries(d.tools).map(([key, fallback]) => [key, bool(tools?.[key], fallback)]),
@@ -277,6 +281,11 @@ export function sanitize(raw: unknown): Settings {
     lecture: {
       length: oneOf(lecture?.length, ["short", "medium", "long"] as const, d.lecture.length),
       depth: oneOf(lecture?.depth, ["intuition", "implementation", "math"] as const, d.lecture.depth),
+    },
+    map: {
+      view: oneOf(map?.view, ["2d", "3d"] as const, d.map.view),
+      frozen: bool(map?.frozen, d.map.frozen),
+      trees: bool(map?.trees, d.map.trees),
     },
   };
 }

@@ -14,6 +14,8 @@ export interface ProjectSummary {
   mastery_score?: number;
   readiness_score?: number;
   rolling_summary?: string;
+  /** When anything in it last changed. */
+  touched_at?: string | null;
   /** While a deck is being drawn: slides ready, out of total (absent otherwise). */
   building_ready?: number | null;
   building_total?: number | null;
@@ -95,6 +97,7 @@ export interface GenerateRequest {
   student?: string;
   /** Build it for this skill of a tree: the server fills in the topic and what is known of the student. */
   skill?: SkillRef;
+  folder_id?: string;
 }
 
 /** One exchange of the conversation before a lecture is built. */
@@ -191,11 +194,14 @@ export interface DeckQuality {
 /** The knowledge map (backend/knowledge/graph.py). */
 export interface ConceptPlace {
   project_id: string; topic: string; chapter_id: string; chapter: string; slide: number; name: string; score: number; attempts: number;
+  /** The last answer about it. */
+  seen_at?: string | null;
 }
 export interface MapConcept {
   id: string; name: string; places: ConceptPlace[]; score: number; attempts: number; tier: "new" | "shaky" | "growing" | "solid"; mistakes: string[];
   /** What the student got wrong once and has put right. */
   past?: string[];
+  seen_at?: string | null;
 }
 export interface MapLink { a: string; b: string; kind: "builds_on" | "like"; why: string }
 export interface MapTopic { project_id: string; title: string; concepts: string[] }
@@ -210,16 +216,34 @@ export interface TreeSkill {
   needs: string[]; missing: string[];
   level: number; score: number; tier: Tier;
   /** What the tier rests on. "above": the skill named in `via` shows it. */
-  because: "test" | "lessons" | "placement" | "above" | null; via: string | null;
+  because: "test" | "practice" | "lessons" | "placement" | "said" | "above" | null; via: string | null;
   ready: boolean; project_id: string | null;
   met: { project_id: string; topic: string; chapter: string; slide: number }[];
   test: PublicAssignment | null;
+  /** The terms it covers, and what the knowledge map says about each. */
+  ideas?: { name: string; on_map: string | null; score: number; tier: Tier }[];
+  /** Every concept of the map that belongs to it. */
+  on_map?: string[];
+  /** The student says they have it. */
+  waived?: boolean;
+  seen_at?: string | null;
+  /** Theirs, but not used for longer than it stays fresh. */
+  fading?: boolean;
 }
 export interface SkillTreeData {
   tree_id: string; goal: string; title: string; skills: TreeSkill[]; next_id: string | null; solid: number; placed: boolean;
   /** Skills that placement questions could still settle. */
   unknown: number;
+  fading?: number;
+  touched_at?: string;
 }
+/** A goal this tree could lead on to. */
+export interface GoalAhead { goal: string; why: string }
+
+/** Folders for topics and trees (backend/library). `items`: project and tree ids. */
+export interface Folder { folder_id: string; name: string; color: number; items: string[] }
+/** Where loose topics could go: a proposal until it is sent back. `folder_id` null: a folder to make. */
+export interface Pile { name: string; folder_id: string | null; items: string[] }
 export interface PlacementQuestion { skill_id: string; name: string; prompt: string; options: string[]; number: number; at_most: number }
 export interface Placement {
   question: PlacementQuestion | null; answer: { right: boolean; correct: number; why: string } | null; tree: SkillTreeData;
@@ -312,7 +336,7 @@ export interface ItemGrade {
 
 export interface PublicAssignment {
   assignment_id: string;
-  kind: "checkpoint" | "recap" | "quick_check" | "final_exam" | "skill_test";
+  kind: "checkpoint" | "recap" | "quick_check" | "final_exam" | "skill_test" | "practice";
   chapter_id: string | null;
   slide_range?: [number, number] | null; // recap, quick_check: the slides it covers
   title: string;
@@ -429,7 +453,7 @@ const enc = encodeURIComponent;
 export const api = {
   health: () => ask("/api/health").then((r) => json<Health>(r)),
   listProjects: () => ask("/api/projects").then((r) => json<ProjectSummary[]>(r)),
-  uploadProject: (files: File | File[], title?: string) => {
+  uploadProject: (files: File | File[], title?: string, folderId?: string | null) => {
     const form = new FormData();
     const list = Array.isArray(files) ? files : [files];
     if (list.length === 1) {
@@ -438,6 +462,7 @@ export const api = {
       for (const f of list) form.append("files", f);
     }
     if (title?.trim()) form.append("title", title.trim());
+    if (folderId) form.append("folder_id", folderId);
     return ask("/api/projects", { method: "POST", body: form }).then((r) => json<ProjectSummary>(r));
   },
   /** Starts building a lecture deck in the background; poll generationStatus until done or failed. */
@@ -507,7 +532,26 @@ export const api = {
   findConnections: () => fetch("/api/knowledge/refresh", { method: "POST" }).then(json<Knowledge>),
   trees: () => ask("/api/trees").then((r) => json<SkillTreeData[]>(r)),
   tree: (id: string) => ask(`/api/trees/${enc(id)}`).then((r) => json<SkillTreeData>(r)),
-  plantTree: (goal: string) => ask("/api/trees", send("POST", { goal })).then((r) => json<SkillTreeData>(r)),
+  plantTree: (goal: string, folder_id: string | null = null) => ask("/api/trees", send("POST", { goal, folder_id })).then((r) => json<SkillTreeData>(r)),
+  renameTree: (id: string, title: string) => ask(`/api/trees/${enc(id)}`, send("PATCH", { title })).then((r) => json<SkillTreeData>(r)),
+  /** A skill in the student's own words; the server finds its place. */
+  addSkill: (id: string, name: string) => ask(`/api/trees/${enc(id)}/skills`, send("POST", { name })).then((r) => json<{ skill_id: string; tree: SkillTreeData }>(r)),
+  editSkill: (id: string, skillId: string, change: { name?: string; gist?: string; waived?: boolean; project_id?: string }) =>
+    ask(`/api/trees/${enc(id)}/skills/${enc(skillId)}`, send("PATCH", change)).then((r) => json<SkillTreeData>(r)),
+  removeSkill: (id: string, skillId: string) => ask(`/api/trees/${enc(id)}/skills/${enc(skillId)}`, send("DELETE")).then((r) => json<SkillTreeData>(r)),
+  goalsAhead: (id: string) => ask(`/api/trees/${enc(id)}/ahead`, send("POST")).then((r) => json<GoalAhead[]>(r)),
+  extendTree: (id: string, goal: string) => ask(`/api/trees/${enc(id)}/extend`, send("POST", { goal })).then((r) => json<SkillTreeData>(r)),
+  /** A few questions across the skills they have; the open round when there is one. */
+  practice: (id: string) => ask(`/api/trees/${enc(id)}/practice`, send("POST")).then((r) => json<PublicAssignment>(r)),
+  submitPractice: (id: string, assignmentId: string, answers: Record<string, ItemSubmission>) =>
+    ask(`/api/trees/${enc(id)}/practice/${enc(assignmentId)}`, send("POST", { answers })).then((r) => json<{ test: PublicAssignment; tree: SkillTreeData; skills: Record<string, string> }>(r)),
+  folders: () => ask("/api/folders").then((r) => json<Folder[]>(r)),
+  makeFolder: (name: string, items: string[] = []) => ask("/api/folders", send("POST", { name, items })).then((r) => json<Folder[]>(r)),
+  changeFolder: (id: string, change: { name?: string; color?: number }) => ask(`/api/folders/${enc(id)}`, send("PATCH", change)).then((r) => json<Folder[]>(r)),
+  deleteFolder: (id: string) => ask(`/api/folders/${enc(id)}`, send("DELETE")).then((r) => json<Folder[]>(r)),
+  moveTo: (items: string[], folder_id: string | null) => ask("/api/folders/move", send("POST", { items, folder_id })).then((r) => json<Folder[]>(r)),
+  proposeFolders: () => ask("/api/folders/proposal", send("POST")).then((r) => json<Pile[]>(r)),
+  sortIntoFolders: (piles: Pile[]) => ask("/api/folders/sort", send("POST", { piles })).then((r) => json<Folder[]>(r)),
   adjustTree: (id: string, change: string) => ask(`/api/trees/${enc(id)}/adjust`, send("POST", { change })).then((r) => json<SkillTreeData>(r)),
   deleteTree: (id: string) => ask(`/api/trees/${enc(id)}`, send("DELETE")).then(nothing),
   /** The next question that finds where the student stands, written on first use. */

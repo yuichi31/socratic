@@ -196,10 +196,10 @@ class SkillService:
             if mine.status != "open":
                 return mine, False
             _mark(mine, answers, [g.grade for g in graded])
-            for grade in mine.grades:
-                skill = tree.skill(made.skills.get(grade.item_id, ""))
-                if skill is not None and mine.graded_at:
-                    skill.checks = [*skill.checks, Check(at=mine.graded_at, score=grade.score)][-MAX_KEPT_CHECKS:]
+            for skill in tree.skills:  # asked twice in one round: one answer, as good as the two together
+                scores = [g.score for g in mine.grades if made.skills.get(g.item_id) == skill.id]
+                if scores and mine.graded_at:
+                    skill.checks = [*skill.checks, Check(at=mine.graded_at, score=sum(scores) / len(scores))][-MAX_KEPT_CHECKS:]
             return mine, True
 
         tree, (done, first) = self._update(tree_id, store)

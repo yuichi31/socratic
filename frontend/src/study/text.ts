@@ -26,3 +26,14 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 
 /** One, two and three. */
 export const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+
+const DAY_MS = 86_400_000;
+/** How long ago, in the words people use. */
+export function ago(when: string | null | undefined, now = Date.now()): string {
+  const days = when ? Math.floor((now - Date.parse(when)) / DAY_MS) : NaN;
+  if (!(days >= 0)) return "a while ago";
+  if (days < 1) return "today";
+  if (days < 2) return "yesterday";
+  if (days < 14) return `${days} days ago`;
+  return days < 60 ? `${Math.round(days / 7)} weeks ago` : `${Math.round(days / 30)} months ago`;
+}

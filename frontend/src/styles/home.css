@@ -5,7 +5,7 @@
 
 /* Home */
 .home { min-height: 100dvh; background: var(--paper); }
-.home-head { display: flex; align-items: center; gap: 0.35rem; padding: 0.8rem 1.25rem; }
+.home-head { display: flex; align-items: center; gap: 0.35rem; padding: 0.8rem 1.25rem; } .home-head .search { margin-right: 0.6rem; }
 .wordmark { font: 560 1.4375rem/1 var(--serif); letter-spacing: -0.03em; }
 .home-main { width: min(46rem, 100%); margin: 0 auto; padding: clamp(2rem, 11vh, 7rem) 1.25rem 5rem; }
 .home-main h1, .welcome h1 { font: 440 clamp(2.15rem, 5.4vw, 3.375rem)/1.08 var(--serif); letter-spacing: -0.035em; text-wrap: balance; }
@@ -46,6 +46,50 @@
 .topic-copy { display: grid; gap: 0.15rem; min-width: 0; }
 .topic-copy strong { font-weight: 600; line-height: 1.35; }
 .topic-copy .muted { font: var(--aside); }
+.topic[draggable="true"] { cursor: default; } .topic:active { background: var(--paper); }
+.folder-tag { display: inline-flex; align-items: center; gap: 0.3rem; flex: none; padding: 0.15rem 0.55rem 0.15rem 0.4rem; border-radius: 99px; font-size: 0.8125rem; font-weight: 550; color: color-mix(in oklab, var(--folder) 62%, var(--ink)); background: color-mix(in oklab, var(--folder) 15%, var(--paper)); }
+.topic-main > .folder-tag { margin-left: auto; }
+.f0 { --folder: var(--folder-0); } .f1 { --folder: var(--folder-1); } .f2 { --folder: var(--folder-2); } .f3 { --folder: var(--folder-3); } .f4 { --folder: var(--folder-4); } .f5 { --folder: var(--folder-5); }
+
+/* Folders: a back with a tab, papers in it, and a front that opens when something is held over it. */
+.folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1.6rem 1.1rem; padding: 1.7rem 0 0.4rem; }
+.folder { position: relative; display: block; width: 100%; aspect-ratio: 1.42; perspective: 34rem; }
+.folder > span { position: absolute; display: block; }
+.folder-back { inset: 0; border-radius: 4px 10px 10px 10px; background: color-mix(in oklab, var(--folder) 52%, var(--paper)); }
+.folder-back::before { content: ""; position: absolute; left: 0; top: -0.55rem; width: 42%; height: 1.1rem; border-radius: 7px 9px 0 0; background: inherit; }
+.folder-sheet { left: 8%; right: 8%; top: 9%; height: 70%; border-radius: 4px; overflow: hidden; background: var(--paper); box-shadow: 0 0 0 1px color-mix(in oklab, var(--shade) 10%, transparent), 0 2px 5px color-mix(in oklab, var(--shade) 12%, transparent); transition: transform 0.7s var(--ease); }
+.folder-sheet:nth-of-type(2) { transform: rotate(-1.4deg); } .folder-sheet:nth-of-type(3) { transform: translate(4px, 3px) rotate(1.8deg); } .folder-sheet:nth-of-type(4) { transform: translate(-3px, 6px) rotate(-0.6deg); }
+.folder-sheet img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.folder-front { inset: 32% 0 0; display: flex !important; align-items: flex-end; justify-content: space-between; gap: 0.5rem; padding: 0.7rem 0.85rem; border-radius: 6px 6px 10px 10px; text-align: left; transform-origin: 50% 100%; background: linear-gradient(color-mix(in oklab, var(--folder) 34%, var(--paper)), color-mix(in oklab, var(--folder) 27%, var(--paper))); box-shadow: 0 -1px 0 color-mix(in oklab, #fff 55%, transparent) inset, 0 1px 0 color-mix(in oklab, #fff 60%, transparent) inset, 0 -3px 8px -3px color-mix(in oklab, var(--shade) 22%, transparent); transition: transform 0.7s var(--ease); }
+:root[data-theme="dark"] .folder-front { box-shadow: 0 1px 0 color-mix(in oklab, #fff 14%, transparent) inset, 0 -3px 8px -3px #000; }
+.folder-front strong { font: 540 1.125rem/1.2 var(--serif); letter-spacing: -0.015em; overflow-wrap: anywhere; color: color-mix(in oklab, var(--folder) 30%, var(--ink)); }
+.folder-front > span { font-size: 0.875rem; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--folder) 40%, var(--ink)); }
+.folder:hover .folder-front, .folder:focus-visible .folder-front { transform: rotateX(-14deg); }
+.folder:hover .folder-sheet:nth-of-type(2), .folder:focus-visible .folder-sheet:nth-of-type(2) { transform: translateY(-9px) rotate(-3deg); } .folder:hover .folder-sheet:nth-of-type(3) { transform: translate(5px, -6px) rotate(2.6deg); } .folder:hover .folder-sheet:nth-of-type(4) { transform: translate(-3px, 0) rotate(-0.8deg); }
+.folder.over .folder-front { transform: rotateX(-34deg); } .folder.over { outline: 2px dashed var(--folder); outline-offset: 9px; border-radius: 6px; }
+.folder:active .folder-front { transform: rotateX(-4deg); transition-duration: 0.12s; }
+.folder-new { display: flex; align-items: center; justify-content: center; gap: 0.4rem; width: 100%; aspect-ratio: 1.42; border: 1.5px dashed var(--rule-strong); border-radius: 10px; color: var(--ink-2); font-weight: 500; transition: border-color var(--t-touch), color var(--t-touch), background var(--t-small); }
+.folder-new:hover, .folder-new.over { border-color: var(--pen); color: var(--pen); background: var(--pen-wash); }
+.folder-title { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.8rem; }
+.folder-title h1 { display: flex; align-items: center; gap: 0.6rem; margin: 0; min-width: 0; overflow-wrap: anywhere; } .folder-title h1 svg { flex: none; color: color-mix(in oklab, var(--folder) 85%, var(--ink)); fill: color-mix(in oklab, var(--folder) 34%, var(--paper)); }
+.swatches { display: flex; gap: 0.35rem; padding: 0.5rem 0.6rem 0.6rem; }
+.swatches button { width: 1.75rem; height: 1.75rem; border-radius: 50%; background: color-mix(in oklab, var(--folder) 62%, var(--paper)); box-shadow: 0 0 0 2px var(--paper), 0 0 0 2px var(--paper); transition: box-shadow var(--t-touch); }
+.swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
+.folder-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 1.1rem; }
+.folder-chip { min-height: 1.75rem; padding: 0.15rem 0.75rem; border-radius: 99px; font-size: 0.875rem; font-weight: 550; color: color-mix(in oklab, var(--folder) 58%, var(--ink)); background: color-mix(in oklab, var(--folder) 14%, var(--paper)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--folder) 30%, transparent); }
+.folder-chip[aria-pressed="true"] { color: var(--paper); background: color-mix(in oklab, var(--folder) 74%, var(--ink)); }
+.move-list { display: grid; gap: 0.15rem; }
+.move-list button { display: flex; align-items: center; gap: 0.6rem; width: 100%; min-height: 2.6rem; padding: 0.3rem 0.6rem; border-radius: var(--r-control); font-weight: 500; text-align: left; } .move-list button:hover, .move-list button:focus-visible { background: var(--hover); }
+.move-list svg { color: color-mix(in oklab, var(--folder, var(--ink-3)) 85%, var(--ink)); fill: color-mix(in oklab, var(--folder, transparent) 30%, transparent); } .move-list .muted { margin-left: auto; font-weight: 400; }
+.dialog .tree-add { margin-top: 0.8rem; }
+.piles { display: grid; gap: 1.2rem; max-height: min(26rem, 55vh); overflow-y: auto; }
+.piles h3, .piles label { display: flex; align-items: center; gap: 0.5rem; font: 540 1.0625rem/1.3 var(--serif); }
+.piles input { flex: 1; min-width: 0; min-height: 2rem; border: 0; border-bottom: 1px solid transparent; background: none; outline: none; font: inherit; color: var(--ink); } .piles input:hover, .piles input:focus { border-color: var(--rule-strong); }
+.piles ul { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; } .piles li { display: flex; align-items: center; padding-left: 0.7rem; border-radius: 99px; background: var(--hover); font-size: 0.9063rem; } .piles li .icon-btn { min-width: 1.75rem; min-height: 1.75rem; }
+.new-topic { display: grid; gap: 0.8rem; } .new-topic textarea { font-size: 1.0625rem; } .new-topic .small { margin-top: -0.3rem; }
+.new-folder { display: flex; align-items: center; gap: 0.8rem; } .new-folder > span { flex: none; font-weight: 500; }
+.pick-topic { max-height: 22rem; overflow-y: auto; }
+
 .drop {
   position: fixed; inset: 0.75rem; z-index: 90; display: grid; place-items: center; pointer-events: none;
   border: 2px dashed var(--pen); border-radius: var(--r-surface); background: var(--pen-wash); color: var(--pen); font: 560 1.5rem/1 var(--serif);

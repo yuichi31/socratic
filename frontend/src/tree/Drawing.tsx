@@ -3,8 +3,8 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { SkillTreeData, TreeSkill } from "../api";
-import { TIER, ZoomButtons } from "../map/KnowledgeMap";
-import { usePanZoom } from "../ui/usePanZoom";
+import { TIER } from "../map/Dot";
+import { usePanZoom, type PanZoom } from "../ui/usePanZoom";
 import { DOT, grow, LINE, type Branch, type Bud } from "./grow";
 
 const FACE = '500 17px "Schibsted Grotesk Variable"';
@@ -105,7 +105,7 @@ function Limb({ branch: b, from, to, dim }: { branch: Branch; from?: TreeSkill; 
   const stands = b.from === null || has(from);
   const state = stands && has(to) ? "grown" : stands ? "open" : "bare";
   return (
-    <g className={`limb ${state}${to?.tier === "solid" ? " leafy" : ""}${dim ? " dim" : ""}`} style={{ "--row": to?.level ?? 0 } as CSSProperties}>
+    <g className={`limb ${state}${to?.tier === "solid" ? " leafy" : ""}${to?.fading ? " fading" : ""}${dim ? " dim" : ""}`} style={{ "--row": to?.level ?? 0 } as CSSProperties}>
       <path className="way" d={b.line} />
       <path className="wood" d={b.shape} />
       {b.leaves.map((l, i) => (
@@ -114,6 +114,16 @@ function Limb({ branch: b, from, to, dim }: { branch: Branch; from?: TreeSkill; 
         </g>
       ))}
     </g>
+  );
+}
+
+function ZoomButtons({ view }: { view: PanZoom }) {
+  return (
+    <div className="map-tools">
+      <button type="button" className="icon-btn" aria-label="Closer" onClick={() => view.zoom(1.35)}>+</button>
+      <button type="button" className="icon-btn" aria-label="Further away" onClick={() => view.zoom(1 / 1.35)}>−</button>
+      <button type="button" className="link" onClick={view.showAll}>All</button>
+    </div>
   );
 }
 
