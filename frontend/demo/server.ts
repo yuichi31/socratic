@@ -1,12 +1,18 @@
 // Stands in for the Python server inside the page: the same REST routes and WebSocket messages, answered from
 // recorded lessons and, where the page may ask Claude, live (brain.ts).
 
-import type { GenerationStatus, IntakeStep, ProjectDetail, ProjectSummary, PublicAssignment, Rating, ReviewCard } from "../src/api";
+import type { Folder, GenerationStatus, IntakeStep, ProjectDetail, ProjectSummary, PublicAssignment, Rating, ReviewCard } from "../src/api";
 import type { ClientMessage, ServerMessage, TutorMode, TutorStyle } from "../src/protocol";
 import { splitSentences, splitTutorTurn } from "../src/session/transcript";
+import type { SlideSpec } from "../src/slides/types";
+import { type Build, buildLive, buildRecorded, canOpen, failed, type LecturePlan, type LectureRequest, slidesReady } from "./author";
 import { getSample, gradeText, intake, pupilQuiz, pupilSays, quizQuestion, reply, type Turn, type Visit } from "./brain";
 import { BOND, LESSONS, loadCards, loadProjects, mapOf, SPECS, type RecordedTurn } from "./data";
-import { missing, PLANT_OFFLINE, treeApi } from "./trees";
+import written from "./data/backpropagation.json";
+import { allFolders, folderApi, FolderError, setFolders } from "./folders";
+import { MADE } from "./made";
+import { keep, recall } from "./store";
+import { allTrees, type DemoTree, missing, PLANT_OFFLINE, same, setTrees, treeApi } from "./trees";
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -18,8 +24,30 @@ const db = {
   reviewed: new Set<string>(),
   assignments: {} as Record<string, PublicAssignment[]>,
   secrets: {} as Record<string, PublicAssignment>, // graded copies, by assignment id
-  builds: {} as Record<string, { startedAt: number; bond: boolean; opened?: boolean }>,
+  builds: {} as Record<string, { startedAt: number; opened?: boolean }>, // the recorded build about bonds
+  live: {} as Record<string, Build>,
 };
+
+// --- keeping it between visits ---------------------------------------------------------------------------
+
+interface Kept {
+  projects: ProjectDetail[]; reviewed: string[]; assignments: typeof db.assignments; secrets: typeof db.secrets;
+  trees: DemoTree[]; folders: Folder[]; made: Record<string, SlideSpec[]>;
+}
+const save = () => keep((): Kept => ({
+  projects: db.projects, reviewed: [...db.reviewed], assignments: db.assignments, secrets: db.secrets, trees: allTrees(), folders: allFolders(), made: MADE,
+}));
+/** Whether there was something to pick up. */
+export const resumed = (() => {
+  const was = recall<Kept>();
+  if (!was) return false;
+  // A lecture whose build was cut off by a reload can't be finished: nothing is left that is writing it.
+  Object.assign(db, { projects: was.projects.filter((p) => !p.building && !p.pending_slides?.length), reviewed: new Set(was.reviewed), assignments: was.assignments, secrets: was.secrets });
+  setTrees(was.trees);
+  setFolders(was.folders);
+  Object.assign(MADE, was.made);
+  return true;
+})();
 
 const project = (id: string): ProjectDetail => {
   const found = db.projects.find((p) => p.project_id === id);
@@ -90,10 +118,25 @@ function learned(p: ProjectDetail, concept: string, score: number, slide: number
   const chapter = p.syllabus.find((c) => slide >= c.slide_range[0] && slide <= c.slide_range[1]);
   if (!chapter?.concepts?.length) return;
   const idea = chapter.concepts.find((c) => concept && c.name.toLowerCase().includes(concept.toLowerCase())) ?? chapter.concepts.find((c) => c.attempts === 0) ?? chapter.concepts[0];
+  show(idea, score);
+  if (chapter.mastery_status === "not_started") chapter.mastery_status = "in_progress";
+  worked(p);
+}
+function show(idea: { score: number; attempts: number; last_assessed_at?: string | null }, score: number) {
   const pct = Math.round(score * 100);
+  idea.last_assessed_at = new Date().toISOString();
   idea.score = idea.attempts ? Math.round(0.45 * idea.score + 0.55 * pct) : pct;
   idea.attempts += 1;
-  if (chapter.mastery_status === "not_started") chapter.mastery_status = "in_progress";
+}
+/** Something happened in it: it goes to the front of the list. */
+function worked(p: ProjectDetail) {
+  p.touched_at = new Date().toISOString();
+  save();
+}
+/** What a test or practice in a tree showed counts in the skill's lecture too. */
+function tellLecture(projectId: string | undefined, names: string[], score: number) {
+  const p = db.projects.find((x) => x.project_id === projectId);
+  for (const c of p?.syllabus ?? []) for (const idea of c.concepts ?? []) if (names.some((n) => same(n, idea.name))) show(idea, score);
 }
 
 // --- building a lecture --------------------------------------------------------------------------------
@@ -118,19 +161,46 @@ function startOver(p: ProjectDetail) {
   db.assignments[p.project_id] = [];
 }
 
+const ABOUT_BONDS = /bond|yield|interest rate|duration/i;
+
+/** Start a lecture. The recorded ones are used where they fit; any other topic is written live. */
+async function build(id: string, body: { prompt?: string; title?: string; notes?: string; student?: string; depth?: LectureRequest["depth"]; length?: LectureRequest["length"]; skill?: { tree_id: string; skill_id: string }; folder_id?: string | null }) {
+  const asked = `${body.prompt ?? ""} ${body.title ?? ""}`, sampler = await getSample();
+  if (!body.skill && (sampler ? /bond price/i : ABOUT_BONDS).test(asked)) return void (db.builds[id] = { startedAt: Date.now() });
+  const from = body.skill && treeApi.brief(body.skill.tree_id, body.skill.skill_id);
+  const want: LectureRequest = {
+    title: from ? from.title : body.title, prompt: from ? from.prompt : body.prompt ?? "", student: [from?.student, body.student].filter(Boolean).join(" "), notes: body.notes,
+    depth: body.depth ?? "intuition", length: body.length ?? "short",
+  };
+  const on = {
+    changed: save,
+    onPlan(p: ProjectDetail) {
+      db.projects = [p, ...db.projects];
+      if (body.skill) treeApi.attach(body.skill.tree_id, body.skill.skill_id, p.project_id);
+      const folder = body.folder_id ?? (body.skill ? folderApi.of(body.skill.tree_id) : null);
+      if (folder) folderApi.move([p.project_id], folder);
+      save();
+    },
+  };
+  if (body.skill?.skill_id === written.skill && treeApi.isWritten(body.skill.tree_id, body.skill.skill_id) && !db.projects.some((p) => p.project_id === written.skill)) {
+    db.live[id] = buildRecorded(written.skill, written.plan as LecturePlan, written.specs as SlideSpec[], want, on);
+  } else db.live[id] = sampler ? buildLive(sampler, `lecture-${uid()}`, want, on) : failed();
+}
+
 function buildStatus(id: string): GenerationStatus {
-  const build = db.builds[id];
-  if (!build) throw new HttpError(404, "Unknown build.");
-  const t = (Date.now() - build.startedAt) / 1000;
-  const base = { generation_id: id, kind: "deck" as const, error: null, elapsed_s: t, message: "" };
-  if (!build.bond && t > 2) {
-    return { ...base, stage: "failed", done: 0, total: 0, project_id: null, error: "This demo can't draw new lectures. In the app it takes about a minute. Ask about bond prices to see one being built." };
+  const live = db.live[id], bond = db.builds[id];
+  const base = { generation_id: id, kind: "deck" as const, error: null, elapsed_s: (Date.now() - (live ?? bond)?.startedAt) / 1000, message: "" };
+  if (live) {
+    const { project: p } = live, total = p?.total_slides ?? 1;
+    return { ...base, stage: live.stage, error: live.error, done: p ? total - p.pending_slides!.length : 0, total, project_id: p?.project_id ?? null, ready: canOpen(live), ready_slides: slidesReady(live) };
   }
+  if (!bond) throw new HttpError(404, "That lecture was still being written when the page closed. Start it again.");
+  const t = base.elapsed_s;
   if (t < BUILD.plan) return { ...base, stage: "planning", done: 0, total: 1, project_id: null };
   const done = Math.min(BUILD.slides, Math.floor(((t - BUILD.plan) / (BUILD.all - BUILD.plan)) * BUILD.slides));
   const ready = t >= BUILD.firstSlides;
-  if (ready && !build.opened) {
-    build.opened = true;
+  if (ready && !bond.opened) {
+    bond.opened = true;
     startOver(project(BOND));
   }
   return { ...base, stage: "writing", done, total: BUILD.slides, project_id: BOND, ready, ready_slides: ready ? Math.max(3, done) : Math.min(2, done) };
@@ -140,15 +210,16 @@ function buildStatus(id: string): GenerationStatus {
 
 type Handler = (args: string[], query: URLSearchParams, body: any) => unknown;
 const summary = (p: ProjectDetail): ProjectSummary => p;
+const there = () => ({ projects: db.projects, trees: treeApi.list(db.projects) });
 const due = () => db.cards.filter((c) => !db.reviewed.has(c.card_id));
 
 const ROUTES: [string, RegExp, Handler][] = [
   ["GET", /^health$/, () => ({ ok: true, llm_configured: true, speech_configured: false, model_profile: "expensive" })],
-  ["GET", /^projects$/, () => db.projects.map(summary)],
+  ["GET", /^projects$/, () => [...db.projects].sort((a, b) => (b.touched_at ?? "").localeCompare(a.touched_at ?? "")).map(summary)],
   ["POST", /^projects$/, () => { throw new HttpError(503, "The demo can't open your own slides. The app can."); }],
-  ["POST", /^projects\/generate$/, (_a, _q, body) => {
+  ["POST", /^projects\/generate$/, async (_a, _q, body) => {
     const id = `gen_${uid()}`;
-    db.builds[id] = { startedAt: Date.now(), bond: !body.skill && /bond|yield|interest rate|duration/i.test(`${body.prompt ?? ""} ${body.title ?? ""}`) };
+    await build(id, body);
     return { generation_id: id };
   }],
   ["GET", /^generations\/([^/]+)$/, ([id]) => buildStatus(id)],
@@ -167,19 +238,53 @@ const ROUTES: [string, RegExp, Handler][] = [
   }],
   ["GET", /^knowledge$/, () => ({ map: mapOf(db.projects), pending: 0 })],
   ["GET", /^projects\/([^/]+)\/slides\/(\d+)\.json$/, ([id, i]) => {
-    const spec = SPECS[id]?.[Number(i)];
+    const spec = (MADE[id] ?? SPECS[id])?.[Number(i)];
     if (!spec) throw new HttpError(404, "That slide isn't in the demo.");
     return spec;
   }],
   ["GET", /^trees$/, () => treeApi.list(db.projects)],
-  ["POST", /^trees$/, async (_a, _q, body) => { const sampler = await getSample(); if (!sampler) await pause(3800); return treeApi.plant(body.goal, sampler, db.projects); }],
+  ["POST", /^trees$/, async (_a, _q, body) => {
+    const sampler = await getSample();
+    if (!sampler) await pause(3800);
+    const tree = await treeApi.plant(body.goal, sampler, db.projects);
+    if (body.folder_id) folderApi.move([tree.tree_id], body.folder_id);
+    return tree;
+  }],
   ["GET", /^trees\/([^/]+)$/, ([id]) => treeApi.get(id, db.projects)],
   ["DELETE", /^trees\/([^/]+)$/, ([id]) => { treeApi.remove(id); return {}; }],
   ["POST", /^trees\/([^/]+)\/adjust$/, async ([id], _q, body) => treeApi.adjust(id, body.change, await getSample(), db.projects)],
   ["POST", /^trees\/([^/]+)\/placement$/, ([id]) => treeApi.place(id, db.projects)],
   ["POST", /^trees\/([^/]+)\/placement\/([^/]+)$/, async ([id, s], _q, body) => { await pause(250); return treeApi.answer(id, s, body.choice, db.projects); }],
-  ["POST", /^trees\/([^/]+)\/skills\/([^/]+)\/test$/, async ([id, s]) => { await pause(900); return treeApi.test(id, s); }],
-  ["POST", /^trees\/([^/]+)\/skills\/([^/]+)\/test\/([^/]+)$/, async ([id, s], _q, body) => { await pause(700); return treeApi.submit(id, s, body.answers, db.projects); }],
+  ["PATCH", /^trees\/([^/]+)$/, ([id], _q, body) => treeApi.rename(id, body.title, db.projects)],
+  ["POST", /^trees\/([^/]+)\/skills$/, async ([id], _q, body) => treeApi.add(id, body.name, await getSample(), db.projects)],
+  ["PATCH", /^trees\/([^/]+)\/skills\/([^/]+)$/, ([id, s], _q, body) => treeApi.edit(id, s, body, db.projects)],
+  ["DELETE", /^trees\/([^/]+)\/skills\/([^/]+)$/, ([id, s]) => treeApi.drop(id, s, db.projects)],
+  ["POST", /^trees\/([^/]+)\/ahead$/, async ([id]) => { const sampler = await getSample(); if (!sampler) await pause(900); return treeApi.ahead(id, sampler); }],
+  ["POST", /^trees\/([^/]+)\/extend$/, async ([id], _q, body) => treeApi.extend(id, body.goal, await getSample(), db.projects)],
+  ["POST", /^trees\/([^/]+)\/practice$/, async ([id]) => { await pause(700); return treeApi.practise(id, await getSample(), db.projects); }],
+  ["POST", /^trees\/([^/]+)\/practice\/([^/]+)$/, async ([id], _q, body) => {
+    await pause(500);
+    const done = treeApi.submitPractice(id, body.answers, db.projects);
+    for (const [item, skill] of Object.entries(done.skills)) {
+      const s = done.tree.skills.find((x) => x.id === skill);
+      if (s?.project_id) tellLecture(s.project_id, [s.name, ...s.concepts], done.test.grades.find((g) => g.item_id === item)?.score ?? 0);
+    }
+    return { ...done, tree: treeApi.get(id, db.projects) };
+  }],
+  ["POST", /^trees\/([^/]+)\/skills\/([^/]+)\/test$/, async ([id, s]) => { await pause(900); return treeApi.test(id, s, await getSample()); }],
+  ["POST", /^trees\/([^/]+)\/skills\/([^/]+)\/test\/([^/]+)$/, async ([id, s], _q, body) => {
+    await pause(700);
+    const { test, about } = treeApi.submit(id, s, body.answers, db.projects);
+    for (const item of test.items) tellLecture(about.projectId, [item.concept ?? about.name], test.grades.find((g) => g.item_id === item.id)?.score ?? 0);
+    return { test, tree: treeApi.get(id, db.projects) };
+  }],
+  ["GET", /^folders$/, () => folderApi.list(there())],
+  ["POST", /^folders$/, (_a, _q, body) => { folderApi.make(body.name, body.items, body.color); return folderApi.list(there()); }],
+  ["POST", /^folders\/move$/, (_a, _q, body) => { folderApi.move(body.items, body.folder_id); return folderApi.list(there()); }],
+  ["POST", /^folders\/proposal$/, async () => { const sampler = await getSample(); if (!sampler) await pause(900); return folderApi.propose(there(), sampler); }],
+  ["POST", /^folders\/sort$/, (_a, _q, body) => { folderApi.sort(body.piles); return folderApi.list(there()); }],
+  ["PATCH", /^folders\/([^/]+)$/, ([id], _q, body) => { folderApi.change(id, body); return folderApi.list(there()); }],
+  ["DELETE", /^folders\/([^/]+)$/, ([id]) => { folderApi.remove(id); return folderApi.list(there()); }],
   ["GET", /^projects\/([^/]+)$/, ([id]) => ({ ...project(id), skill: treeApi.homeOf(id) })],
   ["PATCH", /^projects\/([^/]+)$/, ([id], _q, body) => Object.assign(project(id), { title: body.title })],
   ["DELETE", /^projects\/([^/]+)$/, ([id]) => { db.projects = db.projects.filter((p) => p.project_id !== id); return {}; }],
@@ -227,9 +332,11 @@ async function handle(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     if (!match) continue;
     try {
       const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
-      return json(await run(match.slice(1).map(decodeURIComponent), url.searchParams, body));
+      const out = await run(match.slice(1).map(decodeURIComponent), url.searchParams, body);
+      if (verb !== "GET") save();
+      return json(out);
     } catch (err) {
-      return json({ detail: err instanceof Error ? err.message : String(err) }, err instanceof HttpError ? err.status : err === missing ? 404 : (err as Error).message === PLANT_OFFLINE ? 503 : 502);
+      return json({ detail: err instanceof Error ? err.message : String(err) }, err instanceof HttpError || err instanceof FolderError ? err.status : err === missing ? 404 : (err as Error).message === PLANT_OFFLINE ? 503 : 502);
     }
   }
   return json({ detail: "The demo leaves this out. The app does it." }, 503);
@@ -282,6 +389,7 @@ class DemoSocket {
     if (m.type === "slide") {
       this.slide = m.index;
       this.project.last_slide_index = m.index;
+      worked(this.project);
       this.misses = 0;
       this.moved = {};
       this.news = "";
@@ -480,7 +588,7 @@ class DemoSocket {
   }
 
   private knobs() {
-    return (SPECS[this.project.project_id]?.[this.slide]?.values ?? []).filter((v) => v.min != null && v.max != null)
+    return ((MADE[this.project.project_id] ?? SPECS[this.project.project_id])?.[this.slide]?.values ?? []).filter((v) => v.min != null && v.max != null)
       .map((v) => ({ id: v.id, label: v.label ?? v.id, min: v.min!, max: v.max!, value: this.moved[v.id] ?? v.value }));
   }
 

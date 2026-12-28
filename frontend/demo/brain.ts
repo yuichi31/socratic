@@ -1,9 +1,9 @@
 // Live replies for the demo, from Claude, with the same teaching rules the app gives its own tutor
 // (backend/agents/directives.py, policy.py). Null when the page can't ask Claude.
 
-import type { IntakeStep, IntakeTurn, ProjectDetail } from "../src/api";
+import type { GoalAhead, IntakeStep, IntakeTurn, Pile, ProjectDetail } from "../src/api";
 import type { Assessment, PupilPaper, TutorStyle } from "../src/protocol";
-import type { DemoSkill } from "./trees";
+import type { Choice, DemoSkill } from "./trees";
 
 export interface Sample {
   (input: string, opts?: { onText?: (u: { text: string }) => void; signal?: AbortSignal; cache?: boolean }): Promise<{ text: string }>;
@@ -132,29 +132,112 @@ export async function gradeText(sampler: Sample, question: string, rubric: strin
 
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
+type PlannedQuestion = { prompt: string; options: string[]; correct: number; why: string };
+type PlannedSkill = { name: string; gist: string; concepts: string[]; needs: string[]; questions: PlannedQuestion[] };
+
+const A_SKILL = "A skill is one thing a person can do after a lesson of 15 minutes. name: 1 to 4 words, as in a textbook's index. gist: what they can then do, at most 10 words, starting with a verb. concepts: the 2 or 3 technical terms it covers.";
+const QUESTIONS = "each a small concrete case that someone with the skill gets right in 30 seconds and someone who only knows the words does not. At most 30 words, 3 options of at most 10 words, exactly one right, its position varied. why: the reason, at most 16 words. Compute every number and check it.";
+const SKILL_JSON = '{"name", "gist", "concepts": string[], "needs": string[], "questions": [{"prompt", "options": string[], "correct": number, "why"}]}';
+const listed = (skills: DemoSkill[]) => skills.map((s) => `- ${s.name}: ${s.gist} (needs: ${s.needs.map((n) => skills.find((x) => x.id === n)?.name ?? n).join(", ") || "nothing"})`).join("\n");
+const usable = (questions: PlannedQuestion[] = []): Choice[] => questions.filter((q) => q.options?.[q.correct] !== undefined);
+
+/** Skills as planned, on top of those there are. Only what is listed before a skill can be needed, so there are no circles. */
+function accept(planned: PlannedSkill[], there: DemoSkill[] = []): DemoSkill[] {
+  const out: DemoSkill[] = [], idOf = new Map(there.map((s) => [s.name.toLowerCase(), s.id]));
+  for (const s of planned) {
+    const id = slug(s.name);
+    if (!id || idOf.has(s.name.toLowerCase()) || [...there, ...out].some((x) => x.id === id)) continue;
+    const questions = usable(s.questions);
+    out.push({
+      id, name: s.name, gist: s.gist, concepts: s.concepts ?? [], needs: [...new Set((s.needs ?? []).flatMap((n) => idOf.get(n.toLowerCase()) ?? []))].slice(0, 3),
+      probe: questions[0] ?? null, questions: questions.slice(1), tests: [],
+    });
+    idOf.set(s.name.toLowerCase(), id);
+  }
+  return out;
+}
+
 /** Plan a goal, with the questions that go with every skill. */
 export async function planTree(sampler: Sample, goal: string, current: DemoSkill[] = [], change = ""): Promise<{ title: string; skills: DemoSkill[] }> {
-  type Planned = { title: string; skills: { name: string; gist: string; concepts: string[]; needs: string[]; questions: { prompt: string; options: string[]; correct: number; why: string }[] }[] };
   const out = (await sampler.json([
     `A student wants to get here: "${goal}". Plan the skill tree that leads there.`,
-    "7 to 11 skills, listed from the ground up. A skill is one thing a person can do after a lesson of 15 minutes. name: 1 to 4 words, as in a textbook's index. gist: what they can then do, at most 10 words, starting with a verb. concepts: the 2 or 3 technical terms it covers. needs: the names of the skills right under it, at most 3; 2 to 4 first skills need nothing. Keep things that don't depend on each other on separate branches. The last skill is the goal itself.",
-    "questions: exactly 3 multiple-choice questions per skill, each a small concrete case that someone with the skill gets right in 30 seconds and someone who only knows the words does not. At most 30 words, 3 options of at most 10 words, exactly one right, its position varied. why: the reason, at most 16 words. Compute every number and check it.",
-    current.length ? `THE TREE THEY HAVE NOW:\n${current.map((s) => `- ${s.name}: ${s.gist} (needs: ${s.needs.join(", ") || "nothing"})`).join("\n")}\nThey ask for this change: "${change}". Change what that asks for and keep the other names as they are.` : "",
-    'Return JSON: {"title": string (the goal in 2 to 5 words), "skills": [{"name", "gist", "concepts": string[], "needs": string[], "questions": [{"prompt", "options": string[], "correct": number, "why"}]}]}',
-  ].filter(Boolean).join("\n\n"), { cache: false })) as Planned;
-  const skills: DemoSkill[] = [], idOf = new Map<string, string>();
-  for (const s of out.skills) {
-    const id = slug(s.name);
-    if (!id || idOf.has(s.name.toLowerCase()) || skills.some((x) => x.id === id)) continue;
-    idOf.set(s.name.toLowerCase(), id);
-    const questions = s.questions.filter((q) => q.options[q.correct] !== undefined);
-    // Only what is listed before it can be needed, so there are no circles.
-    skills.push({ id, name: s.name, gist: s.gist, concepts: s.concepts, needs: s.needs.flatMap((n) => idOf.get(n.toLowerCase()) ?? []).filter((n) => n !== id).slice(0, 3), probe: questions[0] ?? null, questions: questions.slice(1), tests: [] });
-  }
+    `7 to 11 skills, listed from the ground up. ${A_SKILL} needs: the names of the skills right under it, at most 3; 2 to 4 first skills need nothing. Keep things that don't depend on each other on separate branches. The last skill is the goal itself.`,
+    `questions: exactly 3 multiple-choice questions per skill, ${QUESTIONS}`,
+    current.length ? `THE TREE THEY HAVE NOW:\n${listed(current)}\nThey ask for this change: "${change}". Change what that asks for and keep the other names as they are.` : "",
+    `Return JSON: {"title": string (the goal in 2 to 5 words), "skills": [${SKILL_JSON}]}`,
+  ].filter(Boolean).join("\n\n"), { cache: false })) as { title: string; skills: PlannedSkill[] };
+  const skills = accept(out.skills);
   if (skills.length < 4) throw new Error("Claude's plan couldn't be used. Try again.");
   const top = skills[skills.length - 1], needed = new Set(skills.flatMap((s) => s.needs));
   top.needs = [...new Set([...top.needs, ...skills.filter((s) => s !== top && !needed.has(s.id)).map((s) => s.id)])];
   return { title: out.title, skills };
+}
+
+/** One more skill, in the student's words, and what can't be learned without it. */
+export async function placeSkill(sampler: Sample, goal: string, current: DemoSkill[], wanted: string): Promise<{ skill: DemoSkill; before: string[] }> {
+  const out = (await sampler.json([
+    `A student works towards "${goal}" with this skill tree:\n${listed(current)}`,
+    `They want to add: "${wanted}". Write it as one skill of this tree and say where it belongs. ${A_SKILL}`,
+    "needs: the names of the skills above that a lesson on it can't do without, at most 3, only the ones right under it; empty if it can be learned from nothing. before: the names of skills above that can't be learned without it: mostly empty.",
+    `questions: exactly 3 multiple-choice questions, ${QUESTIONS}`,
+    `Return JSON: {"skill": ${SKILL_JSON}, "before": string[]}`,
+  ].join("\n\n"), { cache: false })) as { skill: PlannedSkill; before?: string[] };
+  const [skill] = accept([out.skill], current);
+  if (!skill) throw new Error(`${out.skill.name} is in the tree already.`);
+  return { skill, before: out.before ?? [] };
+}
+
+export async function lookAhead(sampler: Sample, goal: string, current: DemoSkill[]): Promise<GoalAhead[]> {
+  const out = (await sampler.json([
+    `A student set out for "${goal}" and learned this on the way: ${current.map((s) => s.name).join(", ")}.`,
+    "What could they go on to? Give 3 goals that build on it: one that goes deeper, one that puts it to use on something real, one that carries it into a neighbouring field. goal: something they will then be able to do, at most 9 words, starting with a verb. why: what of theirs it builds on, at most 12 words.",
+    'Return JSON: {"goals": [{"goal": string, "why": string}]}',
+  ].join("\n\n"), { cache: false })) as { goals: GoalAhead[] };
+  return out.goals.slice(0, 3);
+}
+
+/** The tree carried on to a goal beyond the one it had. */
+export async function growOn(sampler: Sample, goal: string, current: DemoSkill[], next: string): Promise<{ title: string; skills: DemoSkill[] }> {
+  const out = (await sampler.json([
+    `A student has this skill tree, which leads to "${goal}":\n${listed(current)}`,
+    `Now they want to go on, to: "${next}". Plan the 3 to 6 skills that lead there from what the tree already has, from the ground up. Return only the new ones; the last is the new goal itself. ${A_SKILL} needs: names of skills above or of new ones listed earlier, at most 3, only the ones right under it.`,
+    `questions: exactly 3 multiple-choice questions per skill, ${QUESTIONS}`,
+    `Return JSON: {"title": string (the new goal in 2 to 5 words), "skills": [${SKILL_JSON}]}`,
+  ].join("\n\n"), { cache: false })) as { title: string; skills: PlannedSkill[] };
+  const skills = accept(out.skills, current), top = skills.at(-1);
+  if (!top) throw new Error("Claude's plan couldn't be used. Try again.");
+  const needed = new Set(skills.flatMap((s) => s.needs));
+  top.needs = [...new Set([current.at(-1)!.id, ...top.needs, ...skills.filter((s) => s !== top && !needed.has(s.id)).map((s) => s.id)])];
+  return { title: out.title, skills };
+}
+
+/** New questions about skills there are, by skill id. */
+export async function writeQuestions(sampler: Sample, goal: string, skills: DemoSkill[], each: number, seen: string[]): Promise<Record<string, Choice[]>> {
+  const out = (await sampler.json([
+    `A student on the way to "${goal}" is asked to use what they learned. Write exactly ${each} multiple-choice questions for each of these skills, ${QUESTIONS} Don't name the skill.`,
+    skills.map((s) => `- ${s.id}: ${s.name}. ${s.gist} (covers: ${s.concepts.join(", ")})`).join("\n"),
+    seen.length ? `They have seen these, so ask something else:\n${seen.slice(-12).map((q) => `- ${q}`).join("\n")}` : "",
+    'Return JSON: {"questions": [{"skill": string (the key before the colon), "prompt", "options": string[], "correct": number, "why"}]}',
+  ].filter(Boolean).join("\n\n"), { cache: false })) as { questions: (PlannedQuestion & { skill: string })[] };
+  const by: Record<string, Choice[]> = {};
+  for (const { skill, ...q } of out.questions) if (usable([q]).length) (by[skill] ??= []).push(q);
+  return by;
+}
+
+/** Where loose topics could go (backend/library/sorter.py). */
+export async function sortTopics(sampler: Sample, loose: { id: string; title: string; about: string }[], folders: { folder_id: string; name: string }[]): Promise<Pile[]> {
+  const out = (await sampler.json([
+    `A student wants these study topics sorted into folders:\n${loose.map((x, i) => `${i + 1}. ${x.title}${x.about ? ` (${x.about})` : ""}`).join("\n")}`,
+    folders.length ? `Folders they have. Use one of these, with its exact name, wherever a topic belongs there: ${folders.map((f) => f.name).join(", ")}` : "",
+    "Name folders by subject, as a school or a bookshop would: Maths, Finance, Machine learning, Biology. 1 or 2 words. At most 5 new ones, broad enough that later topics fit too. Every number goes in exactly one folder.",
+    'Return JSON: {"folders": [{"name": string, "numbers": number[]}]}',
+  ].filter(Boolean).join("\n\n"), { cache: false })) as { folders: { name: string; numbers: number[] }[] };
+  const placed = new Set<number>();
+  return out.folders.flatMap((f) => {
+    const numbers = f.numbers.filter((n) => loose[n - 1] && !placed.has(n) && placed.add(n));
+    const old = folders.find((x) => x.name.toLowerCase() === f.name.toLowerCase());
+    return numbers.length ? [{ name: old?.name ?? f.name, folder_id: old?.folder_id ?? null, items: numbers.map((n) => loose[n - 1].id) }] : [];
+  });
 }
 
 // --- the pupil (backend/agents/pupil.py) ------------------------------------------------------------------
@@ -185,5 +268,5 @@ export async function pupilQuiz(sampler: Sample, topic: string, visit: Visit, sl
   ].join("\n\n"), { cache: false })) as { answers: PupilPaper["answers"] };
   for (const answer of out.answers) if (!answer.heard?.trim()) answer.verdict = "incorrect"; // right or not, the teaching didn't do it
   const worth = { correct: 1, partial: 0.5, incorrect: 0 };
-  return { concept: visit.concept, belief: visit.belief, changed: out.answers[0]?.verdict === "correct", answers: out.answers, score: out.answers.reduce((n, a) => n + (worth[a.verdict] ?? 0), 0) / out.answers.length };
+  return { concept: visit.concept, belief: visit.belief, changed: out.answers[0]?.verdict !== "incorrect", answers: out.answers, score: out.answers.reduce((n, a) => n + (worth[a.verdict] ?? 0), 0) / out.answers.length };
 }

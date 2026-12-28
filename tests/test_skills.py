@@ -173,6 +173,14 @@ def test_a_lecture_made_for_a_skill_is_solid_once_most_of_it_was_asked_about():
     assert _views(tree)[1]["Loss"].project_id is None  # deleted since
 
 
+def test_a_new_lecture_proves_nothing_until_something_in_it_was_answered():
+    """It shares an idea with another topic that went well; that alone must not mark its skill as under way."""
+    tree = _tree()
+    tree.skill("loss").project_id = "l"
+    other, new = _topic("o", {"dot product": 0.95}), _topic("l", {"dot product": -1, "loss surface": -1})
+    assert _views(tree, other, new)[1]["Loss"].tier == "new"
+
+
 # --- practice and fading ---
 
 NOW = datetime(2026, 6, 1, tzinfo=timezone.utc)

@@ -1,6 +1,7 @@
 // The demo's entry: put the stand-in server in place, then start the real app.
 
-import { installDemoServer } from "./server";
+import { installDemoServer, resumed } from "./server";
+import { startOver } from "./store";
 import "./demo.css";
 
 installDemoServer();
@@ -25,11 +26,15 @@ document.addEventListener("click", (e) => {
 const badge = document.createElement("p");
 badge.className = "demo-badge";
 badge.innerHTML = "<strong>Demo.</strong> Recorded lessons. What you type is answered live, by Claude. ";
-const close = document.createElement("button");
-close.type = "button";
-close.textContent = "Hide";
-close.onclick = () => badge.remove();
-badge.append(close);
+const button = (text: string, does: () => void) => {
+  const made = document.createElement("button");
+  made.type = "button";
+  made.textContent = text;
+  made.onclick = does;
+  badge.append(made, " ");
+};
+if (resumed) button("Start over", startOver);
+button("Hide", () => badge.remove());
 document.body.append(badge);
 const placeBadge = () => badge.toggleAttribute("hidden", location.hash.length > 1); // it would cover the slide's controls
 window.addEventListener("hashchange", placeBadge);

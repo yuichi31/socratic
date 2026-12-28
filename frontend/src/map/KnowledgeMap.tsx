@@ -17,11 +17,13 @@ const NONE: never[] = [];
 
 export interface MapPlace { kind: "idea" | "tree" | "topic" | "folder"; id: string }
 
-export function KnowledgeMap({ at, health, onLeave, onOpen, onTree, onStart }: {
+export function KnowledgeMap({ at, health, onLeave, onLook, onOpen, onTree, onStart }: {
   /** Arriving to see something in particular. */
   at: MapPlace | null;
   health: Health | null;
   onLeave: () => void;
+  /** What is picked now, for the address. */
+  onLook: (place: MapPlace | null) => void;
   onOpen: (projectId: string, at?: Arrival) => void;
   /** Open a tree, on one of its skills, or on a test of it. */
   onTree: (treeId: string, skillId?: string, what?: "test" | "practise") => void;
@@ -87,8 +89,9 @@ export function KnowledgeMap({ at, health, onLeave, onOpen, onTree, onStart }: {
   // Arriving from a lesson, a tree or a folder: straight to what was asked for, once it is there.
   const [met, setMet] = useState(false);
   useEffect(() => {
-    if (met || !at || !map || trees === null) return;
+    if (met || !map || trees === null) return;
     setMet(true);
+    if (!at) return;
     if (at.kind === "folder") return setOnly(at.id);
     const name = at.id.toLowerCase(), key = at.kind === "idea" ? map.concepts.find((c) => c.name.toLowerCase() === name || c.places.some((p) => p.name.toLowerCase() === name))?.id : at.id;
     if (!key) return;
@@ -98,6 +101,10 @@ export function KnowledgeMap({ at, health, onLeave, onOpen, onTree, onStart }: {
 
   const [treeId, skillId] = picked?.includes("/") ? picked.split("/") : [picked, undefined];
   const concept = picked ? byId.get(picked) : undefined, topic = map?.topics.find((t) => t.project_id === picked), tree = shown.find((t) => t.tree_id === treeId), skill = tree?.skills.find((s) => s.id === skillId);
+  const kind = concept ? "idea" : topic ? "topic" : tree ? "tree" : only ? "folder" : null, id = concept?.name ?? (picked && kind !== "folder" ? picked : only);
+  useEffect(() => {
+    if (met) onLook(kind && id ? { kind, id } : null);
+  }, [met, kind, id, onLook]);
   const found = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q || !map) return null;

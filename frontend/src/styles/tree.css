@@ -92,7 +92,7 @@ svg.tree.rising .limb, svg.tree.rising .skill { --at: calc(0.35s + var(--row) * 
 .map-title .menu { font: 400 0.9375rem/1.4 var(--sans); letter-spacing: 0; min-width: 16rem; } .map-title .menu-item .muted { margin-left: auto; }
 .tree-change { margin-top: 1.2rem; }
 .tree-more { margin-top: 1.2rem; }
-.tree-change form { display: grid; justify-items: start; gap: 0.6rem; padding-top: 0.3rem; }
+.tree-change > form { display: grid; justify-items: start; gap: 0.6rem; padding-top: 0.3rem; }
 .tree-quiz { display: grid; justify-items: stretch; gap: 0.9rem; font: 400 0.9688rem/1.45 var(--sans); animation: rise var(--t-enter) var(--ease) backwards; }
 .tree-quiz > .link { justify-self: start; }
 .tree-quiz.graded { margin-top: 1.6rem; padding-top: 1.4rem; border-top: 1px solid var(--rule); }

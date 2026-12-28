@@ -21,9 +21,14 @@ type Panel = { kind: "tree" } | { kind: "skill" | "test"; id: string } | { kind:
 /** What to open with. */
 export interface TreeArrival { skillId: string | null; what: "test" | "practise" | null }
 
-export function SkillTree({ treeId, at, health, onLeave, onOpen, onStart, onMap, onTree, onGone }: {
+const opening = (at: TreeArrival): Panel =>
+  at.what === "practise" ? { kind: "practise", round: 0 } : at.skillId ? { kind: at.what === "test" ? "test" : "skill", id: at.skillId } : { kind: "tree" };
+
+export function SkillTree({ treeId, at, health, onLeave, onLook, onOpen, onStart, onMap, onTree, onGone }: {
   treeId: string; at: TreeArrival; health: Health | null;
   onLeave: () => void;
+  /** Which skill is open now, for the address. */
+  onLook: (treeId: string, skillId: string | null) => void;
   onOpen: (projectId: string, at?: Arrival) => void;
   onStart: (what: Start) => void;
   /** To the knowledge map: this tree on it, or one idea. */
@@ -34,7 +39,7 @@ export function SkillTree({ treeId, at, health, onLeave, onOpen, onStart, onMap,
   const [tree, setTree] = useState<SkillTreeData | null>(null);
   const [others, setOthers] = useState<SkillTreeData[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
-  const [panel, setPanel] = useState<Panel>(at.what === "practise" ? { kind: "practise", round: 0 } : at.skillId ? { kind: at.what === "test" ? "test" : "skill", id: at.skillId } : { kind: "tree" });
+  const [panel, setPanel] = useState<Panel>(() => opening(at));
   const [dialog, setDialog] = useState<"delete" | "rename" | "new" | "move" | null>(null);
   const [marked, setMarked] = useState(false); // a test just came back: show the whole tree, not only what it rests on
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +53,19 @@ export function SkillTree({ treeId, at, health, onLeave, onOpen, onStart, onMap,
     void api.trees().then((all) => setOthers(all.filter((t) => t.tree_id !== treeId))).catch(() => undefined);
     void api.folders().then(setFolders).catch(() => undefined);
   }, [treeId]);
+  const open = panel.kind === "skill" || panel.kind === "test" ? panel.id : null;
+  const told = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (told.current === open) return;
+    told.current = open;
+    onLook(treeId, open);
+  }, [open, treeId, onLook]);
+  useEffect(() => {
+    if (at.skillId === told.current && !at.what) return;
+    told.current = at.skillId; // the address was changed from outside
+    setPanel(opening(at));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the address says something else
+  }, [at.skillId, at.what]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || dialog) return;

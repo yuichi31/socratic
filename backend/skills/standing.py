@@ -191,9 +191,11 @@ def read_tree(tree: SkillTree, knowledge: KnowledgeMap, now: Optional[datetime] 
     now = now or datetime.now(timezone.utc)
     index = _index(knowledge)
     lecture: dict[str, list[Concept]] = defaultdict(list)
+    answered: set[str] = set()  # lectures in which something was asked: until then, what they share with others proves nothing
     for concept in knowledge.concepts:
         for pid in {p.project_id for p in concept.places}:
             lecture[pid].append(concept)
+        answered.update(p.project_id for p in concept.places if p.attempts)
     topics = {t.project_id for t in knowledge.topics}
 
     needs = {s.id: s.needs for s in tree.skills}
@@ -203,7 +205,7 @@ def read_tree(tree: SkillTree, knowledge: KnowledgeMap, now: Optional[datetime] 
     for s in tree.skills:
         known = [_known_as(term, index) for term in s.concepts]
         mine = s.project_id if s.project_id in topics else None
-        ideas = lecture[mine] if mine and any(c.attempts for c in lecture[mine]) else known
+        ideas = lecture[mine] if mine in answered else known
         score, tier, because = _with_practice(s, _own(s, ideas))
         seen_at, until[s.id] = _stays_until(s, ideas)
         met: dict[tuple[str, str], Met] = {}

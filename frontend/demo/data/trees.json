@@ -659,5 +659,19 @@
     }
    ]
   }
+ ],
+ "ahead": [
+  {
+   "goal": "Fine-tune a language model on your own notes",
+   "why": "Your training loop, with a model that starts out able"
+  },
+  {
+   "goal": "Serve a model fast and cheaply",
+   "why": "Attention and sampling decide where the time goes"
+  },
+  {
+   "goal": "Build a transformer that captions pictures",
+   "why": "The same blocks, with image patches as tokens"
+  }
  ]
 }

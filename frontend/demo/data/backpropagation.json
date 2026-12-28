@@ -1,0 +1,634 @@
+{
+ "skill": "backpropagation",
+ "plan": {
+  "title": "Backpropagation",
+  "short_title": "Backpropagation",
+  "audience": "Someone training their first small language model who knows the chain rule.",
+  "big_idea": "Work out the error once going forward, then carry its slope backwards; every weight's gradient is a product of slopes along the way.",
+  "why": "A small GPT has millions of weights. Training needs to know, for every one of them, which way to move and how much it matters. Backpropagation answers that in a single pass back.",
+  "hook": "Your model guessed 3 and the answer was 5. It has 2 weights. Which one is to blame, and by how much?",
+  "prerequisites": [
+   {
+    "concept": "Chain rule",
+    "why_needed": "Every step back is one use of it.",
+    "refresher": "When a change passes through 2 steps, the slopes of the steps multiply.",
+    "check_question": "One step doubles a change and the next one triples it. What does a change of 1 become?"
+   }
+  ],
+  "objectives": [
+   "Read a gradient as the slope of the error",
+   "Carry an error back through 2 weights by hand",
+   "Say why one pass back is enough for millions of weights"
+  ],
+  "chapters": [
+   {
+    "title": "What a gradient tells you",
+    "why": "Before the error can be shared out, you need to know what a share is.",
+    "objectives": [
+     "Read a gradient as the slope of the error"
+    ],
+    "misconceptions": [
+     "A gradient is the value the weight should be set to"
+    ],
+    "key_concepts": [
+     "Gradient",
+     "Forward pass"
+    ]
+   },
+   {
+    "title": "Sending the error back",
+    "why": "The slopes multiply on the way back, and nothing is worked out twice.",
+    "objectives": [
+     "Carry an error back through 2 weights by hand",
+     "Say why one pass back is enough for millions of weights"
+    ],
+    "misconceptions": [
+     "The weight closest to the error always gets the most blame"
+    ],
+    "key_concepts": [
+     "Backpropagation",
+     "Vanishing gradient"
+    ]
+   }
+  ],
+  "slides": [
+   {
+    "chapter": 1,
+    "role": "title",
+    "headline": "Backpropagation sends the error back to every weight",
+    "figure": "flow",
+    "visual": "",
+    "content": [],
+    "ask": ""
+   },
+   {
+    "chapter": 1,
+    "role": "intro",
+    "headline": "A gradient is how steeply the error answers a weight",
+    "figure": "plot",
+    "visual": "",
+    "content": [],
+    "ask": "At the bottom of the curve, what is the gradient?"
+   },
+   {
+    "chapter": 1,
+    "role": "concept",
+    "headline": "The pass forward keeps every number it makes",
+    "figure": "flow",
+    "visual": "",
+    "content": [],
+    "ask": "The guess is too low. Which of the 2 weights should change more?"
+   },
+   {
+    "chapter": 2,
+    "role": "mechanism",
+    "headline": "Going back, each step multiplies by its own slope",
+    "figure": "steps",
+    "visual": "",
+    "content": [],
+    "ask": "Weight b needs only the first line and one more number. Which number?"
+   },
+   {
+    "chapter": 2,
+    "role": "comparison",
+    "headline": "One pass back is enough for all the weights",
+    "figure": "plot",
+    "visual": "",
+    "content": [],
+    "ask": "What does going back reuse that nudging works out again each time?"
+   },
+   {
+    "chapter": 2,
+    "role": "concept",
+    "headline": "Small slopes in a row make the signal fade",
+    "figure": "plot",
+    "visual": "",
+    "content": [],
+    "ask": "Which slope per layer would keep the signal just as strong all the way?"
+   },
+   {
+    "chapter": 2,
+    "role": "misconception",
+    "headline": "Being close to the error doesn't mean more blame",
+    "figure": "versus",
+    "visual": "",
+    "content": [],
+    "ask": "What would have to change for weight b to get more blame than weight a?"
+   },
+   {
+    "chapter": 2,
+    "role": "summary",
+    "headline": "What to keep about backpropagation",
+    "figure": "points",
+    "visual": "",
+    "content": [],
+    "ask": ""
+   },
+   {
+    "chapter": 2,
+    "role": "practice",
+    "headline": "Now work it out yourself",
+    "figure": "points",
+    "visual": "",
+    "content": [],
+    "ask": ""
+   }
+  ]
+ },
+ "specs": [
+  {
+   "kind": "title",
+   "headline": "Backpropagation sends the error back to every weight",
+   "lede": "One pass forward, one pass back, and each weight knows its share.",
+   "figure": {
+    "type": "flow",
+    "nodes": [
+     {
+      "id": "x",
+      "label": "Input"
+     },
+     {
+      "id": "h",
+      "label": "Hidden"
+     },
+     {
+      "id": "y",
+      "label": "Guess"
+     },
+     {
+      "id": "e",
+      "label": "Error",
+      "tone": "red",
+      "shape": "round"
+     }
+    ],
+    "edges": [
+     {
+      "from": "x",
+      "to": "h"
+     },
+     {
+      "from": "h",
+      "to": "y"
+     },
+     {
+      "from": "y",
+      "to": "e"
+     }
+    ],
+    "direction": "across"
+   }
+  },
+  {
+   "kind": "content",
+   "headline": "A gradient is how steeply the error answers a weight",
+   "figure": {
+    "type": "plot",
+    "x": {
+     "label": "Weight a",
+     "min": 0,
+     "max": 1.5,
+     "format": "0.0"
+    },
+    "y": {
+     "label": "Error",
+     "min": 0,
+     "format": "0"
+    },
+    "curves": [
+     {
+      "name": "Error",
+      "f": "(b*x*x0-t)^2"
+     }
+    ],
+    "points": [
+     {
+      "x": "a",
+      "label": "slope <<da|0>>",
+      "tone": "red",
+      "drop": true
+     }
+    ]
+   },
+   "notes": [
+    "A slope of <<da|0>>: turn the weight up by 0.01 and the error changes by about <<da*0.01|0.00>>."
+   ],
+   "ask": "At the bottom of the curve, what is the gradient?",
+   "values": [
+    {
+     "id": "a",
+     "label": "Weight a",
+     "value": 0.5,
+     "min": 0,
+     "max": 1.5,
+     "step": 0.05,
+     "format": "0.00"
+    },
+    {
+     "id": "b",
+     "label": "Weight b",
+     "value": 3,
+     "format": "0.0"
+    },
+    {
+     "id": "x0",
+     "label": "Input",
+     "value": 2,
+     "format": "0"
+    },
+    {
+     "id": "t",
+     "label": "Target",
+     "value": 5,
+     "format": "0"
+    }
+   ],
+   "formulas": [
+    "h = a*x0",
+    "y = b*h",
+    "err = (y-t)^2",
+    "dy = 2*(y-t)",
+    "dh = dy*b",
+    "da = dh*x0",
+    "db = dy*h"
+   ]
+  },
+  {
+   "kind": "content",
+   "headline": "The pass forward keeps every number it makes",
+   "figure": {
+    "type": "flow",
+    "nodes": [
+     {
+      "id": "x",
+      "label": "Input",
+      "sub": "<<x0|0>>"
+     },
+     {
+      "id": "h",
+      "label": "Hidden",
+      "sub": "<<h|0.0>>"
+     },
+     {
+      "id": "y",
+      "label": "Guess",
+      "sub": "<<y|0.0>>"
+     },
+     {
+      "id": "e",
+      "label": "Error",
+      "sub": "<<err|0.0>>",
+      "tone": "red",
+      "shape": "round"
+     },
+     {
+      "id": "t",
+      "label": "Target",
+      "sub": "<<t|0>>",
+      "shape": "store"
+     }
+    ],
+    "edges": [
+     {
+      "from": "x",
+      "to": "h",
+      "label": "× <<a|0.00>>"
+     },
+     {
+      "from": "h",
+      "to": "y",
+      "label": "× <<b|0.0>>"
+     },
+     {
+      "from": "y",
+      "to": "e"
+     },
+     {
+      "from": "t",
+      "to": "e",
+      "dashed": true
+     }
+    ],
+    "direction": "across"
+   },
+   "notes": [
+    "The way back needs these numbers, so they stay in memory until it is done."
+   ],
+   "ask": "The guess is too low. Which of the 2 weights should change more?",
+   "values": [
+    {
+     "id": "a",
+     "label": "Weight a",
+     "value": 0.5,
+     "min": 0,
+     "max": 1.5,
+     "step": 0.05,
+     "format": "0.00"
+    },
+    {
+     "id": "b",
+     "label": "Weight b",
+     "value": 3,
+     "min": 0.5,
+     "max": 4,
+     "step": 0.5,
+     "format": "0.0"
+    },
+    {
+     "id": "x0",
+     "label": "Input",
+     "value": 2,
+     "format": "0"
+    },
+    {
+     "id": "t",
+     "label": "Target",
+     "value": 5,
+     "format": "0"
+    }
+   ],
+   "formulas": [
+    "h = a*x0",
+    "y = b*h",
+    "err = (y-t)^2",
+    "dy = 2*(y-t)",
+    "dh = dy*b",
+    "da = dh*x0",
+    "db = dy*h"
+   ]
+  },
+  {
+   "kind": "content",
+   "headline": "Going back, each step multiplies by its own slope",
+   "figure": {
+    "type": "steps",
+    "steps": [
+     {
+      "say": "From the error to the guess",
+      "tex": "2\\,(y - 5)",
+      "out": "<<dy|0.0>>"
+     },
+     {
+      "say": "On to the hidden value: times weight b",
+      "tex": "\\times <<b|0.0>>",
+      "out": "<<dh|0.0>>"
+     },
+     {
+      "say": "On to weight a: times the input",
+      "tex": "\\times <<x0|0>>",
+      "out": "==<<da|0.0>>=="
+     }
+    ]
+   },
+   "notes": [
+    "This is the chain rule, started from the end. Each line reuses the one above it."
+   ],
+   "ask": "Weight b needs only the first line and one more number. Which number?",
+   "values": [
+    {
+     "id": "a",
+     "label": "Weight a",
+     "value": 0.5,
+     "min": 0,
+     "max": 1.5,
+     "step": 0.05,
+     "format": "0.00"
+    },
+    {
+     "id": "b",
+     "label": "Weight b",
+     "value": 3,
+     "min": 0.5,
+     "max": 4,
+     "step": 0.5,
+     "format": "0.0"
+    },
+    {
+     "id": "x0",
+     "label": "Input",
+     "value": 2,
+     "format": "0"
+    },
+    {
+     "id": "t",
+     "label": "Target",
+     "value": 5,
+     "format": "0"
+    }
+   ],
+   "formulas": [
+    "h = a*x0",
+    "y = b*h",
+    "err = (y-t)^2",
+    "dy = 2*(y-t)",
+    "dh = dy*b",
+    "da = dh*x0",
+    "db = dy*h"
+   ]
+  },
+  {
+   "kind": "content",
+   "headline": "One pass back is enough for all the weights",
+   "figure": {
+    "type": "plot",
+    "x": {
+     "label": "Weights in the model",
+     "min": 1,
+     "max": 1000,
+     "format": "0"
+    },
+    "y": {
+     "label": "Passes through the model",
+     "min": 0,
+     "format": "0"
+    },
+    "curves": [
+     {
+      "name": "Nudge each one",
+      "f": "x+1",
+      "tone": "red"
+     },
+     {
+      "name": "Go back once",
+      "f": "2",
+      "tone": "green"
+     }
+    ],
+    "points": [
+     {
+      "x": "n",
+      "label": "<<n|0>> weights: <<n+1|0>> passes",
+      "tone": "red",
+      "drop": true
+     }
+    ]
+   },
+   "notes": [
+    "The smallest GPT-2 has 124 million weights. Nudging them one at a time would never end."
+   ],
+   "ask": "What does going back reuse that nudging works out again each time?",
+   "values": [
+    {
+     "id": "n",
+     "label": "Weights",
+     "value": 600,
+     "min": 50,
+     "max": 1000,
+     "step": 50,
+     "format": "0"
+    }
+   ]
+  },
+  {
+   "kind": "content",
+   "headline": "Small slopes in a row make the signal fade",
+   "figure": {
+    "type": "plot",
+    "x": {
+     "label": "Layers back from the error",
+     "min": 0,
+     "max": 12,
+     "format": "0"
+    },
+    "y": {
+     "label": "Signal left",
+     "min": 0,
+     "max": 100,
+     "format": "0%"
+    },
+    "curves": [
+     {
+      "name": "Signal",
+      "f": "100*s^x"
+     }
+    ],
+    "points": [
+     {
+      "x": "k",
+      "label": "<<k|0>> layers back: <<100*s^k|0.0%>>",
+      "tone": "red",
+      "drop": true
+     }
+    ]
+   },
+   "notes": [
+    "Every layer multiplies by its slope. Below 1, the first layers hear almost nothing: a **vanishing gradient**."
+   ],
+   "ask": "Which slope per layer would keep the signal just as strong all the way?",
+   "values": [
+    {
+     "id": "s",
+     "label": "Slope per layer",
+     "value": 0.6,
+     "min": 0.2,
+     "max": 1,
+     "step": 0.05,
+     "format": "0.00"
+    },
+    {
+     "id": "k",
+     "label": "Layers back",
+     "value": 4,
+     "min": 0,
+     "max": 12,
+     "step": 1,
+     "format": "0"
+    }
+   ]
+  },
+  {
+   "kind": "content",
+   "headline": "Being close to the error doesn't mean more blame",
+   "figure": {
+    "type": "versus",
+    "myth": true,
+    "left": {
+     "title": "The last weight always gets the most blame",
+     "lines": [
+      "Weight b sits right before the error, yet its gradient is only <<db|0>>."
+     ]
+    },
+    "right": {
+     "title": "The slopes along the way decide",
+     "lines": [
+      "Weight a sits one step further back, and its gradient is <<da|0>>."
+     ]
+    }
+   },
+   "ask": "What would have to change for weight b to get more blame than weight a?",
+   "values": [
+    {
+     "id": "a",
+     "label": "Weight a",
+     "value": 0.5,
+     "format": "0.00"
+    },
+    {
+     "id": "b",
+     "label": "Weight b",
+     "value": 3,
+     "format": "0.0"
+    },
+    {
+     "id": "x0",
+     "label": "Input",
+     "value": 2,
+     "format": "0"
+    },
+    {
+     "id": "t",
+     "label": "Target",
+     "value": 5,
+     "format": "0"
+    }
+   ],
+   "formulas": [
+    "h = a*x0",
+    "y = b*h",
+    "err = (y-t)^2",
+    "dy = 2*(y-t)",
+    "dh = dy*b",
+    "da = dh*x0",
+    "db = dy*h"
+   ]
+  },
+  {
+   "kind": "content",
+   "headline": "What to keep about backpropagation",
+   "figure": {
+    "type": "points",
+    "numbered": true,
+    "items": [
+     {
+      "title": "A gradient says how steeply the error answers one weight."
+     },
+     {
+      "title": "Go forward and keep the numbers, then go back and multiply the slopes."
+     },
+     {
+      "title": "Nothing is worked out twice, so one pass back serves every weight."
+     }
+    ]
+   }
+  },
+  {
+   "kind": "content",
+   "headline": "Now work it out yourself",
+   "figure": {
+    "type": "points",
+    "numbered": true,
+    "items": [
+     {
+      "title": "Weight a is 1 instead of 0.5, and b stays 3. What are the guess, the error and a's gradient?"
+     },
+     {
+      "title": "For one example the input is 0. What gradient does weight a get from it?"
+     },
+     {
+      "title": "Each layer's slope is 0.5. How much of the signal is left 10 layers back?"
+     }
+    ]
+   }
+  }
+ ]
+}

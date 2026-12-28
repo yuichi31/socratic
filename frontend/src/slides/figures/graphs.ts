@@ -104,6 +104,7 @@ export function flow(b: Board, f: FlowFigure): void {
   const step = depth > 1 ? Math.max(38, Math.min(labelled ? 210 : 150, free / (depth - 1))) : 0;
   const said = edges.filter((e, i) => e.label && !back.has(i)).map((e) => b.measure(e.label!, { size: 23, weight: 550, max: 220 }).w);
   if (across && said.length && step < Math.min(150, Math.max(...said)) + 26) b.cramped = true;
+  if (across && free < step * (depth - 1)) b.cramped = true; // the boxes alone are too wide for the room
   let main = Math.max(0, (total.main - (across ? 0 : loops) - thick.reduce((s, t) => s + t, 0) - step * (depth - 1)) / 2);
   const gap = across ? 34 : 40;
   const mains = ranks.map((_, l) => {

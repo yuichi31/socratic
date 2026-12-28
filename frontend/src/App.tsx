@@ -65,22 +65,32 @@ function Screens() {
 
   // Opened from the map or a tree, a lesson leads back there.
   const [from, setFrom] = useState<string | null>(null);
+  const list = useRef<string | null>(null); // all topics, or the folder they were opened from
   const open = useCallback((id: string | null, say?: string, at: Arrival | null = null) => {
     const here = shown.current;
-    setFrom(id && !id.startsWith("/") && here?.startsWith("/") ? (isMap(here) ? MAP : here.split("/").slice(0, 3).join("/")) : null);
+    if (!here || here.startsWith(FOLDER)) list.current = here;
+    setFrom(id && !id.startsWith("/") && here?.startsWith("/") ? here : null);
     show(id, say);
     setArrival(at);
     location.hash = id ?? "";
   }, [show]);
-  const leave = useCallback(() => open(null), [open]);
+  /** The same screen, looking at something else: what is picked is part of the address, so coming back finds it again. */
+  const look = useCallback((at: string) => {
+    shown.current = at;
+    setProjectId(at);
+    history.replaceState(null, "", `#${at}`);
+  }, []);
+  const leave = useCallback(() => open(list.current), [open]);
   const gone = useCallback(() => open(null, "That tree isn't here any more."), [open]);
   const [treeId, skillId, what] = projectId?.startsWith(TREE) ? partsOf(projectId, TREE) : [];
   const treeAt: TreeArrival = skillId === PRACTISE ? { skillId: null, what: "practise" } : { skillId: skillId ?? null, what: what === "test" ? "test" : null };
   const [mapKind, mapId] = isMap(projectId) ? partsOf(projectId!, MAP) : [];
   const folderId = projectId?.startsWith(FOLDER) ? partsOf(projectId, FOLDER)[0] ?? null : null;
+  const lookOnMap = useCallback((place: MapPlace | null) => look(place ? `${MAP}/${place.kind}/${enc(place.id)}` : MAP), [look]);
+  const lookInTree = useCallback((tree: string, skill: string | null) => look(`${TREE}${tree}${skill ? `/${enc(skill)}` : ""}`), [look]);
   const toMap = (kind?: MapPlace["kind"], id?: string) => open(kind && id ? `${MAP}/${kind}/${enc(id)}` : MAP);
   const start = (it: Start) => moveTo("step", () => setStarting(it));
-  const backTo = !from ? "your topics" : from === MAP ? "the map" : from.startsWith(FOLDER) ? "the folder" : "the tree";
+  const backTo = !from ? "your topics" : isMap(from) ? "the map" : from.startsWith(FOLDER) ? "the folder" : "the tree";
 
   if (!settings.onboarded && !projectId) return <Welcome />;
   return (
@@ -88,10 +98,10 @@ function Screens() {
       {starting
         ? <Begin what={starting} onBack={() => moveTo("step", () => setStarting(null))} onOpen={open} onTree={(id) => open(`${TREE}${id}`)} />
         : isMap(projectId)
-        ? <KnowledgeMap key="map" at={mapKind && mapId ? { kind: mapKind as MapPlace["kind"], id: mapId } : null} health={health} onLeave={leave} onOpen={(id, at) => open(id, undefined, at)}
+        ? <KnowledgeMap key="map" at={mapKind && mapId ? { kind: mapKind as MapPlace["kind"], id: mapId } : null} health={health} onLeave={leave} onLook={lookOnMap} onOpen={(id, at) => open(id, undefined, at)}
             onStart={start} onTree={(id, skill, to) => open([`${TREE}${id}`, to === "practise" ? PRACTISE : skill, to === "test" ? to : null].filter(Boolean).join("/"))} />
         : treeId
-        ? <SkillTree key={projectId} treeId={treeId} at={treeAt} health={health} onLeave={leave} onOpen={(id, at) => open(id, undefined, at)} onStart={start}
+        ? <SkillTree key={treeId} treeId={treeId} at={treeAt} health={health} onLeave={leave} onLook={lookInTree} onOpen={(id, at) => open(id, undefined, at)} onStart={start}
             onMap={(idea) => (idea ? toMap("idea", idea) : toMap("tree", treeId))} onTree={(id) => open(`${TREE}${id}`)} onGone={gone} />
         : projectId && !folderId
         ? <StudyView key={projectId} arrival={arrival} projectId={projectId} health={health} settingsOpen={settingsOpen} onOpenSettings={setSettingsOpen} onLeave={leave} onBack={() => open(from)} backTo={backTo} onTree={(at) => open(`${TREE}${at}`)} onMissing={() => open(null, "That topic isn't here any more.")} />
