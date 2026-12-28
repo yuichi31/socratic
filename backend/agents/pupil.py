@@ -224,5 +224,5 @@ async def sit_quiz(router: ModelRouter, visit: PupilVisit, topic: str, questions
             mark.score = 0  # right or not, the teaching didn't do it
         out.append(PupilAnswer(question=q.question, answer=a.answer, heard=a.heard.strip(), verdict=verdict_for(max(0.0, min(1.0, mark.score))), note=mark.note.strip()))
     worth: dict[Literal["correct", "partial", "incorrect"], float] = {"correct": 1, "partial": 0.5, "incorrect": 0}
-    return PupilPaper(concept=visit.concept, belief=visit.belief, changed=bool(visit.belief) and out[0].verdict == "correct",
+    return PupilPaper(concept=visit.concept, belief=visit.belief, changed=bool(visit.belief) and out[0].verdict != "incorrect",
                       score=sum(worth[a.verdict] for a in out) / len(out), answers=out)
