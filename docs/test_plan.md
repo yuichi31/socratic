@@ -176,7 +176,7 @@ Get `<project_id>` from `curl -s http://127.0.0.1:8000/api/projects`. Expect per
 |---|---|---|
 | 16.1 | Home → **Skill tree**, type a goal, **Plan it** | Within about 15 seconds a hill comes up terrace by terrace, the goal on the summit; ideas you showed in other topics are filled already |
 | 16.2 | **Find my place**, answer | At most six questions; after a right answer everything under that skill fills too |
-| 16.3 | Pick a skill → **I know this** | Three questions, marked together; when passed, the branch grows leaves and the next skill is highlighted |
+| 16.3 | Pick a skill → **I know this** | Three questions, marked together; when passed, stone breaks off its sculpture and the cracks of the next skill light up |
 | 16.4 | Pick a skill → **Learn it**, finish the lecture | No opening questions; it stays out of what later skills cover; the end offers **Test me on it** |
 | 16.5 | **Change the tree**, "less theory" | A new plan; what you showed is still there |
 | 16.6 | In a lesson press `T`, explain, **Quiz Pip** | Pip starts from a wrong idea, needs a reason to drop it, and can only answer what you said |
@@ -191,7 +191,7 @@ Get `<project_id>` from `curl -s http://127.0.0.1:8000/api/projects`. Expect per
 | 17.3 | **What you know** → drag, scroll, pull an idea; **2D**, **3D**, **Freeze** | It turns, comes closer, springs back; lies flat and stands up; frozen, dragging moves it, and the angle is still there next time |
 | 17.4 | Click a skill of the tree on the map → **Learn it**, then Back | A lecture starts; Back returns to the same skill on the map |
 | 17.5 | In a tree, **Add a skill or a topic**: "KV cache" | It finds its place, with its own branch |
-| 17.6 | **Practise** | Mixed questions, what is fading first; a wrong answer dulls the skill, a right one brings its leaves back |
+| 17.6 | **Practise** | Mixed questions, what is fading first; a wrong answer dulls the skill, a right one frees more of its sculpture |
 | 17.7 | **Go past the goal** → **Suggest three goals**, pick one | The tree grows on; the old goal is a skill on the way |
 
 ## Reporting back
@@ -201,3 +201,15 @@ For each failed step, record:
 - what you saw;
 - the server terminal output around it;
 - the stats breakdown (step 4.4) if the issue is latency.
+
+## 18. The room
+
+| # | Do | Expect |
+|---|---|---|
+| 18.1 | Open the app in a new tab | A block rises, its cracks light up, it breaks open; you can type before it is done. Reload: no opening |
+| 18.2 | Type a question on home | The cracks round the bust light up the longer it gets; **Start** knocks pieces off |
+| 18.3 | Open a topic from the row, then go back | The camera walks up to its sculpture, and back; no blank page in between |
+| 18.4 | Answer a question right | A knock, pieces fall and sink, the number goes up |
+| 18.5 | Put a mistake right (Outline → Resolved), go home | A gold seam on that sculpture and on the bust |
+| 18.6 | Settings → **Sculptures** off | Everything works on plain pages; the map is flat |
+| 18.7 | Drag a sculpture onto a folder's chip | It is in the folder, and takes its colour |
