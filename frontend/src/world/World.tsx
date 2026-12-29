@@ -12,6 +12,7 @@ import { chip } from "./sound";
 
 export { YOU } from "./cast";
 export type { Part, View };
+const LOOKS_MS = 300;
 const World = createContext<Scene | null>(null);
 /** The room, or null where there is none. */
 export const useWorld = (): Scene | null => useContext(World);
@@ -37,9 +38,14 @@ export function WorldRoom({ children }: { children: ReactNode }) {
     looks.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-black", "data-tone", "data-contrast", "data-stone", "style"] });
     const lost = () => { document.documentElement.removeAttribute("data-room"); setScene(null); };
     canvas.current.addEventListener("webglcontextlost", lost);
+    let stood = "";
+    const watch = window.setInterval(() => { // the page can move under a sculpture without a word
+      const now = document.hidden ? stood : spots().map((s) => `${s.id} ${s.box.left | 0} ${s.box.top | 0} ${s.box.width | 0} ${s.box.height | 0}`).join();
+      if (now !== stood) { stood = now; made.wake(); }
+    }, LOOKS_MS);
     document.documentElement.dataset.room = "";
     setScene(made);
-    return () => { looks.disconnect(); made.destroy(); lost(); };
+    return () => { window.clearInterval(watch); looks.disconnect(); made.destroy(); lost(); };
   }, [wanted]);
   return (
     <World.Provider value={scene}>

@@ -139,7 +139,7 @@ void main() {
   float gold = 0.0, crack = 0.0;
   for (int i = 0; i < ${SEAMS}; i++) {
     if (seams[i].w > 90.0) continue;
-    float w = dot(o, seams[i].xyz) - seams[i].w + (soft.a - 0.5) * 0.2 + (fine.a - 0.5) * 0.06 + (texture(grain, o * 11.0).a - 0.5) * 0.018;
+    float w = dot(o, seams[i].xyz) - seams[i].w + (soft.a - 0.5) * 0.13 + (fine.a - 0.5) * 0.045 + (texture(grain, o * 11.0).a - 0.5) * 0.018;
     float wide = (0.006 + 0.005 * fine.r) * smoothstep(0.52, 0.3, length(o - spots[i].xyz)), edge = fwidth(w) * 0.8;
     float in_ = smoothstep(wide + edge, wide - edge, abs(w)) * step(0.0005, wide);
     if (spots[i].w > 0.5) { gold = max(gold, in_); n = normalize(n + seams[i].xyz * sign(w) * in_ * 0.35 * smoothstep(0.0, wide, abs(w))); } else crack = max(crack, in_);

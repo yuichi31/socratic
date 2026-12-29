@@ -75,9 +75,9 @@
 .staged .quiz { max-width: none; } .staged .quiz-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 /* The end of a sitting: the lesson steps back, and there is only the stone and what was worked out. */
-.scrim:has(.wrap-up .stand) { background: none; backdrop-filter: none; justify-items: start; padding-left: max(1rem, 6vw); }
-:root[data-room] body:has(.wrap-up .stand) .study > :not(.scrim) { opacity: 0; transition: opacity var(--t-enter) var(--ease); }
+body:has(.wrap-stand) .scrim:has(.wrap-up) { background: none; backdrop-filter: none; justify-items: start; padding-left: max(1rem, 6vw); }
+body:has(.wrap-stand) .study > :not(.scrim) { opacity: 0; transition: opacity var(--t-enter) var(--ease); }
 .dialog.wrap-up { width: min(33rem, 100%); }
 .wrap-stone { display: flex; align-items: flex-end; gap: 0.5rem; padding: 0.5rem 0 1rem; } .wrap-stone > p:last-child { color: var(--ink-2); font-size: 0.875rem; }
-.wrap-stone > .stand { position: fixed; right: 5vw; width: 40vw; top: 9vh; bottom: 17vh; }
-@media (max-width: 63.99rem) { .wrap-stone > .stand { display: none; } }
+.wrap-stand { position: fixed; right: 5vw; width: 40vw; top: 9vh; bottom: 17vh; pointer-events: none; }
+@media (max-width: 63.99rem) { .wrap-stand { display: none; } }

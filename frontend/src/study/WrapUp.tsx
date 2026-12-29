@@ -1,6 +1,7 @@
 // The end of a sitting: what the student worked out, what is still open, and the one useful next step.
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Misconception, PublicAssignment, SkillRef } from "../api";
 import type { AskedQuestion } from "../session/transcript";
 import { RichText } from "../text/RichText";
@@ -41,7 +42,7 @@ function Progress({ id, known: [before, now] }: { id: string; known: Sitting["kn
   }, [world, id, before, now]);
   return (
     <div className="wrap-stone">
-      <span className="stand" data-stands={id} aria-hidden="true" />
+      {createPortal(<span className="wrap-stand" data-stands={id} aria-hidden="true" />, document.body)}
       <p className="big-number"><Rolling value={known} /><small>%</small></p>
       <p>{now > before ? `of it is yours. It was ${before}%.` : "of it is yours."}</p>
     </div>

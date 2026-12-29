@@ -28,7 +28,7 @@ export const WHITE: V3 = [1, 1, 1];
 export const marble = (color: number | null): V3 => (color === null ? WHITE : MARBLES[color % MARBLES.length]);
 
 const YOUR_SCARS: readonly { plane: V3; spot: V3; off: number }[] = [
-  { plane: [0.75, 0.6, 0.2], off: 0.42, spot: [-0.05, 0.78, 0.2] }, { plane: [-0.35, 0.8, 0.5], off: 0.02, spot: [0.12, -0.05, 0.25] }, { plane: [0.9, -0.3, 0.3], off: 0.12, spot: [0.3, 0.42, 0.1] }, { plane: [0.2, 0.9, -0.3], off: 0.32, spot: [-0.22, 0.32, 0.2] },
+  { plane: [0.75, 0.6, 0.2], off: 0.42, spot: [-0.05, 0.78, 0.2] }, { plane: [-0.45, 0.8, 0.4], off: -0.26, spot: [0.2, -0.32, 0.3] }, { plane: [0.9, -0.3, 0.3], off: 0.12, spot: [0.3, 0.42, 0.1] }, { plane: [0.2, 0.9, -0.3], off: 0.32, spot: [-0.22, 0.32, 0.2] },
 ];
 
 export interface Made { carving: Carving; block: Block }
