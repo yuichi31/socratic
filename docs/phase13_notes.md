@@ -20,7 +20,7 @@ What you don't know is raw stone. **You** are the big bust, freed as far as ever
 | `carving.ts`, `dust.ts`, `sound.ts` | What came off, what is falling, light in the cracks; dust; the chisel |
 | `works.ts`, `maker.ts`, `works.worker.ts` | The long sums, in a worker; on the page itself where there can't be one |
 | `mason.ts`, `overlook.ts` | Terraces, plinths, inlaid lines, small blocks; the camera for a place seen from above |
-| `bust.ts`, `bust.bin`, `bust-relief.webp` | "Marble Bust 01" by Poly Haven, CC0, made small by `scripts/prepare_bust.py` |
+| `bust.ts`, `bust.bin`, `bust-relief.webp` | Built into a script of its own, because not every server hands out a `.bin`. "Marble Bust 01" by Poly Haven, CC0, made small by `scripts/prepare_bust.py` |
 
 * Light in the cracks (`promise`) says what comes next: while you type a question, while a lecture is built, on the next skill of a tree. Breaking (`strike`) is only for something you did.
 * The skill tree (`tree/hill.ts`) and the map (`map/garden.ts`) hand the room a `Place` every frame. The flat sums that put names on the page (`grove.ts`, `view.ts`) and the camera agree to a tenth of a pixel; a test holds them to it. The place is turned, not the camera, so the light stays where it is.

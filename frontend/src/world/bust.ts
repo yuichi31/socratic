@@ -2,13 +2,13 @@
 
 import type { Reach } from "./block";
 import type { Mesh } from "./surface";
-import file from "./bust.bin?url";
+import file from "./bust.bin?url&inline"; // as text in this module, which is loaded when it is needed: not every server hands out a file of no known kind
 import relief from "./bust-relief.webp?url";
 
 const PACK = 1.25;
 
 export async function loadBust(): Promise<{ mesh: Mesh; reach: Reach; relief: ImageBitmap }> {
-  const [bytes, picture] = await Promise.all([fetch(file).then((r) => r.arrayBuffer()), fetch(relief).then((r) => r.blob()).then((b) => createImageBitmap(b))]);
+  const bytes = Uint8Array.from(atob(file.slice(file.indexOf(",") + 1)), (c) => c.charCodeAt(0)).buffer, picture = await fetch(relief).then((r) => r.blob()).then((b) => createImageBitmap(b));
   const [n, faces, columns, rows] = new Uint32Array(bytes, 0, 4), places = new DataView(bytes, 16, n * 8), ways = new Int8Array(bytes, 16 + n * 8, n * 4);
   const at = new Float32Array(n * 3), normal = new Float32Array(n * 3), open = new Float32Array(n), thick = new Float32Array(n);
   for (let i = 0; i < n; i++) {

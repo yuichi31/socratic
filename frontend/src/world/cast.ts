@@ -3,7 +3,6 @@
 
 import { chance } from "../tree/grow";
 import type { Block } from "./block";
-import { loadBust } from "./bust";
 import { Carving } from "./carving";
 import { dot, unit, type V3 } from "./gl";
 import type { Room, Seam } from "./room";
@@ -34,7 +33,7 @@ const YOUR_SCARS: readonly { plane: V3; spot: V3; off: number }[] = [
 export interface Made { carving: Carving; block: Block }
 
 export async function makeYou(room: Room, key: string): Promise<Made> {
-  const { mesh, reach, relief } = await loadBust(), { block, columns, rows } = await workOut({ what: "you", reach });
+  const { mesh, reach, relief } = await (await import("./bust")).loadBust(), { block, columns, rows } = await workOut({ what: "you", reach });
   room.addFigure(key, mesh, relief);
   room.addBlock(key, block, columns, rows);
   return { block, carving: new Carving(block, 2 * YOUR_SINK - 1, 2.6) }; // it is big and stands deep in the floor: things fall slowly, and not far

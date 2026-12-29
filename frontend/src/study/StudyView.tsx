@@ -25,7 +25,7 @@ import { useSettings } from "../settings/SettingsContext";
 import { Dialog, Sheet } from "../ui/controls";
 import { Leaving } from "../ui/Leaving";
 import { StatusBar } from "../ui/StatusBar";
-import { Caption } from "./Caption";
+import { Caption, saidNothingHere } from "./Caption";
 import { CommandPalette } from "./CommandPalette";
 import { PUPIL, shortcutKeys, studyCommands, type Modal, type Panel } from "./commands";
 import { Composer } from "./Composer";
@@ -192,7 +192,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
   if (project && knownBefore.current === null) knownBefore.current = score;
   const right = answeredQuestions(transcript).filter((q) => q.outcome === "correct").length + Object.values(checks.cards).filter((c) => (c.assignment?.score ?? 0) >= RIGHT).length;
   // Its sculpture: the camera stands before it, and what you get right breaks stone off.
-  const world = useWorld(), staged = useMedia("(min-width: 64rem) and (min-height: 42rem)") && world !== null, slips = project?.misconceptions ?? [], open = slips.filter((m) => m.status === "open").length;
+  const world = useWorld(), staged = useMedia("(min-width: 64rem) and (min-height: 35rem)") && world !== null, slips = project?.misconceptions ?? [], open = slips.filter((m) => m.status === "open").length;
   useView({ kind: "close", id: projectId });
   useEffect(() => { if (project) world?.meet({ id: projectId, title, tree: false, share: shareOf(score), open, mended: slips.length - open }); }, [world, project !== null, projectId, title, score, open, slips.length]); // eslint-disable-line react-hooks/exhaustive-deps -- only what is shown
   useEffect(() => { if (right > 0) world?.strike(projectId, 0, STRUCK); }, [world, projectId, right]);
@@ -347,7 +347,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
   const strip = <SlideStrip chapters={spansOf(chapters)} index={slideIndex} total={totalSlides} onGo={goToSlide} />;
   const nobodySpoke = !transcript.some((e) => e.role !== "slide") && !view.thinking; // how to begin is offered where they will talk
   const controls = (side: "up" | "down") => (
-    <SlideControls index={slideIndex} total={totalSlides} strip={side === "up" && strip} onGo={goToSlide} explain={!nobodySpoke} canExplain={canAsk && !pending && view.connected && !view.pupil}
+    <SlideControls index={slideIndex} total={totalSlides} strip={side === "up" && strip} onGo={goToSlide} explain={!nobodySpoke && !(layout === "slides" && !asked && saidNothingHere(transcript))} canExplain={canAsk && !pending && view.connected && !view.pupil}
       onExplain={session.narrateCurrentSlide} onFinish={() => void finish()}>
       <SlideMenu
         side={side} canAsk={canAsk} canDraw={tools.markup && layout !== "chat"} htmlUrl={slideMeta?.has_html ? api.slideHtmlUrl(projectId, slideIndex) : null}

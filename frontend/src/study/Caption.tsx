@@ -9,6 +9,9 @@ import { PupilSays } from "./Pupil";
 import { useMarkDelay } from "./Thread";
 
 const SENTENCES_SHOWN = 2;
+const lastSaid = (entries: readonly TranscriptEntry[]) => [...entries].reverse().find((e) => e.role !== "check" && e.role !== "aside" && !e.diagram);
+/** Nobody has said anything about this slide yet: how to begin is offered here. */
+export const saidNothingHere = (entries: readonly TranscriptEntry[]) => { const last = lastSaid(entries); return !last || last.role === "slide"; };
 
 export function Caption({ entries, openQuestionId, thinking, idle, actions }: {
   entries: TranscriptEntry[];
@@ -18,7 +21,7 @@ export function Caption({ entries, openQuestionId, thinking, idle, actions }: {
   idle: ReactNode;
   actions: ReactNode;
 }) {
-  const last = [...entries].reverse().find((e) => e.role !== "check" && e.role !== "aside" && !e.diagram);
+  const last = lastSaid(entries);
   if (thinking || last?.role === "student") {
     return (
       <div className="caption">
