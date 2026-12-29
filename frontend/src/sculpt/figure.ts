@@ -51,7 +51,7 @@ export class Figure {
   show(form: Radii, share = 1, still = false): void {
     if (form !== this.is?.form) {
       const next = standOf(form);
-      this.was = this.is && !still ? this.stand() : next;
+      this.was = !this.is || still ? next : this.change === 1 ? this.is : this.stand();
       this.change = this.is && !still ? 0 : 1;
       this.is = next;
     }
@@ -98,6 +98,11 @@ export class Figure {
   partOf(form: Radii): number {
     const on = smooth(this.change);
     return (this.is?.form === form ? on : 0) + (this.was?.form === form && this.was !== this.is ? 1 - on : 0);
+  }
+
+  /** Nothing left to do but look around. */
+  get settled(): boolean {
+    return this.change === 1 && this.here === this.toHere && this.whirl === 0 && this.share === this.toShare;
   }
 
   /** Whole: no slice is out of its place. */

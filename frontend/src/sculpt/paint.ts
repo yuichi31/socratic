@@ -8,8 +8,9 @@ const TONES = 28;
 type Rgb = [number, number, number];
 export interface Stone { tones: string[]; top: string; signal: string; shadow: string; /** The same for the graphics card, 0 to 1. */ rgb: { light: Rgb; dark: Rgb; signal: Rgb }; /** How much its veins show. */ grain: number; /** Obsidian, not marble. */ glass: boolean }
 
-/** The colours of the stone in this look, as the canvas needs them. */
-export function stoneOf(on: HTMLElement): Stone {
+/** The colours of the stone in this look, as the canvas needs them. `gold`: cast in the signal colour instead. */
+export function stoneOf(on: HTMLElement, gold = false): Stone {
+  const lit = gold ? "color-mix(in oklab, var(--signal) 80%, #fff)" : "var(--stone-light)", unlit = gold ? "color-mix(in oklab, var(--signal) 46%, #20100a)" : "var(--stone-dark)";
   const probe = document.createElement("i"), dot = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
   probe.hidden = true;
   on.append(probe);
@@ -22,9 +23,9 @@ export function stoneOf(on: HTMLElement): Stone {
   };
   const ask = (css: string) => { const [r, g, b, a] = read(css); return `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`; }, rgb = (css: string) => read(css).slice(0, 3).map((v) => v / 255) as Rgb;
   const stone = {
-    tones: Array.from({ length: TONES }, (_, i) => ask(`color-mix(in oklab, var(--stone-dark) ${((100 * i) / (TONES - 1)).toFixed(1)}%, var(--stone-light))`)),
-    top: ask("color-mix(in oklab, var(--stone-dark) 7%, var(--stone-light))"), signal: ask("var(--signal)"), shadow: ask("var(--stone-shadow)"),
-    rgb: { light: rgb("var(--stone-light)"), dark: rgb("var(--stone-dark)"), signal: rgb("var(--signal)") }, grain: Number(getComputedStyle(on).getPropertyValue("--stone-grain")) || 0, glass: getComputedStyle(on).getPropertyValue("--stone-glass").trim() === "1",
+    tones: Array.from({ length: TONES }, (_, i) => ask(`color-mix(in oklab, ${unlit} ${((100 * i) / (TONES - 1)).toFixed(1)}%, ${lit})`)),
+    top: ask(`color-mix(in oklab, ${unlit} 7%, ${lit})`), signal: ask("var(--signal)"), shadow: ask("var(--stone-shadow)"),
+    rgb: { light: rgb(lit), dark: rgb(unlit), signal: rgb("var(--signal)") }, grain: Number(getComputedStyle(on).getPropertyValue("--stone-grain")) || 0, glass: !gold && getComputedStyle(on).getPropertyValue("--stone-glass").trim() === "1",
   };
   probe.remove();
   return stone;

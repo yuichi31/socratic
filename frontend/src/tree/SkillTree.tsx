@@ -7,12 +7,14 @@ import { IconCheck, IconChevronDown, IconFolder, IconMap, IconMore, IconPencil, 
 import { NewTopic, type Start } from "../home/Begin";
 import { MoveTo } from "../home/folders";
 import { Dot, TIER } from "../map/Dot";
+import { useSettings } from "../settings/SettingsContext";
 import { QuizItem } from "../study/QuizItem";
 import { plural } from "../study/text";
 import { Dialog, Menu } from "../ui/controls";
 import { Crumbs } from "../ui/Crumbs";
 import { StatusBar, useKeys } from "../ui/StatusBar";
 import { Drawing, skillsHad } from "./Drawing";
+import { Stand } from "./Stand";
 import { has, lessons, NameIt, SkillActions, SkillPanel, type Arrival, type SkillAct } from "./SkillPanel";
 import { Practice, SkillTest } from "./SkillTest";
 
@@ -128,6 +130,7 @@ export function SkillTree({ treeId, at, health, onLeave, onLook, onOpen, onStart
   };
   const busy = panel.kind === "place" || panel.kind === "test" || panel.kind === "practise";
   const folder = folders.find((f) => f.items.includes(treeId));
+  const Shown = useSettings().settings.tree.view === "3d" ? Stand : Drawing;
   const practice = canAsk && tree !== null && skillsHad(tree) > 0;
   useKeys(busy || dialog ? {} : { p: () => practice && act.practise(), n: () => canAsk && setDialog("new"), m: () => onMap() });
   return (
@@ -156,7 +159,7 @@ export function SkillTree({ treeId, at, health, onLeave, onLook, onOpen, onStart
       <main className={busy ? "busy" : undefined}>
         {!tree ? <p className={error ? "map-empty error-text" : "map-empty"}>{error ?? <span className="spinner" />}</p> : (
           <>
-            <Drawing
+            <Shown
               tree={tree} picked={marked ? null : skill?.id ?? null} asking={panel.kind === "place" ? panel.now?.question?.skill_id ?? null : null}
               onPick={(id) => !busy && setPanel(id ? { kind: "skill", id } : { kind: "tree" })}
             />

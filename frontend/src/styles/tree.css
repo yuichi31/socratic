@@ -43,6 +43,16 @@ svg.tree.rising :is(.limb, .skill) { --at: calc(var(--row) * 0.13s); }
 .target { fill: none; stroke: var(--rule-strong); stroke-width: 1.75; rx: calc(var(--r-tick) * 3.6); transition: fill var(--t-travel), stroke var(--t-travel); }
 .skill.goal.solid .target { stroke: transparent; fill: var(--signal); }
 
+/* The tree as stones to walk round (Stand.tsx): the names lie over the picture and go with their stones. */
+.stand-names { position: absolute; inset: 0; overflow: clip; pointer-events: none; border-radius: var(--r-sheet); }
+.stand-name { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 0.5rem; max-width: 11rem; padding: 0.25rem 0.5rem; border-radius: var(--r-control); background: color-mix(in oklab, var(--page) 88%, transparent); font-size: 0.8125rem; font-weight: 500; line-height: 1.25; text-align: left; pointer-events: auto; transition: background var(--t-small), color var(--t-small), scale var(--t-small) var(--ease); }
+.stand-name > svg { width: 0.75rem; height: 0.75rem; }
+.stand-name.later { color: var(--ink-2); }
+.stand-name.dim { filter: opacity(0.3); }
+.stand-name:hover, .stand-name[aria-pressed="true"] { background: var(--paper); box-shadow: 0 0 0 1px var(--rule-strong); color: var(--ink); opacity: 1 !important; z-index: 9999 !important; }
+.stand-name.next { background: var(--signal); color: var(--on-signal); }
+.stand-name[data-goal] { padding: 0.5rem 0.75rem; font-size: 1.0625rem; font-weight: 550; letter-spacing: -0.012em; max-width: 16rem; }
+
 .tree-screen .map-side { flex-basis: 24rem; }
 .tree-screen .map-side section h2 .link { font: inherit; }
 .tree-screen .map-key b { font-weight: 550; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -83,13 +93,6 @@ svg.tree.rising :is(.limb, .skill) { --at: calc(var(--row) * 0.13s); }
 .tree-screen .map-side > .map-sum + .row-actions, .tree-screen .map-side > .map-sum + .muted + .row-actions { margin-top: 0.75rem; }
 .tree-screen .map-sum + .muted { margin-top: 0.25rem; }
 .tree-screen .map-about + .muted, .tree-screen .map-about + .tree-quiz, .tree-screen .map-about + .map-sum { margin-top: 0.5rem; }
-
-/* A small, still one */
-.tree-thumb { width: 100%; height: 100%; padding: 0.75rem; }
-.tree-thumb path { fill: none; stroke: var(--rule-strong); stroke-width: 3; opacity: 1; } .tree-thumb .wood { stroke: var(--ink-2); stroke-width: 5; stroke-dasharray: none; stroke-dashoffset: 0; transition: none; }
-.tree-thumb rect { rx: calc(var(--r-tick) * 2); fill: var(--paper); stroke: var(--rule-strong); stroke-width: 3; } .tree-thumb .solid { fill: var(--right-fill); stroke: none; } .tree-thumb .growing { fill: var(--ink-2); stroke: none; } .tree-thumb .shaky { fill: var(--partly-fill); stroke: none; }
-
-/* While it is being planned: the first wires, over and over. */
 
 @media (max-width: 760px) {
   .tree-screen .map-side { flex-basis: 46%; }

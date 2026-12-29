@@ -6,7 +6,8 @@ import type { SkillTreeData, TreeSkill } from "../api";
 import { TIER } from "../map/Dot";
 import { useSettings } from "../settings/SettingsContext";
 import { face, ruler } from "../ui/face";
-import { usePanZoom, type PanZoom } from "../ui/usePanZoom";
+import { Choice } from "../ui/controls";
+import { usePanZoom } from "../ui/usePanZoom";
 import { grow, LINE, type Branch, type Bud } from "./grow";
 
 const NAME_PX = 16; // styles/tree.css
@@ -90,7 +91,7 @@ export function Drawing({ tree, picked, asking, onPick }: { tree: SkillTreeData;
           })}
         </g>
       </svg>
-      <ZoomButtons view={view} />
+      <TreeTools onZoom={view.zoom} onAll={view.showAll} />
     </div>
   );
 }
@@ -106,12 +107,15 @@ function Limb({ branch: b, from, to, dim }: { branch: Branch; from?: TreeSkill; 
   );
 }
 
-function ZoomButtons({ view }: { view: PanZoom }) {
+/** How to look at it: the same for the flat tree and the standing one (Stand.tsx). */
+export function TreeTools({ onZoom, onAll }: { onZoom: (by: number) => void; onAll: () => void }) {
+  const { settings: { tree }, update } = useSettings();
   return (
     <div className="map-tools">
-      <button type="button" className="icon-btn" aria-label="Closer" onClick={() => view.zoom(1.35)}>+</button>
-      <button type="button" className="icon-btn" aria-label="Further away" onClick={() => view.zoom(1 / 1.35)}>−</button>
-      <button type="button" className="link" onClick={view.showAll}>All</button>
+      <Choice label="View" value={tree.view} onChange={(view) => update({ tree: { view } })} options={[{ id: "2d", label: "2D", title: "A flat drawing" }, { id: "3d", label: "3D", title: "Stones you can walk round" }]} />
+      <button type="button" className="icon-btn" aria-label="Closer" onClick={() => onZoom(1.35)}>+</button>
+      <button type="button" className="icon-btn" aria-label="Further away" onClick={() => onZoom(1 / 1.35)}>−</button>
+      <button type="button" className="link" onClick={onAll}>All</button>
     </div>
   );
 }
@@ -153,16 +157,4 @@ function Skill({ skill: s, bud: b, goal, next, asking, picked, dim, onPick, onHo
 /** The signal behind the name of what to do now. */
 function Highlight({ on, x, y, w, h, lines }: { on: boolean; x: number; y: number; w: number; h: number; lines: number }) {
   return on ? <rect className="mark" x={x} y={y} width={w} height={lines * h + 3} aria-hidden="true" /> : null;
-}
-
-/** A small, still picture of a tree, for the list. */
-export function TreeThumb({ tree }: { tree: SkillTreeData }) {
-  const { buds, branches, box } = usePlan(tree.skills);
-  const by = new Map(tree.skills.map((s) => [s.id, s]));
-  return (
-    <svg className="tree-thumb" viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} aria-hidden="true">
-      {branches.map((b) => <path key={b.id} className={(b.from === null || has(by.get(b.from))) && has(by.get(b.to)) ? "wood" : "way"} d={b.line} />)}
-      {[...buds.values()].map((b) => <rect key={b.id} className={by.get(b.id)?.tier} x={b.x - b.r * 1.4} y={b.y - b.r * 1.4} width={b.r * 2.8} height={b.r * 2.8} />)}
-    </svg>
-  );
 }
