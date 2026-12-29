@@ -10,7 +10,7 @@ import { behind, fitted, type Grove, RISE, type Seen, seen, SOLID, type Spot, ty
 
 const LOWEST = 0.14, HIGHEST = 1.2; // above the horizon
 const PX_PER_RAD = 210, FASTEST = 7, WINDS_DOWN = 2.1;
-const EASY = 4.6; // how quickly the camera gets where it is going, per second
+const EASY = 4.6, GENTLE = 1.55, ARRIVES_S = 2.6; // how quickly the camera gets where it is going, per second; the first time it takes its time
 const SWAY = 0.075, SWAYS_S = 60, SWAY_PACE = 0.4; // it turns a little to and fro by itself, until you touch it
 const NEAREST = 3.4, FURTHEST = 0.55; // of the zoom that shows all of it
 const TAP_PX = 5;
@@ -40,6 +40,7 @@ export class TreeScene {
   private all = 1; // the zoom that shows all of it
   private w = 0;
   private h = 0;
+  private arriving = ARRIVES_S; private touched = false;
   private born = 0; // seconds since it began to come up
   private sun = 0;
   private wall: CanvasGradient | null = null;
@@ -59,10 +60,11 @@ export class TreeScene {
     this.ctx = canvas.getContext("2d")!;
     this.dress();
     this.watch = new ResizeObserver(([e]) => {
-      const first = !this.w;
+      const first = !this.w; // the tree may be there before its size is known
       this.w = e.contentRect.width;
       this.h = e.contentRect.height;
       this.fit(first);
+      if (first) this.fromTheSummit();
       this.draw();
       this.wake();
     });
@@ -109,6 +111,7 @@ export class TreeScene {
       if (lessMotion()) this.born = 99;
     }
     this.fit(first);
+    if (first) this.fromTheSummit();
     this.wake();
   }
 
@@ -158,6 +161,13 @@ export class TreeScene {
     if (still) Object.assign(this.view, all);
   }
 
+  /** The first look: close to the goal, then back and round until all of the way there is in sight. */
+  private fromTheSummit(): void {
+    if (!this.grove || !this.w || lessMotion() || this.show.picked) return;
+    const { view, to } = this;
+    Object.assign(view, { k: to.k * 2.1, z: this.grove.top - (this.h * 0.36) / (to.k * 2.1), tilt: 0.16, yaw: to.yaw - 1.1 });
+  }
+
   /** The tree can't be pushed off the screen. */
   private keepIn(): void {
     const { ground, top } = this.grove!, half = this.h / 2 / this.to.k;
@@ -173,6 +183,7 @@ export class TreeScene {
     this.gone = 0;
     this.push = 0;
     this.drifts = 0;
+    this.touched = true;
     this.spread = this.apart();
   };
   private apart(): number {
@@ -242,7 +253,8 @@ export class TreeScene {
     const dt = Math.min(0.05, this.last ? (time - this.last) / 1000 : 0.016), { view, to } = this;
     if (this.last && !document.hidden) frameTook(time - this.last);
     this.last = time;
-    const near = lessMotion() ? 1 : 1 - Math.exp(-dt * EASY);
+    const near = lessMotion() ? 1 : 1 - Math.exp(-dt * (this.arriving > 0 && !this.touched ? GENTLE + (EASY - GENTLE) * (1 - this.arriving / ARRIVES_S) ** 2 : EASY));
+    this.arriving -= dt;
     if (this.drifts > 0 && !lessMotion() && !this.held.size) { this.drifts -= dt; to.yaw += Math.cos((SWAYS_S - this.drifts) * SWAY_PACE) * SWAY * dt; }
     if (!this.held.size && Math.abs(this.push) > 0.01) { this.push *= Math.exp(-dt * WINDS_DOWN); to.yaw += this.push * dt; view.yaw += this.push * dt; }
     let far = 0;

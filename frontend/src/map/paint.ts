@@ -56,6 +56,7 @@ export interface Moment {
 }
 export interface Spot { key: string; x: number; y: number; r: number; far: number }
 
+const EMBLEM = 58; // half the size of what a sculpture lies down into
 const RISE_S = 0.8; // a plot takes this long to come up
 const EACH_S = 0.09;
 const LAND_S = 0.35; // then its ideas land on it
@@ -108,7 +109,7 @@ export function paint(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal
       if (up < 0.99) { // lying down
         ctx.globalAlpha = (1 - up) * rise * (isLit(m, p) ? 1 : 0.3);
         ctx.fillStyle = hue.shape;
-        trace(ctx, title, "tree" in p ? solidFor(title) : undefined, foot.x, foot.y, 62 * foot.s * mix(0.6, 1, rise));
+        trace(ctx, title, "tree" in p ? solidFor(title) : undefined, foot.x, foot.y, EMBLEM * foot.s * mix(0.6, 1, rise));
         ctx.fill();
       }
       if (up > 0.01) {
@@ -119,6 +120,7 @@ export function paint(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal
     const front = lens.at(p.x, p.y, 0), y = front.y + p.r * front.s * Math.sin(elevation(tilt)) + TOP * up * front.s * 0.6, tall = size(front.s, 13, 20), font = `550 ${tall}px ${pal.type}`, lines = folded(ctx, title, font, p.r * 2 * front.s * TITLE_OVERHANG);
     const name: Label = { key: p.id, lines, shy: lines.length > 2, x: front.x, y, off: 7, side: "below", font, size: tall, ink: pal.ink, alpha: rise * (isLit(m, p) ? 1 : 0.35), halo: pal.paper, plate: true, far: foot.far, high: 400 + rank(p.id, m) };
     names.push(name);
+    if (up <= 0.5) { const flat = EMBLEM * 0.85 * foot.s; statues.push({ key: p.id, far: -Infinity, x0: foot.x - flat, x1: foot.x + flat, y0: foot.y - flat, y1: foot.y + flat }); }
     if (up > 0.5) { // else over its head
       names.push({ ...name, key: `${p.id}^`, unless: p.id, y: at.y - STATUE * at.s, off: 4, side: "above", high: name.high - 1 });
       const half = STATUE * 0.42 * at.s;

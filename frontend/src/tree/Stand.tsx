@@ -19,12 +19,24 @@ export function Stand({ tree, picked, asking, onPick }: { tree: SkillTreeData; p
   heard.current = onPick;
 
   useEffect(() => {
+    const sizes = new Map<string, { w: number; h: number; of: string }>();
+    const sizeOf = (id: string, el: HTMLElement) => {
+      const was = sizes.get(id);
+      if (was?.of === el.className) return was;
+      const now = { w: el.offsetWidth, h: el.offsetHeight, of: el.className };
+      sizes.set(id, now);
+      return now;
+    };
     const place = (at: Name[], k: number) => {
-      for (const n of at) {
+      const taken: { x0: number; x1: number; y0: number; y1: number }[] = [];
+      const first = (id: string) => names.current.get(id)?.matches(".next, [data-goal], [aria-pressed=true], :hover") ?? false;
+      for (const n of at.sort((a, b) => Number(first(b.id)) - Number(first(a.id)) || a.far - b.far)) {
         const el = names.current.get(n.id);
         if (!el) continue;
-        el.style.transform = `translate(${n.x.toFixed(1)}px, ${n.y.toFixed(1)}px) translate(-50%, ${el.dataset.goal === undefined ? "0" : "-100%"})`;
-        const shown = n.here * (k < CROWDED && !el.matches(".next, [data-goal], [aria-pressed=true]") ? 0 : Math.max(0, 1 - n.behind / GONE));
+        const { w, h } = sizeOf(n.id, el), goal = el.dataset.goal !== undefined, box = { x0: n.x - w / 2, x1: n.x + w / 2, y0: goal ? n.y - h : n.y, y1: goal ? n.y : n.y + h };
+        const free = first(n.id) || (k >= CROWDED && n.behind < GONE && !taken.some((t) => box.x0 < t.x1 && t.x0 < box.x1 && box.y0 < t.y1 && t.y0 < box.y1)), shown = free ? n.here : 0;
+        if (free) taken.push(box);
+        el.style.transform = `translate(${n.x.toFixed(1)}px, ${n.y.toFixed(1)}px) translate(-50%, ${goal ? "-100%" : "0"})`;
         el.style.opacity = String(shown);
         el.style.pointerEvents = shown < 0.1 ? "none" : "";
         el.style.zIndex = String(Math.round(1000 - n.far));

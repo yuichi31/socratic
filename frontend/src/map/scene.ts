@@ -35,7 +35,7 @@ const PULL = { back: 62, drag: 8.5, far: 14 };
 const ARRIVAL_S = 3;
 const LEAST = 0.07; // something is smooth from the start
 const FINE = 2; // pixels of a sculpture's picture to one of the screen
-const ROOM: readonly [number, number, number, number] = [44, 34, 74, 34];
+const ROOM: readonly [number, number, number, number] = [52, 34, 104, 34]; // names at the front, and the tools below them
 
 export class Scene {
   private readonly ctx: CanvasRenderingContext2D;
@@ -140,7 +140,7 @@ export class Scene {
   }
 
   private all(angle = { yaw: this.look.yaw, tilt: this.look.tilt }): Look {
-    const room: typeof ROOM = this.w < 520 ? [30, 14, 60, 14] : ROOM;
+    const room: typeof ROOM = this.w < 520 ? [30, 14, 88, 14] : ROOM;
     const to = fit(this.points(), angle, this.w, this.h, this.eye, room);
     this.whole = to.k;
     return to;
@@ -216,7 +216,7 @@ export class Scene {
       if (lessMotion()) { this.look = to; this.age = 99; } else {
         this.look = this.all({ yaw: 0, tilt: 0 });
         this.whole = to.k;
-        if (this.show.mode === "3d") this.tween = { from: { ...this.look }, to, start: performance.now() + 900, ms: 2600 };
+        if (this.show.mode === "3d") this.tween = { from: { ...this.look }, to, start: performance.now() + 550, ms: 2300 };
       }
     } else if (!this.touched && !this.tween) this.look = to;
     this.wake();
