@@ -1,8 +1,4 @@
-/* Sculptures, the flat shape behind each, and the number that goes with them (sculpt/, ui/Rolling.tsx) */
-.pedestal { position: relative; container-type: size; --at: 50%; }
-.sun { position: absolute; left: var(--at); top: 50%; width: min(72cqw, 60cqh); aspect-ratio: 1; background: var(--signal); translate: -50% calc(-50% + (0.42 - var(--up)) * 34cqh); transition: translate 1.4s var(--ease), clip-path 1.15s var(--ease); }
-.sculpture { position: relative; display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; } .sculpture:active { cursor: grabbing; }
-
+/* The number that goes with a sculpture (ui/Rolling.tsx) */
 .big-number { display: flex; align-items: flex-start; font: 500 5.5rem/0.9 var(--sans); letter-spacing: -0.065em; margin-left: -0.05em; transition: opacity var(--t-enter) var(--ease); }
 .big-number small { font-size: 0.3em; line-height: 1.3; letter-spacing: 0; margin-left: 0.25rem; } .big-number.none { opacity: 0; }
 .rolling { display: inline-flex; overflow: clip; font-variant-numeric: tabular-nums; }
@@ -11,8 +7,6 @@
 
 /* Under the slide, where there is room */
 .lesson-stone { flex: 1 1 0; min-height: 0; max-height: 18rem; margin-top: auto; display: flex; align-items: flex-end; gap: 0.5rem; container: stone / size; padding: 0.75rem 0 0.25rem; }
-.lesson-stone > .pedestal { flex: none; height: 100%; width: min(78cqh, 18rem); margin-left: 0.5rem; } .lesson-stone .sun { width: 100cqw; }
 .lesson-stone > p { padding-bottom: 0.25rem; font-size: 0.875rem; color: var(--ink-2); } .lesson-stone .big-number { font-size: 3.5rem; color: var(--ink); }
 @container stone (max-height: 7.5rem) { .lesson-stone > * { display: none; } }
 @container stone (min-height: 15rem) { .lesson-stone .big-number { font-size: 5.5rem; } }
-

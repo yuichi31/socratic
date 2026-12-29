@@ -43,7 +43,7 @@ function Progress({ id, known: [before, now] }: { id: string; known: Sitting["kn
     <div className="wrap-stone">
       <span className="stand" data-stands={id} aria-hidden="true" />
       <p className="big-number"><Rolling value={known} /><small>%</small></p>
-      <p className="gallery-facts">{now > before ? `of it is yours. It was ${before}%.` : "of it is yours."}</p>
+      <p>{now > before ? `of it is yours. It was ${before}%.` : "of it is yours."}</p>
     </div>
   );
 }

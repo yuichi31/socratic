@@ -57,7 +57,7 @@ export const ROOM_F = `${HEAD}${LIGHT}
 uniform mat4 back; // from the screen to the world
 uniform sampler2D mirror;
 uniform vec4 feet[${FEET}]; // what stands where: middle, how wide, how dark it is under it
-uniform float shine, dim;
+uniform float shine;
 in vec2 at_;
 out vec4 color;
 void main() {
@@ -85,7 +85,7 @@ void main() {
   }
   vec2 v = at_ * vec2(0.85, 0.9);
   c *= 1.0 - mix(0.05, 0.25, night) * smoothstep(0.55, 1.5, dot(v, v));
-  color = vec4(out_(mix(c, air, dim)), 1.0);
+  color = vec4(out_(c), 1.0);
 }`;
 
 /** The figures. Their corners come packed: place, how open and how thick, which way it faces, and where on its picture. */

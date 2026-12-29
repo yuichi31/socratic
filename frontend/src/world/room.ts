@@ -13,7 +13,7 @@ export interface Colours { air: V3; haze: V3; signal: V3; lit: V3; unlit: V3; ni
 export interface Camera { eye: V3; at: V3; fov: number; /** Where on the screen that comes to lie, -1 to 1. */ shift: readonly [number, number] }
 export interface Seam { plane: V3; off: number; spot: V3; gold: boolean }
 export interface Standing { figure: string; block: string | null; carving: Carving | null; model: Mat4; size: number; seams: readonly Seam[]; /** 0 there, 1 lost in the haze. */ ghost: number; foot: readonly [x: number, z: number, wide: number, dark: number]; polished: boolean; hewn: boolean; tint: V3 }
-export interface Frame { camera: Camera; standing: readonly Standing[]; toSun: V3; sunSize: number; ground: number; shine: number; /** The room behind something to read, 0 to 1. */ dim: number; dust: Float32Array; specks: number; /** Middle and half width of where shadows fall. */ stage: readonly [V3, number]; /** What was built there, and how far it is turned. */ built?: { mesh: Built; model: Mat4 } | null; /** The sun as a disc that stands on the ground, where the sky is out of sight. */ disc?: { at: V3; size: number } | null }
+export interface Frame { camera: Camera; standing: readonly Standing[]; toSun: V3; sunSize: number; ground: number; shine: number; dust: Float32Array; specks: number; /** Middle and half width of where shadows fall. */ stage: readonly [V3, number]; /** What was built there, and how far it is turned. */ built?: { mesh: Built; model: Mat4 } | null; /** The sun as a disc that stands on the ground, where the sky is out of sight. */ disc?: { at: V3; size: number } | null }
 
 interface Made { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number; kind: number; relief: WebGLTexture | null; reach: number }
 interface MadeBlock { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number; when: WebGLTexture; pieces: WebGLTexture; n: number }
@@ -224,7 +224,7 @@ export class Room {
     gl.disable(gl.DEPTH_TEST);
     const p = this.common(this.programs.room, f, view, lamp, colours), feet = new Float32Array(FEET * 4);
     f.standing.slice(0, FEET).forEach((s, i) => feet.set(s.foot, i * 4));
-    p.m("back", inverse(view)).fs("feet", feet).f("shine", f.shine).f("dim", f.dim).t("mirror", 2, this.mirror?.texture ?? this.none);
+    p.m("back", inverse(view)).fs("feet", feet).f("shine", f.shine).t("mirror", 2, this.mirror?.texture ?? this.none);
     gl.bindVertexArray(this.empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST);

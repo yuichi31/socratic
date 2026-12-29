@@ -1,18 +1,17 @@
-// The garden, drawn: round plots on the ground with a sculpture on each, its ideas in a ring round it, and behind it all
-// the sun, as high as what you know. From straight above, a sculpture lies down into the flat shape that belongs to it.
-// Everything here is a picture of a moment: scene.ts decides which moment, sculpt/stones.ts makes the sculptures.
+// The map on paper: flat plots with an emblem on each and its ideas as cells round it. Tilted, it gives way to the garden
+// that the room draws under it (garden.ts), and what is left here is what lies over everything: names, the way from one
+// idea to another, and what is held or looked at. scene.ts decides which moment it is.
 
-import { trace } from "../sculpt/backdrop";
-import { solidFor } from "../sculpt/forms";
-import type { Stones, Want } from "../sculpt/stones";
 import { wrap } from "../ui/wrap";
+import { solidFor } from "../world/forms";
+import { trace } from "./emblem";
 import { BEAD, LINE, STATUE, TOP, type Grove, type Isle, type Land, type Point, type Sprout } from "./land";
-import { elevation, Lens, mix, settle, smooth, type Seen } from "./view";
+import { fallen, FOLDER_COLORS, hereAt, isLit, upright } from "./moment";
+import { elevation, Lens, mix, smooth, type Seen } from "./view";
 
-export const FOLDER_COLORS = 6;
-interface Ground { top: string; edge: string; shape: string }
+interface Ground { top: string; shape: string }
 export interface Palette {
-  desk: string; ink: string; ink2: string; ink3: string; rule: string; right: string; partly: string; mark: string; onMark: string; paper: string; shadow: string; type: string;
+  desk: string; ink: string; ink2: string; ink3: string; rule: string; right: string; partly: string; mark: string; onMark: string; paper: string; type: string;
   plain: Ground; folders: Ground[];
   /** How round a cell is: 0 square, 0.55 as it comes. */
   round: number;
@@ -26,10 +25,10 @@ export function palette(on: HTMLElement): Palette {
   on.append(probe);
   const ask = (css: string) => { probe.style.color = ""; probe.style.color = css; return getComputedStyle(probe).color; };
   const dark = document.documentElement.dataset.theme === "dark", over = (a: string, pct: number, b: string) => `color-mix(in oklab, ${a} ${pct}%, ${b})`;
-  const ground = (hue: string, pct: number): Ground => ({ top: ask(over(hue, pct, "var(--page)")), edge: ask(over(hue, pct * 1.7, over("var(--shade)", dark ? 34 : 9, "var(--page)"))), shape: ask(hue) });
+  const ground = (hue: string, pct: number): Ground => ({ top: ask(over(hue, pct, "var(--page)")), shape: ask(hue) });
   const out: Palette = {
     desk: ask("var(--desk)"), ink: ask("var(--ink)"), ink2: ask("var(--ink-2)"), ink3: ask("var(--ink-3)"), rule: ask("var(--rule-strong)"), right: ask("var(--right-fill)"), partly: ask("var(--partly-fill)"),
-    mark: ask("var(--signal)"), onMark: ask("var(--on-signal)"), paper: ask("var(--paper)"), shadow: ask("var(--stone-shadow)"),
+    mark: ask("var(--signal)"), onMark: ask("var(--on-signal)"), paper: ask("var(--paper)"),
     type: getComputedStyle(document.documentElement).getPropertyValue("--face") || "sans-serif", round: (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--r-tick")) || 0) * 0.11,
     plain: { ...ground("var(--ink)", 0), shape: ask("var(--signal)") }, folders: Array.from({ length: FOLDER_COLORS }, (_, i) => ground(`var(--folder-${i})`, dark ? 15 : 17)),
   };
@@ -52,72 +51,49 @@ export interface Moment {
   labels: Map<string, number>; // how visible each name is, kept between frames
   dt: number;
   bridges: readonly { a: string; b: string; kind: string }[];
-  stones: Stones;
 }
 export interface Spot { key: string; x: number; y: number; r: number; far: number }
 
 const EMBLEM = 58; // half the size of what a sculpture lies down into
-const RISE_S = 0.8; // a plot takes this long to come up
-const EACH_S = 0.09;
 const SMALL = 0.5; // pixels to a unit: any smaller and only plots are named
-const LAND_S = 0.35; // then its ideas land on it
 const FULL_TURN = 2 * Math.PI;
 
 const hueOf = (pal: Palette, color: number | null) => (color === null ? pal.plain : pal.folders[color % FOLDER_COLORS]);
-export const isLit = (m: Pick<Moment, "lit">, p: Isle | Grove) => !m.lit || m.lit.has(p.id) || ("beads" in p ? p.beads.some((b) => m.lit!.has(b)) : p.sprouts.some((s) => m.lit!.has(s.key)));
-/** How much height shows: none from straight above. */
-const upright = (tilt: number) => smooth(tilt * 1.6);
-
-/** The sculptures that are to be seen, and how. */
-export function wanted(land: Land, lens: Lens, m: Pick<Moment, "lit">): Want[] {
-  const { yaw, tilt } = lens.look;
-  return [...land.isles, ...land.groves].map((p, i) => {
-    const at = lens.at(p.x, p.y, TOP + STATUE);
-    return { id: p.id, yaw: i * 1.7 - yaw, tilt: elevation(tilt), px: STATUE * at.s, gold: false, mist: Math.max(0, Math.min(0.45, at.far / 3600)) + (isLit(m, p) ? 0 : 0.3) };
-  });
-}
 
 export function paint(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal: Palette, m: Moment): Spot[] {
   const { tilt } = lens.look, up = upright(tilt), spots: Spot[] = [], names: Label[] = [], all: (Isle | Grove)[] = [...land.isles, ...land.groves];
   ctx.globalAlpha = 1;
-  ctx.fillStyle = pal.desk;
-  ctx.fillRect(0, 0, lens.w, lens.h);
-  const here = (p: Isle | Grove, n: number) => settle((m.age - n * EACH_S) / RISE_S) * ("tree" in p ? smooth(m.trees) : 1);
+  ctx.clearRect(0, 0, lens.w, lens.h);
+  const here = hereAt(m.age, m.trees), paper = 1 - up; // the flat map fades as the garden comes up
+  if (paper > 0) { ctx.globalAlpha = paper; ctx.fillStyle = pal.desk; ctx.fillRect(0, 0, lens.w, lens.h); }
   const quiet = (id: string) => (m.lit && !m.lit.has(id) ? 0.3 : 1);
-  sun(ctx, land, lens, pal, up * settle(m.age / 1.6));
 
   // What has something in common: a line on the ground from plot to plot. Which ideas it is shows when one is picked.
   const own = m.picked ?? m.hover;
-  for (const t of land.ties) {
+  if (paper > 0) for (const t of land.ties) {
     const [a, b] = [all[t.a], all[t.b]];
     if (!a || !b) continue;
     const p = lens.at(a.x, a.y), q = lens.at(b.x, b.y);
-    ctx.globalAlpha = Math.min(here(a, t.a), here(b, t.b)) * (m.lit && !(m.lit.has(a.id) || m.lit.has(b.id)) ? 0.25 : 1);
+    ctx.globalAlpha = paper * Math.min(here(a, t.a), here(b, t.b)) * (m.lit && !(m.lit.has(a.id) || m.lit.has(b.id)) ? 0.25 : 1);
     ctx.strokeStyle = pal.rule;
     ctx.lineWidth = Math.min(5, 1 + t.count * 0.8) * Math.min(1.4, (p.s + q.s) / 2);
     ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
   }
 
-  for (const { p, n } of all.map((p, n) => ({ p, n, far: lens.at(p.x, p.y).far })).sort((a, b) => b.far - a.far)) plot(ctx, p, lens, pal, here(p, n), up, isLit(m, p) ? 1 : 0.45, m.picked === p.id);
+  all.forEach((p, n) => plot(ctx, p, lens, pal, here(p, n), paper, isLit(m, p) ? 1 : 0.45, m.picked === p.id));
   ctx.globalAlpha = 1;
 
   // --- what stands on the plots ---
-  const statues: Statue[] = [], standing: { far: number; draw: () => void }[] = [], bead = new Map<string, { at: Seen; alpha: number }>();
+  const statues: Statue[] = [], bead = new Map<string, { at: Seen; alpha: number }>();
   all.forEach((p, n) => {
     const rise = here(p, n), at = lens.at(p.x, p.y, (TOP + STATUE) * up), foot = lens.at(p.x, p.y, TOP * up), title = "tree" in p ? p.tree.title : p.title, hue = hueOf(pal, p.color);
     if (rise <= 0.01) return;
-    standing.push({ far: foot.far, draw: () => {
-      if (up < 0.99) { // lying down
-        ctx.globalAlpha = (1 - up) * rise * (isLit(m, p) ? 1 : 0.3);
-        ctx.fillStyle = hue.shape;
-        trace(ctx, title, "tree" in p ? solidFor(title) : undefined, foot.x, foot.y, EMBLEM * foot.s * mix(0.6, 1, rise));
-        ctx.fill();
-      }
-      if (up > 0.01) {
-        ctx.globalAlpha = up * rise * (isLit(m, p) ? 1 : 0.4);
-        m.stones.put(ctx, p.id, at.x, at.y + (1 - rise) * 50 * at.s, STATUE * at.s);
-      }
-    } });
+    if (paper > 0) {
+      ctx.globalAlpha = paper * rise * (isLit(m, p) ? 1 : 0.3);
+      ctx.fillStyle = hue.shape;
+      trace(ctx, title, "tree" in p ? solidFor(title) : undefined, foot.x, foot.y, EMBLEM * foot.s * mix(0.6, 1, rise));
+      ctx.fill();
+    }
     const front = lens.at(p.x, p.y, 0), y = front.y + p.r * front.s * Math.sin(elevation(tilt)) + TOP * up * front.s * 0.6, tall = size(front.s, 13, 20), font = `550 ${tall}px ${pal.type}`, lines = folded(ctx, title, font, p.r * 2 * front.s * TITLE_OVERHANG);
     const name: Label = { key: p.id, lines, shy: lines.length > 2, x: front.x, y, off: 7, side: "below", font, size: tall, ink: pal.ink, alpha: rise * (isLit(m, p) ? 1 : 0.35), halo: pal.paper, plate: true, far: foot.far, high: 400 + rank(p.id, m) };
     names.push(name);
@@ -130,27 +106,29 @@ export function paint(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal
   });
 
   for (const b of land.beads.values()) {
-    const n = b.isles[0], isle = land.isles[n], k = isle.beads.indexOf(b.id), fall = smooth((m.age - n * EACH_S - LAND_S - k * 0.04) / 0.7), pull = m.pulled.get(b.id) ?? { x: 0, y: 0, z: 0 };
+    const n = b.isles[0], isle = land.isles[n], k = isle.beads.indexOf(b.id), fall = fallen(m.age, n, k), pull = m.pulled.get(b.id) ?? { x: 0, y: 0, z: 0 };
     const at = lens.at(b.x + pull.x, b.y + pull.y, (TOP + BEAD) * up + pull.z + (1 - fall) * 90 * up), alpha = fall * quiet(b.id);
     bead.set(b.id, { at, alpha });
-    standing.push({ far: at.far, draw: () => {
-      ctx.globalAlpha = alpha;
-      drop(ctx, at, BEAD * at.s, b.ink, b.tier === "solid" ? pal.right : b.tier === "shaky" ? pal.partly : pal.ink, b.tier === "new" ? pal.ink3 : pal.ink, pal, m.picked === b.id || m.hover === b.id);
+    const held = m.picked === b.id || m.hover === b.id;
+    if (paper > 0) {
+      ctx.globalAlpha = alpha * paper;
+      drop(ctx, at, BEAD * at.s, b.ink, b.tier === "solid" ? pal.right : b.tier === "shaky" ? pal.partly : pal.ink, b.tier === "new" ? pal.ink3 : pal.ink, pal, held);
       if (b.shared) { ctx.strokeStyle = pal.ink; ctx.lineWidth = 1.3 * at.s; cell(ctx, at, (BEAD + 3.5) * at.s, pal); ctx.stroke(); }
-    } });
+    }
+    if (held && up > 0) { ctx.globalAlpha = up; ctx.strokeStyle = pal.ink; ctx.lineWidth = 2.5; cell(ctx, at, (BEAD + 7) * at.s, pal); ctx.stroke(); }
     spots.push({ key: b.id, x: at.x, y: at.y, r: BEAD * at.s, far: at.far });
     names.push({ key: b.id, lines: b.lines, shy: at.s < SMALL, x: at.x, y: at.y, off: (BEAD + 2) * at.s, side: "below", font: `${m.picked === b.id ? 600 : 500} ${size(at.s, 11.5, 16)}px ${pal.type}`, size: size(at.s, 11.5, 16), ink: pal.ink, alpha, halo: hueOf(pal, isle.color).top, high: (b.shared ? 60 : 20) + b.ink * 20 + rank(b.id, m) });
   }
   if (m.trees > 0.01) for (const g of land.groves) for (const p of g.sprouts) if (!p.goal) {
     const at = lens.at(p.x, p.y, (TOP + BEAD) * up), alpha = smooth(m.trees) * smooth((m.age - 0.7) / 0.8) * (m.lit && !m.lit.has(p.key) && !m.lit.has(g.id) ? 0.3 : 1);
-    standing.push({ far: at.far, draw: () => sprout(ctx, p, at, pal, alpha, m) });
+    if (paper > 0) sprout(ctx, p, at, pal, alpha * paper, m);
+    if (up > 0 && (m.picked === p.key || m.hover === p.key)) { ctx.globalAlpha = up; ctx.strokeStyle = pal.ink; ctx.lineWidth = 2.5; cell(ctx, at, (BEAD + 7) * at.s, pal); ctx.stroke(); }
     spots.push({ key: p.key, x: at.x, y: at.y, r: BEAD * at.s, far: at.far });
     names.push({ key: p.key, lines: p.lines, shy: at.s < SMALL && !p.next, x: at.x, y: at.y, off: (BEAD + 2) * at.s, side: "below", font: `500 ${size(at.s, 11.5, 16)}px ${pal.type}`, size: size(at.s, 11.5, 16), ink: p.skill.tier === "new" ? pal.ink2 : pal.ink, alpha, halo: hueOf(pal, g.color).top, mark: p.next, high: (p.next ? 90 : 24) + rank(p.key, m) });
   }
   // The goal is the sculpture itself.
   for (const g of land.groves) { const goal = g.sprouts.find((p) => p.goal); if (goal && m.trees > 0.5) { const at = lens.at(g.x, g.y, (TOP + STATUE) * up); spots.push({ key: goal.key, x: at.x, y: at.y, r: STATUE * 0.5 * at.s, far: at.far }); } }
 
-  for (const s of standing.sort((a, b) => b.far - a.far)) s.draw();
   ctx.globalAlpha = 1;
 
   // How the idea in hand is connected, over everything.
@@ -171,45 +149,17 @@ export function paint(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal
   return spots;
 }
 
-function sun(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal: Palette, here: number): void {
-  if (here < 0.01) return;
-  const r = Math.min(lens.w, lens.h) * 0.3;
-  ctx.globalAlpha = here;
-  ctx.fillStyle = pal.mark;
-  ctx.beginPath();
-  ctx.arc(lens.w / 2, lens.h * mix(0.56, 0.24, land.known) + (1 - here) * r, r, 0, FULL_TURN);
-  ctx.fill();
-  ctx.globalAlpha = 1;
-}
-
-function plot(ctx: CanvasRenderingContext2D, p: Isle | Grove, lens: Lens, pal: Palette, here: number, up: number, strong: number, picked: boolean): void {
+function plot(ctx: CanvasRenderingContext2D, p: Isle | Grove, lens: Lens, pal: Palette, here: number, paper: number, strong: number, picked: boolean): void {
   if (here <= 0.01) return;
-  const g = hueOf(pal, p.color), high = lens.at(p.x, p.y, TOP * up * here), low = lens.at(p.x, p.y, 0), r = p.r * mix(0.7, 1, here), flat = Math.sin(elevation(lens.look.tilt));
-  const disc = (at: Seen, by = 1) => { ctx.beginPath(); ctx.ellipse(at.x, at.y, r * by * at.s, r * by * at.s * flat, 0, 0, FULL_TURN); };
-  ctx.globalAlpha = here;
-  if (low.y - high.y > 0.5) {
-    ctx.fillStyle = g.edge;
-    disc(low); ctx.fill();
-    ctx.fillRect(low.x - r * low.s, high.y, 2 * r * low.s, low.y - high.y);
+  const at = lens.at(p.x, p.y, TOP * (1 - paper) * here), r = p.r * mix(0.7, 1, here), flat = Math.sin(elevation(lens.look.tilt));
+  ctx.beginPath(); ctx.ellipse(at.x, at.y, r * at.s, r * at.s * flat, 0, 0, FULL_TURN);
+  if (paper > 0) {
+    ctx.globalAlpha = here * paper;
+    ctx.fillStyle = hueOf(pal, p.color).top;
+    ctx.fill();
+    if (strong < 1) { ctx.globalAlpha *= 1 - strong; ctx.fillStyle = pal.desk; ctx.fill(); }
   }
-  ctx.fillStyle = g.top;
-  disc(high); ctx.fill();
-  if (strong < 1) { ctx.globalAlpha = here * (1 - strong); ctx.fillStyle = pal.desk; disc(high); ctx.fill(); ctx.globalAlpha = here; }
-  if (picked) { ctx.strokeStyle = pal.ink; ctx.lineWidth = 2; disc(high); ctx.stroke(); }
-  // The shadow at the foot of what stands there
-  if (up > 0.05) {
-    const w = STATUE * 0.72 * high.s;
-    ctx.save();
-    ctx.translate(high.x + w * 0.2, high.y);
-    ctx.scale(1, flat);
-    const soft = ctx.createRadialGradient(0, 0, 0, 0, 0, w);
-    soft.addColorStop(0, pal.shadow);
-    soft.addColorStop(1, "transparent");
-    ctx.globalAlpha = here * up * strong;
-    ctx.fillStyle = soft;
-    ctx.beginPath(); ctx.arc(0, 0, w, 0, FULL_TURN); ctx.fill();
-    ctx.restore();
-  }
+  if (picked) { ctx.globalAlpha = here; ctx.strokeStyle = pal.ink; ctx.lineWidth = 2; ctx.stroke(); }
   ctx.globalAlpha = 1;
 }
 

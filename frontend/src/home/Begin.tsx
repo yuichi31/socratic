@@ -1,20 +1,24 @@
 // Starting something new, from wherever the student is: a lecture with its opening conversation, or a skill tree.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Folder } from "../api";
 import { useSettings } from "../settings/SettingsContext";
 import { Choice, Dialog } from "../ui/controls";
 import { Intake, type Topic } from "./Intake";
 import { Planting } from "../tree/Planting";
+import { NEW, yours } from "./parts";
 import { useLectureBuild } from "./useLectureBuild";
+import { useView, useWorld, YOU } from "../world/World";
 
 export type Start = { kind: "lecture"; topic: Topic } | { kind: "tree"; goal: string; folderId: string | null };
 
 export function Begin({ what, onBack, onOpen, onTree }: { what: Start; onBack: () => void; onOpen: (projectId: string) => void; onTree: (treeId: string) => void }) {
   const { settings } = useSettings();
-  const build = useLectureBuild(true);
+  const build = useLectureBuild(true), world = useWorld();
+  useEffect(() => { if (world && !world.known(YOU)) world.meet({ id: YOU, title: "You", tree: false, share: yours([]), open: 0, mended: 0 }); }, [world]); // it was opened from a link
+  useView(build.plan || what.kind === "tree" ? { kind: "close", id: NEW } : { kind: "hall" });
   if (what.kind === "tree") return <Planting goal={what.goal} folderId={what.folderId} onBack={onBack} onReady={onTree} />;
-  return <Intake topic={what.topic} ask={!what.topic.skill && settings.tutor.askFirst} build={build} onBack={() => { build.reset(); onBack(); }} onOpen={onOpen} />;
+  return <Intake topic={what.topic} ask={!what.topic.skill && settings.tutor.askFirst} build={build} onBack={() => { build.reset(); onBack(); }} onOpen={(id) => { world?.become(NEW, id); onOpen(id); }} />;
 }
 
 type Kind = "add" | "lecture" | "tree";

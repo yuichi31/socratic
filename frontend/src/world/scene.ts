@@ -9,6 +9,7 @@ import { type Mat4, placed, through, unit, type V3 } from "./gl";
 import type { Built } from "./mason";
 import { type Camera, type Colours, direction, inverse, Room, type Seam, type Standing } from "./room";
 
+export type { Part };
 /** Where on the page (in pixels) something stands: its foot is in the middle of the lower edge. */
 export interface Spot { id: string; box: DOMRect }
 /** From where the room is seen. */
@@ -40,7 +41,7 @@ export class Scene {
   private frame = 0; private last = 0; private quietSince = 0; private slow = 0; private seen = 0;
   private making: Promise<void> = Promise.resolve();
   private readonly dust = new Dust();
-  private dim = 0; private count = 0;
+  private count = 0;
   private shaken = 0;
   /** Set while the app opens: the bust comes out of the raw block. */
   private debut = false;
@@ -90,6 +91,7 @@ export class Scene {
     this.know([p]);
     this.wake();
   }
+  known(id: string): Part | undefined { return this.statues.get(id)?.part; }
   /** The same one goes by another name: what was being made has become a lesson. */
   become(from: string, to: string): void {
     const s = this.statues.get(from);
@@ -107,7 +109,6 @@ export class Scene {
     this.view = view; this.quietSince = performance.now(); this.wake();
   }
   over(id: string | null): void { for (const [key, s] of this.statues) s.over = key === id; this.wake(); }
-  behind(much: number): void { this.dim = much; this.wake(); }
   promise(id: string, much: number): void { this.statues.get(id)?.made?.carving.promise(much); this.wake(); }
   /** Something got clear: stone comes off, at least `more` pieces. */
   strike(id: string, share: number, more = 2, tidy = false): void {
@@ -263,7 +264,7 @@ export class Scene {
     }
     if (calm) this.dust.clear();
     const specks = this.dust.step(dt), { eye } = place.camera, to = place.disc ? direction(eye, place.disc.at) : this.sun.at;
-    this.room.draw({ camera: place.camera, standing, toSun: to, sunSize: 0.001, ground: place.ground, shine: this.look.colours.night ? 0.6 : 0.3, dim: 0, dust: this.dust.data, specks: this.dust.fill(0, eye, false), stage: place.stage, built: place.built, disc: place.disc }, this.look.colours);
+    this.room.draw({ camera: place.camera, standing, toSun: to, sunSize: 0.001, ground: place.ground, shine: this.look.colours.night ? 0.6 : 0.3, dust: this.dust.data, specks: this.dust.fill(0, eye, false), stage: place.stage, built: place.built, disc: place.disc }, this.look.colours);
     return moving || specks;
   }
 
@@ -275,6 +276,6 @@ export class Scene {
       standing.push({ figure: s.key, block: s.key, carving: s.made.carving, model: placed([s.x, y + s.size, s.z], s.size, yaw), size: s.size, seams: s.seams, ghost: s.ghost, foot: [s.x, s.z, s.size * 0.75, 0.6 * s.rise * (1 - s.ghost)], polished: false, hewn: !mine, tint: mine ? WHITE : marble(s.part.color) });
     }
     const c = this.camera, camera: Camera = shiver ? { ...c, shift: [c.shift[0] + Math.sin(time * 71) * shiver, c.shift[1] + Math.cos(time * 83) * shiver] } : c, close = this.view.kind === "close" ? this.statues.get(this.view.id) : null;
-    this.room.draw({ camera, standing, toSun: this.sun.at, sunSize: this.sun.size, ground: 0, shine: this.look!.colours.night ? 0.75 : 0.32, dim: this.dim, dust: this.dust.data, specks: this.dust.fill(time, camera.eye, !lessMotion()), stage: close ? [[close.x, close.size, close.z], close.size * 3.2] : [[0, 1.5, -1], 7.5] }, this.look!.colours);
+    this.room.draw({ camera, standing, toSun: this.sun.at, sunSize: this.sun.size, ground: 0, shine: this.look!.colours.night ? 0.75 : 0.32, dust: this.dust.data, specks: this.dust.fill(time, camera.eye, !lessMotion()), stage: close ? [[close.x, close.size, close.z], close.size * 3.2] : [[0, 1.5, -1], 7.5] }, this.look!.colours);
   }
 }

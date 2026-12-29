@@ -3,10 +3,12 @@
 
 import { DEFAULTS } from "../settings/schema";
 import { lessMotion } from "../ui/motion";
-import { stoneOf } from "../sculpt/paint";
-import { Stones } from "../sculpt/stones";
+import type { Built } from "../world/mason";
+import type { Scene as World } from "../world/scene";
+import { build, garden, type Moment as Garden, type Stones, stonesOf } from "./garden";
 import { STATUE, TOP, type Bead, type Land } from "./land";
-import { paint, palette, wanted, type Moment, type Palette, type Spot } from "./paint";
+import { hereAt, upright } from "./moment";
+import { paint, palette, type Moment, type Palette, type Spot } from "./paint";
 import { fit, hold, Lens, mix, round, type Look } from "./view";
 
 export interface Shown {
@@ -33,8 +35,6 @@ const TURN = 0.0062, NOD = 0.0036; // per pixel dragged
 const FRICTION = 3.6;
 const PULL = { back: 62, drag: 8.5, far: 14 };
 const ARRIVAL_S = 3;
-const LEAST = 0.07; // something is smooth from the start
-const FINE = 2; // pixels of a sculpture's picture to one of the screen
 const ROOM: readonly [number, number, number, number] = [52, 34, 104, 34]; // names at the front, and the tools below them
 
 export class Scene {
@@ -49,7 +49,7 @@ export class Scene {
   private speed = { yaw: 0, tilt: 0, x: 0, y: 0 };
   private pulled = new Map<string, { x: number; y: number; z: number; vx: number; vy: number; vz: number }>();
   private held: string | null = null;
-  private readonly stones = new Stones();
+  private stones: Stones = stonesOf(); private built: Built | null = null; private builtOf = ""; // what it was built for
   private springs: { a: string; b: string; g: number }[] = [];
   private labels = new Map<string, number>();
   private spots: Spot[] = [];
@@ -62,10 +62,11 @@ export class Scene {
   private readonly off: () => void;
 
   /** `first`: the angle to open at, when there is nowhere to come back to. */
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly heard: Heard, stay: Stay | null, private readonly first = START) {
+  constructor(/** Where it stands. Without it there is only the flat map. */ private readonly world: World | null, private readonly canvas: HTMLCanvasElement, private readonly heard: Heard, stay: Stay | null, private readonly first = START) {
     this.ctx = canvas.getContext("2d")!;
     this.pal = palette(canvas.parentElement!);
     this.dress();
+    if (world) world.nudge = () => this.wake();
     this.angle = { ...first };
     if (stay) {
       this.look = stay.look; this.angle = stay.angle; this.touched = stay.touched;
@@ -91,7 +92,8 @@ export class Scene {
 
   private dress(): void {
     this.pal = palette(this.canvas.parentElement!);
-    this.stones.dress(stoneOf(document.body), stoneOf(document.body, true), this.pal.desk);
+    this.stones = stonesOf();
+    this.builtOf = "";
   }
 
   destroy(): Stay {
@@ -99,6 +101,7 @@ export class Scene {
     this.watch.disconnect();
     this.theme.disconnect();
     this.off();
+    if (this.world) this.world.nudge = () => undefined;
     return { look: this.tween?.to ?? this.look, angle: this.angle, touched: this.touched };
   }
 
@@ -114,9 +117,7 @@ export class Scene {
     this.land = land;
     this.eye = 1.35 * Math.max(land.box.w, land.box.h * 1.5, 900);
     this.springs = this.show.bridges.map((l) => ({ a: l.a, b: l.b, g: PULL.far }));
-    for (const p of land.isles) this.stones.shape(p.id, p.title, false, Math.max(LEAST, p.known), lessMotion());
-    for (const g of land.groves) this.stones.shape(g.id, g.tree.title, true, Math.max(LEAST, g.known), lessMotion());
-    this.stones.keepOnly(new Set([...land.isles, ...land.groves].map((p) => p.id)));
+    this.builtOf = "";
     this.resize();
   }
 
@@ -176,7 +177,6 @@ export class Scene {
     this.touched = true;
     const plot = isle ?? grove;
     if (plot) {
-      if (!lessMotion()) this.stones.spin(plot.id);
       const pts = Array.from({ length: 12 }, (_, i) => ({ x: plot.x + plot.r * Math.cos((i * Math.PI) / 6), y: plot.y + plot.r * Math.sin((i * Math.PI) / 6), z: 0 })).concat({ x: plot.x, y: plot.y, z: tilt * (TOP + 2 * STATUE) });
       return this.goTo(fit(pts, { yaw, tilt }, this.w, this.h, this.eye, room, Math.max(1.35, this.whole)), GLIDE_MS);
     }
@@ -263,10 +263,21 @@ export class Scene {
     if (Math.abs(trees - this.trees) < 0.004) this.trees = trees;
 
     const lens = new Lens(this.look, this.w, this.h, this.eye), { picked, hover, focus, lit, bridges } = this.show;
-    const late = lens.look.tilt > 0.01 && this.stones.refresh(wanted(this.land, lens, { lit }), dt, FINE);
-    this.spots = paint(this.ctx, this.land, lens, this.pal, { age: this.age, pulled: this.pulled, lit, picked, hover, focus, trees: this.trees, labels: this.labels, dt: calm ? 9 : dt, bridges, stones: this.stones });
+    const late = this.stand(dt);
+    this.spots = paint(this.ctx, this.land, lens, this.pal, { age: this.age, pulled: this.pulled, lit, picked, hover, focus, trees: this.trees, labels: this.labels, dt: calm ? 9 : dt, bridges });
     const naming = [...this.labels.values()].some((a) => a > 0 && a < 1);
     if (late || this.tween || gliding || jelly || naming || this.age < ARRIVAL_S || this.trees !== trees || this.fingers.size) this.frame = requestAnimationFrame((t) => this.draw(t));
+  }
+
+  /** The garden under the names. True while something in it moves by itself. */
+  private stand(dt: number): boolean {
+    const { world, land, look, eye, stones, pulled, age, trees } = this, { lit } = this.show;
+    if (!world || !land) return false;
+    if (upright(look.tilt) <= 0) return false; // only the flat map is to be seen
+    const m: Garden = { land, look, eye, stones, pulled, age, trees, lit, box: this.canvas.getBoundingClientRect(), here: hereAt(age, trees), part: (id) => world.known(id) };
+    const of = `${lit ? [...lit].join(" ") : ""} ${trees} ${eye} ${age < ARRIVAL_S ? age : ""} ${pulled.size ? age : ""}`;
+    if (!this.built || of !== this.builtOf || pulled.size) { this.built = build(m); this.builtOf = of; }
+    return world.perform(garden(m, this.built), dt);
   }
 
   /** Beads hang on springs: to their own place, and along the strings to each other. */

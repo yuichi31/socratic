@@ -50,9 +50,10 @@ export class Mason {
       band(-half, Math.min(cut, i), filled); band(Math.max(-half, cut), i, empty);
       const top = share >= 0.97 ? filled : empty;
       quad([face(-i, i), face(i, i), at(a * i + d * i, half, d * i - a * i), at(a * i - d * i, half, d * i + a * i)], way(a, 1, d), top);
-      const next = (b: number): V3 => at((a + d) * half - (a ? 0 : d * e) - (d ? 0 : 0) - (a ? 0 : 0), b, (d - a) * half + (a ? a * e : 0)); // the corner to the next face
-      const from = (b: number) => face(i, b), corner = (low: number, high: number, k: V3) => { if (high - low > 0.0005) quad([from(low), next(low), next(high), from(high)], way(a + d, 0, d - a), k); };
+      const from = (b: number) => face(i, b), next = (b: number) => at(d * half + a * i, b, d * i - a * half), across = way(a + d, 0, d - a); // to where the next face begins
+      const corner = (low: number, high: number, k: V3) => { if (high - low > 0.0005) quad([from(low), next(low), next(high), from(high)], across, k); };
       corner(-half, Math.min(cut, i), filled); corner(Math.max(-half, cut), i, empty);
+      quad([from(i), next(i), at((a + d) * i, half, (d - a) * i), at((a + d) * i, half, (d - a) * i)], way(a + d, 1, d - a), top);
     }
     const t = share >= 0.97 ? filled : empty;
     quad([at(-i, half, i), at(i, half, i), at(i, half, -i), at(-i, half, -i)], way(0, 1, 0), t);

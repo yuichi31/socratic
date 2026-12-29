@@ -7,6 +7,7 @@ import { IconArrowUpRight, IconPlus, IconSearch, IconX } from "../components/Ico
 import { NewTopic, type Start } from "../home/Begin";
 import { ReviewSession } from "../components/ReviewSession";
 import { useSettings } from "../settings/SettingsContext";
+import { useWorld } from "../world/World";
 import { ago, plural, topicTitle } from "../study/text";
 import { skillsHad } from "../tree/Drawing";
 import { SkillActions, SkillPanel, type Arrival, type SkillAct } from "../tree/SkillPanel";
@@ -32,7 +33,7 @@ export function KnowledgeMap({ at, health, onLeave, onLook, onOpen, onTree, onSt
   onTree: (treeId: string, skillId?: string, what?: "test" | "practise") => void;
   onStart: (what: Start) => void;
 }) {
-  const { settings, update } = useSettings();
+  const { settings, update } = useSettings(), tilted = useWorld() !== null && settings.map.view === "3d";
   const [knowledge, setKnowledge] = useState<Knowledge | null>(null);
   const [trees, setTrees] = useState<SkillTreeData[] | null>(null);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -146,7 +147,7 @@ export function KnowledgeMap({ at, health, onLeave, onLook, onOpen, onTree, onSt
   useKeys({ "/": find, n: () => canAsk && onNew() });
   const empty = map !== null && map.concepts.length === 0 && shown.length === 0;
   return (
-    <div className="map-screen">
+    <div className={tilted ? "map-screen hall" : "map-screen"}>
       <header className="study-head">
         <Crumbs says="your topics" onBack={onLeave}><h1 className="crumb">What you know</h1></Crumbs>
         {looking && <span className="study-status"><span className="spinner" /><span>Looking for connections</span></span>}

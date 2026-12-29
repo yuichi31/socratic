@@ -16,6 +16,9 @@ const egg = (x: number, y: number, z: number, a: number, b: number, c: number) =
 const ring = (x: number, y: number, z: number, r: number, t: number) => hypot(hypot(x, y) - r, z) - t; // it stands up, facing the front
 const turned = (x: number, z: number, a: number): [number, number] => [x * cos(a) - z * sin(a), x * sin(a) + z * cos(a)];
 
+/** The same, smaller: nothing may reach out of the block. */
+const shrunk = (d: Distance, by: number): Distance => (x, y, z) => d(x / by, y / by, z / by) * by;
+
 type Family = (r: (n: number) => number) => Distance;
 const FAMILIES: readonly Family[] = [
   // An egg with an opening that runs through it at a slant.
@@ -28,18 +31,18 @@ const FAMILIES: readonly Family[] = [
     const thick = 0.13 + r(1) * 0.03, p = 2, q = 3, by = r(2) * TAU;
     const curve = (t: number): [number, number, number] => { const w = 0.36 + 0.19 * cos(q * t); return [w * cos(p * t + by) * 1.0, w * sin(p * t + by) * 1.42 , 0.24 * sin(q * t)]; };
     const N = 90, line = Array.from({ length: N }, (_, i) => curve((i / N) * TAU));
-    return (x, y, z) => {
+    return shrunk((x, y, z) => {
       let least = Infinity, at = 0;
       for (let i = 0; i < N; i++) { const c = line[i], d = (x - c[0]) ** 2 + (y - c[1]) ** 2 + (z - c[2]) ** 2; if (d < least) [least, at] = [d, i]; }
       let best = Infinity;
       for (const o of [at - 1, at]) { const a = line[(o + N) % N], b = line[(o + 1) % N], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], t = clamp(((x - a[0]) * ux + (y - a[1]) * uy + (z - a[2]) * uz) / (ux * ux + uy * uy + uz * uz), 0, 1); best = min(best, hypot(x - a[0] - ux * t, y - a[1] - uy * t, z - a[2] - uz * t)); }
       return best - thick;
-    };
+    }, 0.94);
   },
   // A band with one side.
   (r) => {
     const wide = 0.24 + r(1) * 0.06, half = r(2) < 0.5 ? 0.5 : 1.5, start = r(3) * TAU;
-    return (x, y, z) => { const a = atan2(y / 1.32, x), R = 0.42, dx = hypot(x, y / 1.32) - R, t = a * half + start, u = dx * cos(t) + z * sin(t), v = -dx * sin(t) + z * cos(t), qx = abs(u) - wide, qy = abs(v) - 0.05; return (hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - 0.035) * 0.62; };
+    return shrunk((x, y, z) => { const a = atan2(y / 1.32, x), R = 0.42, dx = hypot(x, y / 1.32) - R, t = a * half + start, u = dx * cos(t) + z * sin(t), v = -dx * sin(t) + z * cos(t), qx = abs(u) - wide, qy = abs(v) - 0.05; return (hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - 0.035) * 0.62; }, 0.9);
   },
   // A pillar of the same measure again and again, turning as it climbs.
   (r) => {
@@ -49,7 +52,7 @@ const FAMILIES: readonly Family[] = [
   // Pebbles that melted into each other.
   (r) => {
     const n = 4, parts = Array.from({ length: n }, (_, i) => { const y = -0.68 + (1.36 * i) / (n - 1), s = 0.42 - 0.07 * i + r(i + 1) * 0.07, a = r(i + 20) * TAU, off = i ? 0.13 : 0.03; return [cos(a) * off, y, sin(a) * off, s * 1.16, s * (0.78 + r(i + 30) * 0.25), s] as const; });
-    return (x, y, z) => { let d = Infinity; for (const [px, py, pz, a, b, c] of parts) d = melt(d, egg(x - px, y - py, z - pz, a, b, c), 0.2); return d * 0.85; };
+    return shrunk((x, y, z) => { let d = Infinity; for (const [px, py, pz, a, b, c] of parts) d = melt(d, egg(x - px, y - py, z - pz, a, b, c), 0.2); return d * 0.85; }, 0.84);
   },
   // A sponge with order in it.
   (r) => {
@@ -69,7 +72,7 @@ const FAMILIES: readonly Family[] = [
   // A cube that a ball was taken out of, with the ball left inside.
   (r) => {
     const s = 0.47, by = r(1) * 0.9 + 0.3, ball = 0.26 + r(2) * 0.06, gap = 0.55 + r(3) * 0.03;
-    return (x, y, z) => { const [a, c] = turned(x, z, by), h = y + 0.05, q = [abs(a) - s, abs(h) - s * 1.28, abs(c) - s], cube = hypot(max(q[0], 0), max(q[1], 0), max(q[2], 0)) + min(max(q[0], q[1], q[2]), 0) - 0.03; return min(both(cube, gap - hypot(a, h * 0.86, c), 0.075), hypot(a, h, c) - ball, max(hypot(a, c) - 0.07, abs(h + 0.35) - 0.3)); };
+    return shrunk((x, y, z) => { const [a, c] = turned(x, z, by), h = y + 0.05, q = [abs(a) - s, abs(h) - s * 1.28, abs(c) - s], cube = hypot(max(q[0], 0), max(q[1], 0), max(q[2], 0)) + min(max(q[0], q[1], q[2]), 0) - 0.03; return min(both(cube, gap - hypot(a, h * 0.86, c), 0.075), hypot(a, h, c) - ball, max(hypot(a, c) - 0.07, abs(h + 0.35) - 0.3)); }, 0.92);
   },
   // A sail: a thin shell, open to one side.
   (r) => {

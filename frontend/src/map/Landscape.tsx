@@ -10,6 +10,7 @@ import { layOut } from "./land";
 import { face } from "../ui/face";
 import { Scene, type Stay } from "./scene";
 import { TIER } from "../ui/Dot";
+import { useView, useWorld } from "../world/World";
 
 let stay: Stay | null = null; // where the student was looking, for when they come back from a lesson
 
@@ -24,7 +25,8 @@ export function Landscape({ map, trees, folders, picked, lit, onPick, go }: {
   /** Come closer to this; `n` changes when it is asked for again. */
   go: { key: string; n: number } | null;
 }) {
-  const { settings: { map: look }, update } = useSettings();
+  const { settings: { map: asked }, update } = useSettings(), world = useWorld(), look = { ...asked, view: world ? asked.view : "2d" as const };
+  useView({ kind: "place" });
   const canvas = useRef<HTMLCanvasElement>(null), scene = useRef<Scene | null>(null);
   const [fonts, setFonts] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
@@ -34,12 +36,12 @@ export function Landscape({ map, trees, folders, picked, lit, onPick, go }: {
   const heard = useRef({ onPick });
   heard.current = { onPick };
   useEffect(() => {
-    scene.current = new Scene(canvas.current!, { onPick: (k) => heard.current.onPick(k), onHover: setHover }, stay, look.frozen ? { yaw: look.yaw, tilt: look.tilt } : undefined);
+    scene.current = new Scene(world, canvas.current!, { onPick: (k) => heard.current.onPick(k), onHover: setHover }, stay, look.frozen ? { yaw: look.yaw, tilt: look.tilt } : undefined);
     return () => {
       stay = scene.current!.destroy();
       scene.current = null;
     };
-  }, []);
+  }, [world]); // eslint-disable-line react-hooks/exhaustive-deps -- how it is held is only where it starts
 
   const land = useMemo(() => layOut(map, trees, folders), [map, trees, folders]);
   useEffect(() => { if (fonts) scene.current?.setLand(land); }, [land, fonts]);
@@ -63,7 +65,7 @@ export function Landscape({ map, trees, folders, picked, lit, onPick, go }: {
         ))}
       </ul>
       <div className="map-tools">
-        <Choice label="View" value={look.view} onChange={(view) => update({ map: { view } })} options={[{ id: "2d", label: "2D", title: "Flat, seen from above" }, { id: "3d", label: "3D", title: "Tilted, so you can turn it" }]} />
+        {world && <Choice label="View" value={look.view} onChange={(view) => update({ map: { view } })} options={[{ id: "2d", label: "2D", title: "Flat, seen from above" }, { id: "3d", label: "3D", title: "Tilted, so you can turn it" }]} />}
         {look.view === "3d" && (
           <button type="button" className="btn quiet" aria-pressed={look.frozen} title={look.frozen ? "Let it turn again" : "Keep this angle. Dragging then moves the map."} onClick={() => update({ map: look.frozen ? { frozen: false } : { frozen: true, ...scene.current?.held3d() } })}>
             <IconFreeze size={17} /> {look.frozen ? "Frozen" : "Freeze"}
