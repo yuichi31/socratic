@@ -1,9 +1,12 @@
 import { forwardRef, lazy, Suspense, useImperativeHandle, useRef } from "react";
 import "@excalidraw/excalidraw/index.css";
+import { useDark } from "../ui/useDark";
 import { placeBeside, type SceneElement, type SceneFiles } from "../whiteboard/diagrams";
 
 // Excalidraw is large; it loads the first time any canvas mounts.
 const Excalidraw = lazy(() => import("@excalidraw/excalidraw").then((m) => ({ default: m.Excalidraw })));
+
+const ON_THE_PAGE = { appState: { viewBackgroundColor: "transparent" } }; // its own white would be a hole in a dark page
 
 type ExcalidrawAPI = {
   getSceneElements: () => readonly SceneElement[];
@@ -37,7 +40,7 @@ export const WhiteboardCanvas = forwardRef<WhiteboardHandle, Props>(function Whi
   ref,
 ) {
   const apiRef = useRef<ExcalidrawAPI | null>(null);
-  const version = useRef(0);
+  const version = useRef(0), dark = useDark();
 
   useImperativeHandle(ref, () => ({
     exportPng: async () => {
@@ -72,6 +75,8 @@ export const WhiteboardCanvas = forwardRef<WhiteboardHandle, Props>(function Whi
             apiRef.current = api as ExcalidrawAPI;
             onReady?.();
           }}
+          theme={dark ? "dark" : "light"}
+          initialData={ON_THE_PAGE}
           UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false } }}
           onChange={(elements: readonly { version: number }[]) => {
             // Excalidraw fires onChange for pointer moves and UI state too; react

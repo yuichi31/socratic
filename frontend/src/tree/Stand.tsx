@@ -6,10 +6,11 @@ import type { SkillTreeData } from "../api";
 import { Dot } from "../ui/Dot";
 import { reading, TreeTools, usePlan } from "./Drawing";
 import { stand } from "./grove";
-import { TreeScene, type Name } from "./scene";
+import type { Name } from "./hill";
+import { TreeScene } from "./scene";
 
 const GONE = 0.35; // that far round the hill a name has gone
-const CROWDED = 0.45; // pixels per unit: any smaller and only what matters now is named
+const CROWDED = 0.3; // pixels per unit: any smaller and only what matters now is named
 
 export function Stand({ tree, picked, asking, onPick }: { tree: SkillTreeData; picked: string | null; asking: string | null; onPick: (id: string | null) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null), scene = useRef<TreeScene | null>(null), names = useRef(new Map<string, HTMLButtonElement>());

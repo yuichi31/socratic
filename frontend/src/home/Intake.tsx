@@ -157,7 +157,7 @@ function Plan({ step, onBuild }: { step: IntakeStep; onBuild: (student: string, 
 }
 
 const STAGE_LINE: Record<string, string> = {
-  queued: "Getting ready", planning: "Planning the lecture", writing: "Drawing the slides", saving: "Putting it together", done: "Ready", failed: "Stopped",
+  queued: "Getting ready", planning: "Working out the order", writing: "Drawing the slides", saving: "Putting it together", done: "Ready", failed: "Stopped",
 };
 
 /** How far it is. Planning is about a third of the wait, and the first slides the rest. */

@@ -21,7 +21,7 @@ describe("what to do now", () => {
   });
 
   it("comes back to a topic with something to put right, even at its end", () => {
-    expect(nextSteps([topic("Bonds", { ...DONE, open_misconceptions: 1 })], 0)[0].why).toBe("1 thing to put right");
+    expect(nextSteps([topic("Bonds", { ...DONE, open_misconceptions: 1 })], 0)[0].why).toBe("1 thing to fix");
   });
 
   it("is the cards when nothing else is open, and nothing when there is nothing", () => {

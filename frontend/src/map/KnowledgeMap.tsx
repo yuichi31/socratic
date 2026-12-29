@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Folder, type Health, type Knowledge, type KnowledgeMapData, type MapConcept, type MapLink, type SkillTreeData } from "../api";
 import { IconArrowUpRight, IconPlus, IconSearch, IconX } from "../components/Icons";
 import { NewTopic, type Start } from "../home/Begin";
+import { ReviewSession } from "../components/ReviewSession";
 import { useSettings } from "../settings/SettingsContext";
 import { ago, plural, topicTitle } from "../study/text";
 import { skillsHad } from "../tree/Drawing";
@@ -41,6 +42,9 @@ export function KnowledgeMap({ at, health, onLeave, onLook, onOpen, onTree, onSt
   const [go, setGo] = useState<{ key: string; n: number } | null>(null);
   const [query, setQuery] = useState("");
   const [only, setOnly] = useState<string | null>(null); // a folder
+  const [due, setDue] = useState(0), [reviewing, setReviewing] = useState(false);
+  const loadDue = useCallback(() => { api.reviewSummary().then((s) => setDue(s.due_total)).catch(() => setDue(0)); }, []);
+  useEffect(loadDue, [loadDue]);
   const [asking, setAsking] = useState<{ about: string } | null>(null); // for something new to learn
   const onNew = useCallback((about = "") => setAsking({ about }), []);
   const canAsk = health === null || health.llm_configured;
@@ -163,7 +167,7 @@ export function KnowledgeMap({ at, health, onLeave, onLook, onOpen, onTree, onSt
                   : topic ? <Topic id={topic.project_id} map={map} byId={byId} folder={folders.find((f) => f.items.includes(topic.project_id))} onPick={pick} onOpen={onOpen} />
                   : tree && skill ? <SkillPanel skill={skill} tree={tree} act={act(tree)} onClose={() => setPicked(null)} />
                   : tree ? <Goal tree={tree} act={act(tree)} onOpen={() => onTree(tree.tree_id)} onClose={() => setPicked(null)} />
-                  : <Overview map={map} byId={byId} trees={shown} folders={folders} only={only} onOnly={setOnly} looking={looking} onPick={pick} />}
+                  : <Overview map={map} byId={byId} trees={shown} folders={folders} only={only} onOnly={setOnly} looking={looking} onPick={pick} due={settings.tools.reviewCards ? due : 0} onReview={() => setReviewing(true)} />}
               </aside>
             </>
           )}
@@ -171,14 +175,17 @@ export function KnowledgeMap({ at, health, onLeave, onLook, onOpen, onTree, onSt
       <StatusBar keys={[map !== null && !empty && { keys: "/", label: "Find", run: find }, canAsk && { keys: "N", label: "New", run: () => onNew() }, { keys: "Esc", label: picked || only ? "Back to all of it" : "Your topics", run: back }]}>
         {map ? `${plural(map.concepts.length, "idea")} in ${plural(map.topics.length, "topic")}` : "Reading your topics"}
       </StatusBar>
+      {reviewing && <ReviewSession projectId={null} title="Review" onClose={() => setReviewing(false)} onChanged={loadDue} />}
       {asking && <NewTopic about={asking.about} folders={folders} folderId={only} onStart={onStart} onClose={() => setAsking(null)} />}
     </div>
   );
 }
 
-function Overview({ map, byId, trees, folders, only, onOnly, looking, onPick }: {
+function Overview({ map, byId, trees, folders, only, onOnly, looking, onPick, due, onReview }: {
   map: KnowledgeMapData; byId: Map<string, MapConcept>; trees: readonly SkillTreeData[]; folders: readonly Folder[]; only: string | null; onOnly: (id: string | null) => void;
   looking: boolean; onPick: (key: string) => void;
+  /** Cards to go over today. */
+  due: number; onReview: () => void;
 }) {
   const [all, setAll] = useState(false);
   const shared = map.concepts.filter((c) => new Set(c.places.map((p) => p.project_id)).size > 1);
@@ -204,9 +211,10 @@ function Overview({ map, byId, trees, folders, only, onOnly, looking, onPick }: 
           </ul>
         </section>
       )}
-      {shaky.length > 0 && (
+      {(shaky.length > 0 || due > 0) && (
         <section>
           <h2>Worth another look</h2>
+          {due > 0 && <button type="button" className="btn map-review" onClick={onReview}>Go over {plural(due, "card")}</button>}
           <ul className="map-list">
             {shaky.map((c) => <li key={c.id}><button type="button" onClick={() => onPick(c.id)}><strong>{c.name}</strong><span>{c.mistakes[0] ?? topicTitle(c.places[0].topic)}</span></button></li>)}
           </ul>

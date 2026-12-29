@@ -15,7 +15,7 @@ function onwards(x: Item): Step | null {
   if (x.topic) {
     if (finished(x)) return null;
     const p = x.topic, gap = p.open_misconceptions;
-    return { kind: "topic", item: x, title: x.title, why: gap ? `${plural(gap, "thing")} to put right` : p.building_total ? "Its slides are being drawn" : `You were on slide ${p.last_slide_index + 1} of ${p.total_slides}`, act: "Carry on", or: `carry on with ${x.title}` };
+    return { kind: "topic", item: x, title: x.title, why: gap ? `${plural(gap, "thing")} to fix` : p.building_total ? "Its slides are being drawn" : `You were on slide ${p.last_slide_index + 1} of ${p.total_slides}`, act: "Carry on", or: `carry on with ${x.title}` };
   }
   const next = x.tree.skills.find((s) => s.id === x.tree.next_id);
   return next ? { kind: "skill", item: x, skillId: next.id, title: next.name, why: `Next in ${x.title}`, act: "Go on", or: `go on to ${next.name}` } : null;

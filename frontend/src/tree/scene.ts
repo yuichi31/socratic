@@ -1,12 +1,13 @@
-// The tree as a hill that stands there: the camera, taking hold of it, and one frame of it. What stands where is in
-// grove.ts, the stones are in sculpt/stones.ts, and the names over it are buttons that Stand.tsx keeps in place.
+// The tree as a hill that stands there: the camera, taking hold of it, and time. What stands where is in grove.ts, one
+// frame of it in hill.ts, the stones in sculpt/stones.ts, and the names over it are buttons that Stand.tsx keeps in place.
 
 import type { SkillTreeData, TreeSkill } from "../api";
 import { frameTook } from "../sculpt/marble";
 import { stoneOf } from "../sculpt/paint";
 import { Stones, type Want } from "../sculpt/stones";
 import { lessMotion } from "../ui/motion";
-import { behind, fitted, type Grove, RISE, type Seen, seen, SOLID, type Spot, type Stretch, TILT, type View } from "./grove";
+import { fitted, type Grove, RISE, seen, SOLID, TILT, type View } from "./grove";
+import { type Colours, has, type Name, paintHill } from "./hill";
 
 const LOWEST = 0.14, HIGHEST = 1.2; // above the horizon
 const PX_PER_RAD = 210, FASTEST = 7, WINDS_DOWN = 2.1;
@@ -15,16 +16,11 @@ const SWAY = 0.075, SWAYS_S = 60, SWAY_PACE = 0.4; // it turns a little to and f
 const NEAREST = 3.4, FURTHEST = 0.55; // of the zoom that shows all of it
 const TAP_PX = 5;
 const RISE_S = 0.9, ROW_S = 0.15; // how it comes up, row after row
-const SUN = 0.56; // of the hill's radius
-const ROUND = 40; // corners of half a terrace
 const FINE = 2; // pixels of a stone's picture to one of the screen: they are small, and their edges matter
 const LEAST = 0.05; // even a new skill has a first cut
 
-export interface Name { id: string; x: number; y: number; far: number; /** 0 to 1 */ here: number; /** On the other side of the hill, 0 to 1. */ behind: number }
 export interface Showing { picked: string | null; asking: string | null; hover: string | null }
-interface Colours { ink: string; wood: string; signal: string; page: string; wall: string; lit: string; rim: string; desk: string; partly: string; shadow: string }
 
-const has = (s: TreeSkill | undefined) => s?.tier === "growing" || s?.tier === "solid";
 const shareOf = (s: TreeSkill) => (s.tier === "solid" ? 1 : s.tier === "new" ? LEAST : Math.max(0.16, Math.min(0.9, s.score / 100)));
 
 export class TreeScene {
@@ -43,7 +39,7 @@ export class TreeScene {
   private arriving = ARRIVES_S; private touched = false;
   private born = 0; // seconds since it began to come up
   private sun = 0;
-  private wall: CanvasGradient | null = null;
+
   private push = 0;
   private drifts = SWAYS_S;
   private frame = 0;
@@ -318,127 +314,6 @@ export class TreeScene {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, w, h);
     if (!grove || !this.tree) return;
-    this.sunUp(grove);
-    this.shadeHill(grove);
-    const names: Name[] = [];
-    this.terrace(grove, 0, names);
-    ctx.globalAlpha = 1;
-    this.hear.onNames(names, view.k);
-  }
-
-  /** As high as you have got. */
-  private sunUp(g: Grove): void {
-    const { ctx, view, w, h } = this, rise = this.risen(0), r = g.radius * SUN;
-    const sun = seen({ x: 0, y: 0, z: g.ground + (g.top - g.ground) * (0.2 + 0.65 * this.sun) }, view, w, h);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = this.colours.signal;
-    ctx.beginPath();
-    ctx.arc(sun.x, sun.y + (1 - rise) * 120, r * view.k * rise, 0, 2 * Math.PI);
-    ctx.fill();
-  }
-
-  private z(g: Grove, row: number): number {
-    return g.terraces[row].z - (1 - this.risen(row * 0.6)) * RISE * 1.4;
-  }
-
-  /** The outline of a terrace: the half towards you, or the other one. */
-  private half(radius: number, z: number, front: boolean): Seen[] {
-    const { view, w, h } = this, from = view.yaw + (front ? -0.5 : 0.5) * Math.PI;
-    return Array.from({ length: ROUND + 1 }, (_, i) => { const a = from + (Math.PI * i) / ROUND; return seen({ x: radius * Math.sin(a), y: radius * Math.cos(a), z }, view, w, h); });
-  }
-  private along(points: readonly Seen[], start = true): void {
-    points.forEach((p, i) => (i || !start ? this.ctx.lineTo(p.x, p.y) : this.ctx.moveTo(p.x, p.y)));
-  }
-
-  /** The light comes from the left: the walls get darker to the right. */
-  private shadeHill(g: Grove): void {
-    const { ctx, view, w, colours } = this, r = g.radius * view.k * 1.1, wall = ctx.createLinearGradient(w / 2 + view.x - r, 0, w / 2 + view.x + r, 0);
-    wall.addColorStop(0, colours.lit);
-    wall.addColorStop(1, colours.wall);
-    this.wall = wall;
-  }
-
-  /** A terrace and everything above it, from the back to the front. */
-  private terrace(g: Grove, row: number, names: Name[]): void {
-    const { ctx, view, w, h, colours } = this, t = g.terraces[row], here = this.risen(row * 0.6);
-    if (here > 0) {
-      const z = this.z(g, row), foot = row ? this.z(g, row - 1) : g.ground, rim = this.half(t.radius, z, true);
-      ctx.globalAlpha = Math.min(1, here * 2);
-      ctx.fillStyle = this.wall!;
-      ctx.beginPath(); this.along(this.half(t.radius, foot, true)); this.along([...rim].reverse(), false); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = colours.page;
-      ctx.beginPath(); this.along(rim); this.along(this.half(t.radius, z, false), false); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = colours.rim; // the edge catches the light
-      ctx.lineWidth = 1.25;
-      ctx.beginPath(); this.along(rim); ctx.stroke();
-    }
-    const stones = [...g.spots.values()].filter((s) => s.row === row).map((s) => {
-      const up = this.risen(row * 0.6 + 2), at = seen({ ...s, z: s.z + (1 - up) * 46 }, view, w, h), px = s.size * at.s;
-      names.push({ id: s.id, x: at.x, y: s.goal ? at.y - px * SOLID - 10 : at.y + px * 1.02, far: at.far, here: up, behind: behind(s, view) });
-      return { s, at, px, up, front: s.goal || behind(s, view) === 0 };
-    }).sort((a, b) => b.at.far - a.at.far);
-    const put = (front: boolean) => {
-      this.trails(g, row, front);
-      for (const x of stones) if (x.front === front && x.up > 0) { this.shade(x.s, x.up); this.stone(x.s, x.at, x.px, x.up); }
-    };
-    put(false);
-    if (row + 1 < g.terraces.length) this.terrace(g, row + 1, names);
-    put(true);
-  }
-
-  private trails(g: Grove, row: number, front: boolean): void {
-    const { ctx, view, w, h, colours } = this;
-    for (const l of g.limbs) {
-      const from = this.by.get(l.from ?? ""), to = this.by.get(l.to), grown = has(from) && has(to), open = has(from) && !grown && l.to === this.here;
-      const chosen = this.rests !== null, on = chosen && this.rests!.has(l.to) && this.rests!.has(l.from ?? "");
-      if (chosen ? !on : !grown && !open) continue; // the ways that are still far off show when their skill is looked at
-      const up = this.risen(g.spots.get(l.to)!.row * 0.6 + 1.6);
-      if (up <= 0) continue;
-      ctx.strokeStyle = grown && to?.fading ? colours.partly : grown ? colours.wood : colours.ink;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      for (const part of l.trail) if (part.row === row) for (const run of this.towards(part, front)) {
-        const at = run.map((p) => seen(p, view, w, h));
-        ctx.globalAlpha = up;
-        ctx.lineWidth = (grown ? 2 + l.width * 0.9 : 2.4) * at[0].s;
-        ctx.setLineDash(grown ? [] : [0.5, 7 * at[0].s]);
-        ctx.beginPath(); this.along(at); ctx.stroke();
-      }
-    }
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
-  }
-
-  /** What of it lies on this side of the hill, or on the other: a wall there isn't seen at all. */
-  private towards({ path, wall }: Stretch, front: boolean): Stretch["path"][] {
-    if (wall) return front && behind(path[0], this.view) === 0 ? [path] : [];
-    const runs: Stretch["path"][] = [];
-    let run: Stretch["path"] = [];
-    for (const p of path) if ((behind(p, this.view) === 0) === front) run.push(p); else { if (run.length > 1) runs.push(run); run = []; }
-    if (run.length > 1) runs.push(run);
-    return runs;
-  }
-
-  /** The shadow at its foot. */
-  private shade(s: Spot, up: number): void {
-    const { ctx, view, w, h } = this, at = seen({ ...s, z: s.z - s.size * (s.goal ? SOLID : 0.96) }, view, w, h), r = s.size * at.s * (s.goal ? 0.62 : 0.95);
-    ctx.save();
-    ctx.translate(at.x + r * 0.22, at.y);
-    ctx.scale(1, Math.max(0.05, Math.sin(view.tilt)));
-    const soft = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
-    soft.addColorStop(0, this.colours.shadow);
-    soft.addColorStop(1, "transparent");
-    ctx.globalAlpha = up;
-    ctx.fillStyle = soft;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, 2 * Math.PI);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  private stone(s: Spot, at: Seen, px: number, up: number): void {
-    const { ctx } = this;
-    ctx.globalAlpha = Math.min(1, up * 1.6);
-    this.stones.put(ctx, s.id, at.x, at.y, px);
+    this.hear.onNames(paintHill({ ctx, view, w, h, colours: this.colours, stones: this.stones, by: this.by, rests: this.rests, here: this.here, sun: this.sun, risen: (row) => this.risen(row) }, grove), view.k);
   }
 }

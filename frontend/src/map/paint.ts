@@ -59,6 +59,7 @@ export interface Spot { key: string; x: number; y: number; r: number; far: numbe
 const EMBLEM = 58; // half the size of what a sculpture lies down into
 const RISE_S = 0.8; // a plot takes this long to come up
 const EACH_S = 0.09;
+const SMALL = 0.5; // pixels to a unit: any smaller and only plots are named
 const LAND_S = 0.35; // then its ideas land on it
 const FULL_TURN = 2 * Math.PI;
 
@@ -138,13 +139,13 @@ export function paint(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal
       if (b.shared) { ctx.strokeStyle = pal.ink; ctx.lineWidth = 1.3 * at.s; cell(ctx, at, (BEAD + 3.5) * at.s, pal); ctx.stroke(); }
     } });
     spots.push({ key: b.id, x: at.x, y: at.y, r: BEAD * at.s, far: at.far });
-    names.push({ key: b.id, lines: b.lines, x: at.x, y: at.y, off: (BEAD + 2) * at.s, side: "below", font: `${m.picked === b.id ? 600 : 500} ${size(at.s, 11.5, 16)}px ${pal.type}`, size: size(at.s, 11.5, 16), ink: pal.ink, alpha, halo: hueOf(pal, isle.color).top, high: (b.shared ? 60 : 20) + b.ink * 20 + rank(b.id, m) });
+    names.push({ key: b.id, lines: b.lines, shy: at.s < SMALL, x: at.x, y: at.y, off: (BEAD + 2) * at.s, side: "below", font: `${m.picked === b.id ? 600 : 500} ${size(at.s, 11.5, 16)}px ${pal.type}`, size: size(at.s, 11.5, 16), ink: pal.ink, alpha, halo: hueOf(pal, isle.color).top, high: (b.shared ? 60 : 20) + b.ink * 20 + rank(b.id, m) });
   }
   if (m.trees > 0.01) for (const g of land.groves) for (const p of g.sprouts) if (!p.goal) {
     const at = lens.at(p.x, p.y, (TOP + BEAD) * up), alpha = smooth(m.trees) * smooth((m.age - 0.7) / 0.8) * (m.lit && !m.lit.has(p.key) && !m.lit.has(g.id) ? 0.3 : 1);
     standing.push({ far: at.far, draw: () => sprout(ctx, p, at, pal, alpha, m) });
     spots.push({ key: p.key, x: at.x, y: at.y, r: BEAD * at.s, far: at.far });
-    names.push({ key: p.key, lines: p.lines, x: at.x, y: at.y, off: (BEAD + 2) * at.s, side: "below", font: `500 ${size(at.s, 11.5, 16)}px ${pal.type}`, size: size(at.s, 11.5, 16), ink: p.skill.tier === "new" ? pal.ink2 : pal.ink, alpha, halo: hueOf(pal, g.color).top, mark: p.next, high: (p.next ? 90 : 24) + rank(p.key, m) });
+    names.push({ key: p.key, lines: p.lines, shy: at.s < SMALL && !p.next, x: at.x, y: at.y, off: (BEAD + 2) * at.s, side: "below", font: `500 ${size(at.s, 11.5, 16)}px ${pal.type}`, size: size(at.s, 11.5, 16), ink: p.skill.tier === "new" ? pal.ink2 : pal.ink, alpha, halo: hueOf(pal, g.color).top, mark: p.next, high: (p.next ? 90 : 24) + rank(p.key, m) });
   }
   // The goal is the sculpture itself.
   for (const g of land.groves) { const goal = g.sprouts.find((p) => p.goal); if (goal && m.trees > 0.5) { const at = lens.at(g.x, g.y, (TOP + STATUE) * up); spots.push({ key: goal.key, x: at.x, y: at.y, r: STATUE * 0.5 * at.s, far: at.far }); } }

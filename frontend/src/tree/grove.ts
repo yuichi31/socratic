@@ -93,7 +93,12 @@ export const behind = (p: P3, v: View) => { const r = Math.hypot(p.x, p.y); retu
 const ROOM = { side: 36, above: 76, below: 44 }; // for the goal's name, and what lies under it
 /** Close enough to see all of it, but not closer than `most`. */
 export function fitted(g: Grove, w: number, h: number, tilt = TILT, most = 1.15): Pick<View, "k" | "z" | "x"> {
-  const near = EYE / (EYE - g.radius * Math.cos(tilt)), wide = 2 * g.radius * Math.sqrt(near), deep = g.radius * Math.sin(tilt) * near, tall = (g.top - g.ground) * Math.cos(tilt) + deep;
-  const k = Math.min(most, (w - 2 * ROOM.side) / wide, (h - ROOM.above - ROOM.below) / tall);
-  return { k, z: (g.top + g.ground) / 2 - (deep - (ROOM.above - ROOM.below) / k) / 2 / Math.cos(tilt), x: 0 };
+  const view: View = { yaw: 0, tilt, k: 1, z: (g.top + g.ground) / 2, x: 0 };
+  for (let i = 0; i < 8; i++) {
+    const summit = seen({ x: 0, y: 0, z: g.top }, view, w, h).y, foot = seen({ x: 0, y: g.radius, z: g.ground }, view, w, h).y;
+    const across = Array.from({ length: 5 }, (_, n) => seen({ x: g.radius * Math.cos(n * 0.16), y: g.radius * Math.sin(n * 0.16), z: 0 }, view, w, h).x - w / 2);
+    view.z += ((h + ROOM.above - ROOM.below) / 2 - (summit + foot) / 2) / view.k / Math.cos(tilt);
+    view.k = Math.min(most, view.k * Math.min((w / 2 - ROOM.side) / Math.max(...across), (h - ROOM.above - ROOM.below) / (foot - summit)));
+  }
+  return { k: view.k, z: view.z, x: 0 };
 }
