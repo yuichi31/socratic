@@ -85,7 +85,6 @@ button.ref:hover, button.ref:focus-visible { color: var(--on-signal); background
 .quiz-option:disabled { cursor: default; }
 .quiz-mark { position: relative; display: grid; place-items: center; border-right: 1px solid var(--rule); --m: var(--m-figures); font-size: 0.8125rem; color: var(--ink-2); }
 .quiz-option[aria-checked="true"] .quiz-mark { color: inherit; font-weight: 700; border-color: color-mix(in oklab, currentColor 40%, transparent); }
-.quiz-option .pen-ring { display: none; }
 .pen-mark { overflow: visible; }
 .pen-mark path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: square; stroke-linejoin: miter; }
 .quiz-option.right { background: var(--right-wash); } .quiz-option.right .quiz-mark { background: var(--right-fill); color: #06140d; }
@@ -94,6 +93,7 @@ button.ref:hover, button.ref:focus-visible { color: var(--on-signal); background
 .quiz-given { padding: 0.5rem 0.7rem; border-left: 3px solid var(--ink); background: var(--page); margin-bottom: 0.7rem; }
 .quiz .quiz-text { width: auto; margin-bottom: 0; }
 .quiz-verdict { padding-top: 0.65rem; } .quiz-options + .quiz-verdict { padding-top: 0.65rem; }
+.quiz-verdict:last-child { padding-bottom: 0.65rem; }
 .quiz-verdict strong { font-weight: 700; }
 .quiz-verdict.correct strong { color: var(--right); } .quiz-verdict.partial strong { color: var(--partly); } .quiz-verdict.incorrect strong { color: var(--wrong); }
 .quiz-actions { display: flex; align-items: center; gap: 0.4rem; padding: 0.65rem 0; }

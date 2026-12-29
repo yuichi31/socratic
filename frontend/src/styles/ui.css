@@ -16,6 +16,7 @@
 .btn.primary:hover:not(:disabled) { background: color-mix(in oklab, var(--signal) 82%, var(--on-signal)); border-color: var(--on-signal); }
 .btn.primary:active:not(:disabled) { background: color-mix(in oklab, var(--signal) 70%, var(--on-signal)); }
 .btn.primary:disabled { background: transparent; border-color: var(--rule-strong); color: var(--ink-3); opacity: 1; font-weight: 500; }
+:is(.btn.primary, .menu-item:hover, .menu-item:focus-visible) kbd { color: inherit; border-color: currentColor; }
 .btn.quiet { border-color: transparent; background: transparent; color: var(--ink-2); padding: 0 0.6rem; }
 .btn.quiet:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 .btn.danger { color: var(--wrong); }

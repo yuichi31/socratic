@@ -27,3 +27,10 @@
 .whiteboard .canvas { flex: 1; min-height: 0; position: relative; } .whiteboard-canvas { width: 100%; height: 100%; }
 @media (max-width: 860px) { .whiteboard { width: 100%; } .annotator-bar { position: fixed; top: auto; bottom: 1rem; z-index: 45; } }
 @media (hover: none) { .prof-ann-clear { padding: 0.1rem 0.5rem; min-height: 1.75rem; font-size: 0.75rem; } }
+/* The drawing app inside the sketchpad brings its own controls; these are the parts of its look it lets others set. */
+.whiteboard .excalidraw {
+  --ui-font: var(--face); --border-radius-lg: var(--r-surface); --border-radius-md: var(--r-control); --shadow-island: 0 0 0 1px var(--rule-strong);
+  --island-bg-color: var(--paper); --color-surface-low: var(--page); --color-surface-mid: var(--page); --color-surface-high: var(--desk);
+  --color-primary: var(--ink); --color-primary-darker: var(--ink); --color-primary-darkest: var(--ink); --color-on-surface: var(--ink); --icon-fill-color: var(--ink);
+  --color-surface-primary-container: var(--signal); --color-on-primary-container: var(--on-signal); --color-slider-track: var(--rule-strong); --color-slider-thumb: var(--ink);
+}

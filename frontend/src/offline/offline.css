@@ -21,3 +21,4 @@
   .offline-slide .slide-frame { width: 100%; }
   .offline-side { border-left: 0; overflow: visible; }
 }
+.lesson-file .crumbs { gap: 0.4rem; }

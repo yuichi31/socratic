@@ -104,7 +104,7 @@
 :root[data-tone="green"] { --tone-h: 150; --tone-c: 0.013; }
 :root[data-theme="dark"][data-tone]:not([data-tone="neutral"]) { --tone-c: 0.016; }
 
-:root[data-contrast="soft"] { --l-ink: 0.3; --l-ink-2: 0.44; --l-ink-3: 0.515; --l-rule: 0.87; --l-rule-2: 0.7; --l-edge: 0.6; }
+:root[data-contrast="soft"] { --l-ink: 0.3; --l-ink-2: 0.43; --l-ink-3: 0.495; --l-rule: 0.87; --l-rule-2: 0.7; --l-edge: 0.6; }
 :root[data-contrast="high"] { --l-page: 1; --l-paper: 1; --l-desk: 0.95; --l-ink: 0; --l-ink-2: 0.3; --l-ink-3: 0.38; --l-rule: 0.6; --l-rule-2: 0.3; --l-edge: 0; }
 :root[data-theme="dark"][data-contrast="soft"] { --l-ink: 0.86; --l-ink-2: 0.73; --l-ink-3: 0.65; --l-rule: 0.285; --l-rule-2: 0.38; --l-edge: 0.44; }
 :root[data-theme="dark"][data-contrast="high"] { --l-page: 0.16; --l-paper: 0.19; --l-desk: 0.12; --l-ink: 1; --l-ink-2: 0.88; --l-ink-3: 0.79; --l-rule: 0.45; --l-rule-2: 0.68; --l-edge: 0.9; }
