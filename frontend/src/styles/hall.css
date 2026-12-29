@@ -16,6 +16,8 @@
 .head-tools { display: flex; align-items: center; gap: 0.25rem; }
 .home.hall .head-tools { align-self: stretch; margin-right: calc(-1 * var(--gap)); padding: 0 var(--gap) 0 0.25rem; border-radius: 0 0 0 var(--r-sheet); background: color-mix(in oklab, var(--desk) 88%, transparent); } /* the sun stands behind it */
 
+@media (max-height: 43rem) { .hall .home-left h1 { padding: 0.5rem 0 1rem; font-size: 2.5rem; white-space: nowrap; } }
+
 /* What to do now */
 .onward { display: flex; align-items: center; gap: 0.75rem; margin-top: 1rem; }
 .onward p { min-width: 0; line-height: 1.3; } .onward p > * { display: block; } .onward strong { font-weight: 550; } .onward p span { color: var(--ink-2); font-size: 0.875rem; }

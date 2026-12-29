@@ -98,11 +98,11 @@ export class Scene {
   behind(much: number): void { this.dim = much; this.wake(); }
   promise(id: string, much: number): void { this.statues.get(id)?.made?.carving.promise(much); this.wake(); }
   /** Something got clear: stone comes off, at least `more` pieces. */
-  strike(id: string, share: number, more = 2): void {
+  strike(id: string, share: number, more = 2, tidy = false): void {
     const s = this.statues.get(id);
     if (!s?.made) { if (s) s.part = { ...s.part, share }; return; }
     if (lessMotion()) { if (share) s.made.carving.set(share); this.wake(); return; }
-    const from = s.made.carving.strike(share, more);
+    const from = s.made.carving.strike(share, more, tidy);
     if (from.length) { this.puff(s, from); this.shaken = 1; this.onStrike(from.length); }
     this.wake();
   }
@@ -209,7 +209,7 @@ export class Scene {
         const made = s.part.id === YOU ? await makeYou(this.room, s.key) : await make(this.room, s.key, s.part), shows = s.part.id === YOU && this.debut && !lessMotion();
         made.carving.set(shows ? 0 : s.part.share);
         s.made = made;
-        if (shows) { setTimeout(() => { made.carving.promise(1); this.wake(); }, FIRST_S * 420); setTimeout(() => { made.carving.promise(0); this.strike(YOU, s.part.share, 6); }, FIRST_S * 1000 + 250); }
+        if (shows) { setTimeout(() => { made.carving.promise(1); this.wake(); }, FIRST_S * 420); setTimeout(() => { made.carving.promise(0); this.strike(YOU, s.part.share, 6, true); }, FIRST_S * 1000 + 250); }
       } catch (e) { console.error(e); } // this one stays away; the page works without it
       this.wake();
       await new Promise((done) => setTimeout(done, 30));

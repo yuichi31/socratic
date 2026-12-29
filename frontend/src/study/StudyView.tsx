@@ -192,7 +192,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
   if (project && knownBefore.current === null) knownBefore.current = score;
   const right = answeredQuestions(transcript).filter((q) => q.outcome === "correct").length + Object.values(checks.cards).filter((c) => (c.assignment?.score ?? 0) >= RIGHT).length;
   // Its sculpture: the camera stands before it, and what you get right breaks stone off.
-  const world = useWorld(), staged = useMedia("(min-width: 64rem) and (min-height: 36rem)") && world !== null, slips = project?.misconceptions ?? [], open = slips.filter((m) => m.status === "open").length;
+  const world = useWorld(), staged = useMedia("(min-width: 64rem) and (min-height: 42rem)") && world !== null, slips = project?.misconceptions ?? [], open = slips.filter((m) => m.status === "open").length;
   useView({ kind: "close", id: projectId });
   useEffect(() => { if (project) world?.meet({ id: projectId, title, tree: false, share: shareOf(score), open, mended: slips.length - open }); }, [world, project !== null, projectId, title, score, open, slips.length]); // eslint-disable-line react-hooks/exhaustive-deps -- only what is shown
   useEffect(() => { if (right > 0) world?.strike(projectId, 0, STRUCK); }, [world, projectId, right]);

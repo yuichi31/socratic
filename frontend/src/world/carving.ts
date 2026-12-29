@@ -10,7 +10,7 @@ const LIES_S = 3.2, SINKS_S = 1.4, WAIT_S = 0.05; // from piece to piece
 const BOUNCE = 0.24, RUB = 0.45;
 export const ROWS = 3;
 
-interface Loose { piece: number; wait: number; at: [number, number, number]; v: [number, number, number]; q: [number, number, number, number]; spin: [number, number, number]; rest: number }
+interface Loose { piece: number; wait: number; at: [number, number, number]; v: [number, number, number]; q: [number, number, number, number]; spin: [number, number, number]; rest: number; lies: number }
 
 export class Carving {
   readonly data: Float32Array;
@@ -40,14 +40,14 @@ export class Carving {
     this.fresh = true;
   }
 
-  /** Frees it up to there: pieces break off one after the other. Returns where the first of them were. At least one goes when there is anything new. */
-  strike(share: number, more = 0): V3[] {
+  /** Frees it up to there: pieces break off one after the other. Returns where the first of them were. At least one goes when there is anything new. `tidy`: they fall close by and are soon gone. */
+  strike(share: number, more = 0, tidy = false): V3[] {
     const to = Math.min(this.n - this.block.stay, Math.max(this.target(share), more ? this.count + more : 0)), from = this.count;
     if (to <= from) { if (to < from - 8) this.set(share); return []; } // a few too many that came off along the way stay off
     const every = Math.min(WAIT_S, 1.1 / (to - from));
     for (let i = from; i < to; i++) {
-      const p = this.block.pieces[i], r = (k: number) => chance("fall", i * 13 + k) - 0.5, hard = 0.75 + (r(1) + 0.5) * 0.9;
-      this.loose.push({ piece: i, wait: (i - from) * every, at: [0, 0, 0], v: [p.away[0] * hard + r(2) * 0.5, 0.35 + (r(3) + 0.5) * 0.9 + p.away[1], p.away[2] * hard + r(4) * 0.5], q: [0, 0, 0, 1], spin: [r(5) * 9, r(6) * 6, r(7) * 9], rest: 0 });
+      const p = this.block.pieces[i], r = (k: number) => chance("fall", i * 13 + k) - 0.5, hard = (0.75 + (r(1) + 0.5) * 0.9) * (tidy ? 0.5 : 1);
+      this.loose.push({ piece: i, wait: (i - from) * every, at: [0, 0, 0], v: [p.away[0] * hard + r(2) * 0.5, 0.35 + (r(3) + 0.5) * 0.9 + p.away[1], p.away[2] * hard + r(4) * 0.5], q: [0, 0, 0, 1], spin: [r(5) * 9, r(6) * 6, r(7) * 9], rest: 0, lies: tidy ? 0.35 : LIES_S });
     }
     this.count = to;
     this.flash = 1;
@@ -66,7 +66,7 @@ export class Carving {
     this.flash = Math.max(0, this.flash - dt * 0.9);
     let moving = this.loose.length > 0 || this.freed !== was || this.hinted !== this.hint || this.flash > 0;
     for (const l of this.loose) this.fall(l, dt);
-    this.loose = this.loose.filter((l) => l.rest < LIES_S + SINKS_S);
+    this.loose = this.loose.filter((l) => l.rest < l.lies + SINKS_S);
     if (moving || this.lit) {
       const reach = this.hinted * 22;
       this.lit = false;
@@ -99,10 +99,10 @@ export class Carving {
       l.q = [q[0] / long, q[1] / long, q[2] / long, q[3] / long];
     } else {
       l.rest += dt;
-      if (l.rest > LIES_S) l.at[1] -= (dt / SINKS_S) * p.size * 1.6;
+      if (l.rest > l.lies) l.at[1] -= (dt / SINKS_S) * p.size * 1.6;
     }
-    this.data.set([...l.at, l.rest >= LIES_S + SINKS_S ? 0 : 0.985], i * 4);
+    this.data.set([...l.at, l.rest >= l.lies + SINKS_S ? 0 : 0.985], i * 4);
     this.data.set(l.q, (n + i) * 4);
-    this.data[(2 * n + i) * 4] = Math.max(0, this.data[(2 * n + i) * 4] - dt * 1.4);
+    this.data[(2 * n + i) * 4] = Math.max(0, this.data[(2 * n + i) * 4] - dt * 2);
   }
 }

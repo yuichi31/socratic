@@ -79,7 +79,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
   const [folders, setFolders] = useState<Folder[]>([]);
   const [asTree, setAsTree] = useState(false); // what is typed is a goal to plan, not one lecture
   const [planting, setPlanting] = useState<string | null>(null);
-  const build = useLectureBuild(), world = useWorld(), wide = useMedia("(min-width: 60rem) and (min-height: 34rem)");
+  const build = useLectureBuild(), world = useWorld(), wide = useMedia("(min-width: 60rem) and (min-height: 36rem)");
   const [opening] = useState(() => settings.look.opening && settings.look.sculptures && firstTime());
   const slidesInput = useRef<HTMLInputElement>(null), askBox = useRef<HTMLTextAreaElement>(null), searchBox = useRef<HTMLInputElement>(null);
   const [writing, setWriting] = useState(false); // in the box at the top, where letters are letters and not shortcuts
