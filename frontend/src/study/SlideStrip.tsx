@@ -8,7 +8,7 @@ import { useGlideTo, useResized } from "../ui/glide";
 export interface Span { title: string; first: number; last: number }
 export const spansOf = (chapters: readonly Chapter[]): Span[] => chapters.map((c) => ({ title: c.title, first: c.slide_range[0], last: c.slide_range[1] }));
 
-const NUMBER_PX = 20; // a number needs this much; with less for each, slides are short bars
+const NUMBER_PX = 28; // a number needs this much to be hit; with less for each, slides are short bars
 
 /** Every slide as a cell, in groups of one chapter. The arrow keys move along it, as everywhere in a lesson. */
 export function SlideStrip({ chapters, index, total, onGo }: {

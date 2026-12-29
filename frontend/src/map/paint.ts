@@ -150,16 +150,14 @@ export function paint(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal
 }
 
 function plot(ctx: CanvasRenderingContext2D, p: Isle | Grove, lens: Lens, pal: Palette, here: number, paper: number, strong: number, picked: boolean): void {
-  if (here <= 0.01) return;
+  if (here <= 0.01 || paper <= 0) return;
   const at = lens.at(p.x, p.y, TOP * (1 - paper) * here), r = p.r * mix(0.7, 1, here), flat = Math.sin(elevation(lens.look.tilt));
   ctx.beginPath(); ctx.ellipse(at.x, at.y, r * at.s, r * at.s * flat, 0, 0, FULL_TURN);
-  if (paper > 0) {
-    ctx.globalAlpha = here * paper;
-    ctx.fillStyle = hueOf(pal, p.color).top;
-    ctx.fill();
-    if (strong < 1) { ctx.globalAlpha *= 1 - strong; ctx.fillStyle = pal.desk; ctx.fill(); }
-  }
-  if (picked) { ctx.globalAlpha = here; ctx.strokeStyle = pal.ink; ctx.lineWidth = 2; ctx.stroke(); }
+  ctx.globalAlpha = here * paper;
+  ctx.fillStyle = hueOf(pal, p.color).top;
+  ctx.fill();
+  if (strong < 1) { ctx.globalAlpha *= 1 - strong; ctx.fillStyle = pal.desk; ctx.fill(); }
+  if (picked) { ctx.globalAlpha = here * paper; ctx.strokeStyle = pal.ink; ctx.lineWidth = 2; ctx.stroke(); }
   ctx.globalAlpha = 1;
 }
 

@@ -342,6 +342,7 @@ export class Scene {
   }
 
   private down(e: PointerEvent): void {
+    this.canvas.dataset.hand = ""; // taken hold of, not walked to: no ring round it
     this.canvas.focus({ preventScroll: true });
     this.fingers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
     if (this.fingers.size === 1) {
@@ -416,6 +417,7 @@ export class Scene {
   }
 
   private key(e: KeyboardEvent): void {
+    delete this.canvas.dataset.hand;
     const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (way) {
       const { yaw, tilt, k } = this.look, turn = this.show.mode === "3d" && !this.show.frozen, step = 90 / k;

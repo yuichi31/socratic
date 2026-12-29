@@ -296,6 +296,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
         )}
         </div>
         {world && <div className="colossus" data-stands={YOU} aria-hidden="true" />}
+        {world && projects?.length === 0 && !trees.length && <p className="its-you">This is you. The stone comes off as you learn.</p>}
         {shelf && some && <Shelf items={list} folders={folder || found ? [] : folders} homeOf={home} acts={acts} foot={<>{sort}{how}</>} empty={found ? `Nothing matches “${query}”.` : folder ? "Nothing here yet. Start something above." : undefined} onOver={(id) => world!.over(id)} />}
       </main>
       <StatusBar keys={writing

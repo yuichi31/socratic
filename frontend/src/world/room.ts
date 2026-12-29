@@ -60,20 +60,28 @@ export class Room {
     const { gl } = this, N = NOISE, value = new Float32Array(N ** 3);
     for (const [cells, much] of [[6, 0.55], [12, 0.3], [24, 0.15]]) {
       const lattice = Float32Array.from({ length: cells ** 3 }, (_, i) => { const s = Math.sin(i * 127.1 + cells * 311.7) * 43758.5453; return s - Math.floor(s); });
-      const at = (x: number, y: number, z: number) => lattice[(z % cells) * cells * cells + (y % cells) * cells + (x % cells)], ease = (t: number) => t * t * (3 - 2 * t);
-      for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-        const [u, v, w] = [x, y, z].map((c) => (c * cells) / N), [i, j, k] = [u, v, w].map(Math.floor), [a, b, c] = [ease(u - i), ease(v - j), ease(w - k)];
-        const row = (jj: number, kk: number) => at(i, jj, kk) * (1 - a) + at(i + 1, jj, kk) * a, face = (kk: number) => row(j, kk) * (1 - b) + row(j + 1, kk) * b;
-        value[(z * N + y) * N + x] += (face(k) * (1 - c) + face(k + 1) * c) * much;
+      const low = new Int32Array(N), high = new Int32Array(N), part = new Float32Array(N); // the same along every side
+      for (let i = 0; i < N; i++) { const u = (i * cells) / N, f = Math.floor(u), t = u - f; low[i] = f % cells; high[i] = (f + 1) % cells; part[i] = t * t * (3 - 2 * t); }
+      for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) {
+        const near = low[z] * cells * cells, far = high[z] * cells * cells, up = low[y] * cells, down = high[y] * cells, b = part[y], c = part[z], from = (z * N + y) * N;
+        const w00 = (1 - b) * (1 - c) * much, w10 = b * (1 - c) * much, w01 = (1 - b) * c * much, w11 = b * c * much;
+        for (let x = 0; x < N; x++) {
+          const i = low[x], k = high[x], a = part[x];
+          value[from + x] += (lattice[near + up + i] * (1 - a) + lattice[near + up + k] * a) * w00 + (lattice[near + down + i] * (1 - a) + lattice[near + down + k] * a) * w10
+            + (lattice[far + up + i] * (1 - a) + lattice[far + up + k] * a) * w01 + (lattice[far + down + i] * (1 - a) + lattice[far + down + k] * a) * w11;
+        }
       }
     }
-    const px = new Uint8Array(N ** 3 * 4), at = (x: number, y: number, z: number) => value[(((z + N) % N) * N + ((y + N) % N)) * N + ((x + N) % N)];
-    for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const o = ((z * N + y) * N + x) * 4, s = 5.5;
-      px[o] = 127.5 + 127.5 * Math.max(-1, Math.min(1, (at(x + 1, y, z) - at(x - 1, y, z)) * s));
-      px[o + 1] = 127.5 + 127.5 * Math.max(-1, Math.min(1, (at(x, y + 1, z) - at(x, y - 1, z)) * s));
-      px[o + 2] = 127.5 + 127.5 * Math.max(-1, Math.min(1, (at(x, y, z + 1) - at(x, y, z - 1)) * s));
-      px[o + 3] = 255 * Math.max(0, Math.min(1, (at(x, y, z) - 0.5) * 1.5 + 0.5));
+    const px = new Uint8Array(N ** 3 * 4), steep = 127.5 * 5.5, held = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v);
+    for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) {
+      const row = (z * N + y) * N, up = (z * N + ((y + 1) % N)) * N, down = (z * N + ((y + N - 1) % N)) * N, behind = (((z + 1) % N) * N + y) * N, before = (((z + N - 1) % N) * N + y) * N;
+      for (let x = 0; x < N; x++) {
+        const o = (row + x) * 4;
+        px[o] = held(127.5 + (value[row + ((x + 1) % N)] - value[row + ((x + N - 1) % N)]) * steep);
+        px[o + 1] = held(127.5 + (value[up + x] - value[down + x]) * steep);
+        px[o + 2] = held(127.5 + (value[behind + x] - value[before + x]) * steep);
+        px[o + 3] = held(((value[row + x] - 0.5) * 1.5 + 0.5) * 255);
+      }
     }
     const t = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_3D, t);

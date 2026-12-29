@@ -3,7 +3,7 @@
 .colossus { position: absolute; pointer-events: none; }
 
 .hall .home-main { position: static; container: none; align-items: flex-start; }
-.hall .home-left { position: relative; z-index: 1; flex: 0 1 37rem; max-height: calc(100% - 0.5rem); padding: 0.5rem; margin-left: 1.5rem; background: none; box-shadow: none; }
+.hall .home-left { position: relative; z-index: 1; flex: 0 1 clamp(37rem, 41vw, 48rem); max-height: calc(100% - 0.5rem); padding: 0.5rem; margin-left: 1.5rem; background: none; box-shadow: none; }
 .intake.hall .intake-body { flex: 0 1 38rem; margin-left: 1.5rem; padding: 0.5rem; background: none; box-shadow: none; }
 .intake.hall .intake-stage h1:not(.plan-line) { padding-top: clamp(0.5rem, 6vh, 3rem); font-size: clamp(2.25rem, min(4vw, 7vh), 3.5rem); line-height: 1.04; letter-spacing: -0.045em; } .intake.hall h1.plan-line { padding-top: clamp(0.5rem, 6vh, 3rem); font-size: 1.5rem; line-height: 1.35; }
 .hall .home-left h1 { padding: clamp(0.5rem, 5vh, 2rem) 0 1.5rem; font-size: clamp(2.75rem, min(5vw, 8.4vh), 5rem); line-height: 0.96; letter-spacing: -0.05em; }
@@ -21,8 +21,10 @@
 /* Without the room there is one sheet, no wider than it is read */
 :is(.home, .intake):not(.hall) > .home-main { justify-content: center; } :is(.home, .intake):not(.hall) :is(.home-left, .intake-body) { flex: 0 1 62rem; }
 
+.its-you { position: absolute; right: 1vw; width: 46vw; bottom: 17%; text-align: center; color: var(--ink-2); } @media (max-width: 59.99rem) { .its-you { display: none; } }
+
 /* What to do now */
-.onward { display: flex; align-items: center; gap: 0.75rem; margin-top: 1rem; }
+.onward { display: flex; align-items: center; gap: 0.75rem; max-width: 34rem; margin-top: 1rem; }
 .onward p { min-width: 0; line-height: 1.3; } .onward p > * { display: block; } .onward strong { font-weight: 550; } .onward p span { color: var(--ink-2); font-size: 0.875rem; }
 .onward .link { margin-left: auto; font-size: 0.875rem; }
 
@@ -69,6 +71,7 @@
 .staged .caption { flex: 1 1 8rem; width: 100%; max-height: none; margin: 0; padding: 0.75rem 0.75rem 0.5rem; align-items: flex-start; justify-content: flex-start; text-align: left; font-size: calc(var(--reading-size) * 1.25); line-height: 1.45; }
 .staged .caption .starters { justify-content: flex-start; } .staged .begin > p { padding-bottom: 0.75rem; }
 .staged .stage-card { flex: none; padding-top: 0.5rem; max-height: 60%; overflow-y: auto; }
+@media (max-height: 52rem) { .staged .slide-and-say:has(.stage-card) .knobs { display: none; } .staged .slide-and-say:has(.stage-card) .slide-row { --under: 0.25rem; } .staged .slide-and-say:has(.stage-card) .stage:has(.knobs) .slide-frame { width: min(100cqw, calc(100cqh * var(--ratio, 1.7778))); } } /* the question is what matters now */
 .staged .quiz { max-width: none; } .staged .quiz-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 /* The end of a sitting: the lesson steps back, and there is only the stone and what was worked out. */
