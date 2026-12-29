@@ -5,7 +5,6 @@ html { background: var(--desk); interpolate-size: allow-keywords; scrollbar-colo
 * { scrollbar-width: thin; } /* not inherited, unlike its colour */
 body {
   margin: 0;
-  background: var(--desk);
   color: var(--ink);
   font: 400 0.9375rem/1.5 var(--sans);
   -webkit-font-smoothing: antialiased;

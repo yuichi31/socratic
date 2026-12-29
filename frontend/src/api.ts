@@ -11,6 +11,8 @@ export interface ProjectSummary {
   chapters_total?: number;
   chapters_mastered?: number;
   open_misconceptions?: number;
+  /** Wrong once, and put right. */
+  mended_misconceptions?: number;
   mastery_score?: number;
   readiness_score?: number;
   rolling_summary?: string;

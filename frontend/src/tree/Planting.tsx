@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { IconArrowLeft } from "../components/Icons";
-import { Gallery } from "../home/Gallery";
-import { useSettings } from "../settings/SettingsContext";
+import { NEW } from "../home/parts";
+import { useView, useWorld } from "../world/World";
 
 export function Planting({ goal, folderId = null, onBack, onReady }: { goal: string; folderId?: string | null; onBack: () => void; onReady: (treeId: string) => void }) {
   const [error, setError] = useState<string | null>(null);
-  const { sculptures } = useSettings().settings.look;
+  const world = useWorld();
+  useEffect(() => { world?.meet({ id: NEW, title: goal, tree: true, share: 0, open: 0, mended: 0 }); world?.promise(NEW, 1); }, [world, goal]);
+  useView({ kind: "close", id: NEW });
   const plant = useCallback(() => {
     let wanted = true;
     setError(null);
@@ -27,7 +29,7 @@ export function Planting({ goal, folderId = null, onBack, onReady }: { goal: str
     };
   }, [plant]);
   return (
-    <main className="intake">
+    <main className={world ? "intake hall" : "intake"}>
       <header className="intake-head">
         <button type="button" className="icon-btn" aria-label="Back" onClick={onBack}><IconArrowLeft size={18} /></button>
         <span className="intake-topic">{goal}</span>
@@ -49,7 +51,7 @@ export function Planting({ goal, folderId = null, onBack, onReady }: { goal: str
           )}
         </div>
       </div>
-      {sculptures && <Gallery of={{ title: goal, tree: true }} share={0} up={0.42} />}
+      {world && <div className="colossus" data-stands={NEW} aria-hidden="true" />}
       </div>
     </main>
   );

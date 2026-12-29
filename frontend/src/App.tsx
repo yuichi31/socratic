@@ -13,6 +13,7 @@ import { StudyView } from "./study/StudyView";
 import type { Arrival } from "./tree/SkillPanel";
 import { SkillTree, type TreeArrival } from "./tree/SkillTree";
 import { moveTo } from "./ui/motion";
+import { WorldRoom } from "./world/World";
 
 const MAP = "/map"; // no project id starts with a slash
 const TREE = "/tree/";
@@ -107,4 +108,4 @@ function Screens() {
   );
 }
 
-export const App = () => <SettingsProvider><Screens /></SettingsProvider>;
+export const App = () => <SettingsProvider><WorldRoom><Screens /></WorldRoom></SettingsProvider>;

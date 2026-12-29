@@ -9,8 +9,9 @@ import { useSettings } from "../settings/SettingsContext";
 import { Choice } from "../ui/controls";
 import { Marker } from "../ui/Marker";
 import { moveTo } from "../ui/motion";
-import { Gallery } from "./Gallery";
+import { NEW } from "./parts";
 import { WayPicker } from "./WayPicker";
+import { useWorld, YOU } from "../world/World";
 import type { LectureBuild } from "./useLectureBuild";
 
 export const LENGTHS: readonly { id: LectureLength; label: string; title: string }[] = [
@@ -41,7 +42,7 @@ interface Props {
 }
 
 export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
-  const { settings } = useSettings();
+  const { settings } = useSettings(), world = useWorld();
   const [turns, setTurns] = useState<IntakeTurn[]>([]);
   const [step, setStep] = useState<IntakeStep | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,12 +82,16 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
     });
     void next(soFar);
   };
+  // The lecture's own block stands there as soon as there is a plan, and its cracks light up as slides get done.
+  const planned = build.plan?.title, done = doneOf(build);
+  useEffect(() => { if (planned) { world?.meet({ id: NEW, title: planned, tree: false, share: 0, open: 0, mended: 0 }); world?.promise(NEW, 0.15 + 0.85 * done); } }, [world, planned, done]);
+  useEffect(() => { if (turns.length) world?.strike(YOU, 0, 2); }, [world, turns.length]);
   const skip = () => start(turns.map((t) => `Asked "${t.question}", the student said: "${t.answer}".`).join(" "), settings.lecture.depth, settings.lecture.length);
 
   // Socrates asks. Then it is the lecture's own form that comes out of its planes while the slides are drawn.
   const drawing = !asking && !build.error && build.plan !== null;
   return (
-    <main className="intake">
+    <main className={world ? "intake hall" : "intake"}>
       <header className="intake-head">
         <button type="button" className="icon-btn" aria-label="Back" onClick={onBack}><IconArrowLeft size={18} /></button>
         <span className="intake-topic">{subject}</span>
@@ -130,7 +135,7 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
           </ul>
         )}
       </div>
-      {settings.look.sculptures && <Gallery of={drawing ? { title: build.plan!.title } : null} share={drawing ? doneOf(build) : undefined} />}
+      {world && <div className="colossus" data-stands={drawing ? NEW : YOU} aria-hidden="true" />}
       </div>
     </main>
   );

@@ -51,11 +51,14 @@ import { useRecapGate } from "./useRecapGate";
 import { useShortcuts } from "./useShortcuts";
 import { useSlideBuilds } from "./useSlideBuilds";
 import { WrapUp } from "./WrapUp";
+import { shareOf } from "../home/parts";
+import { useView, useWorld } from "../world/World";
 
 const NotesPanel = lazy(() => import("./NotesPanel").then((m) => ({ default: m.NotesPanel }))); // Markdown is only needed here
 
 const NOTICE_MS = 10_000;
 const RIGHT = 0.8; // of a quiz card, as in WrapUp
+const STRUCK = 3; // pieces that come off for one right answer
 const HINTS = ["hint", "explain", "quiz", "type", "outline"]; // the commands worth a place on the status bar, four at most
 
 interface Props {
@@ -187,6 +190,12 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
   const score = knownOf(chapters), knownBefore = useRef<number | null>(null);
   if (project && knownBefore.current === null) knownBefore.current = score;
   const right = answeredQuestions(transcript).filter((q) => q.outcome === "correct").length + Object.values(checks.cards).filter((c) => (c.assignment?.score ?? 0) >= RIGHT).length;
+  // Its sculpture: the camera stands before it, and what you get right breaks stone off.
+  const world = useWorld(), slips = project?.misconceptions ?? [], open = slips.filter((m) => m.status === "open").length;
+  useView({ kind: "close", id: projectId });
+  useEffect(() => { if (project) world?.meet({ id: projectId, title, tree: false, share: shareOf(score), open, mended: slips.length - open }); }, [world, project !== null, projectId, title, score, open, slips.length]); // eslint-disable-line react-hooks/exhaustive-deps -- only what is shown
+  useEffect(() => { if (right > 0) world?.strike(projectId, 0, STRUCK); }, [world, projectId, right]);
+  useEffect(() => { world?.promise(projectId, view.thinking ? 0.5 : 0); }, [world, projectId, view.thinking]);
   const card = (entry: TranscriptEntry) => {
     const check = checks.cards[entry.id];
     if (!check) return null;
@@ -352,7 +361,6 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
       onExplored={session.explored} onGuess={(g) => canAsk && void session.sendGuess(g)}
       pending={pending} covered={covered} extras={project?.extra_slides ?? []} openExtra={openExtra}
       onOpenExtra={showExtra} onCloseExtra={() => showExtra(null)}
-      chapterKnown={settings.look.sculptures ? knownOf(chapter ? [chapter] : []) / 100 : null}
       annotations={tools.tutorMarks ? view.slideAnnotations[slideIndex] ?? [] : []}
       onClearAnnotations={() => session.clearProfessorAnnotations(slideIndex)}
       annotating={annotating} onStopAnnotating={toggleAnnotating} onSendAnnotation={session.sendWhiteboard}
@@ -424,6 +432,8 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
   const lastCheck = [...transcript].reverse().find((e) => e.role === "check" || e.role === "paper" || e.role === "tutor" || e.role === "slide");
   const captionCheck = openCheck || (lastCheck?.role === "check" || lastCheck?.role === "paper" ? lastCheck : null);
 
+  const asked = captionCheck && (captionCheck.role === "paper" ? pupilQuiz(captionCheck) : card(captionCheck));
+
   // --- status, in words, only when there is something to say -----------------------------------------------
 
   const line = project && buildLine(project);
@@ -446,7 +456,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
   }, [error, view.retryText]);
 
   return (
-    <div className={`study layout-${layout}`} style={{ "--split": `${split.pct}%` } as CSSProperties}>
+    <div className={`study layout-${layout}${world ? " hall" : ""}`} style={{ "--split": `${split.pct}%` } as CSSProperties}>
       <StudyHeader
         title={title} chapter={chapter?.title ?? null} status={status} connected={view.connected} offline={view.lost} stats={view.stats}
         layout={layout} tools={tools} panel={panel} boardOpen={boardOpen} settingsOpen={settingsOpen}
@@ -467,7 +477,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
               {tools.notes && tools.notesUnderSlide && !covered && (
                 <SlideNotes slideIndex={slideIndex} bullets={slideNotes[String(slideIndex)] ?? []} onSave={saveNotes} onEditing={setWritingNotes} />
               )}
-              {settings.look.sculptures && project && <LessonStone title={title} score={score} right={right} thinking={view.thinking} />}
+              {world && project && <LessonStone id={projectId} score={score} />}
             </section>
             <Divider {...split} />
             <section className="talk-side" aria-label="Conversation">{thread}{pupilBar}{composer}</section>
@@ -476,11 +486,13 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
         {layout === "chat" && <section className="talk-side" aria-label="Conversation">{thread}{pupilBar}{composer}</section>}
         {layout === "slides" && (
           <section className="slide-side" aria-label="Slide">
-            <div className={captionCheck ? "slide-row with-card" : "slide-row"}>
+            <div className={captionCheck && !world ? "slide-row with-card" : "slide-row"}>
               {stage}
-              {captionCheck && <div className="slide-card">{captionCheck.role === "paper" ? pupilQuiz(captionCheck) : card(captionCheck)}</div>}
+              {captionCheck && !world && <div className="slide-card">{asked}</div>}
+              {world && project && <LessonStone id={projectId} score={score} />}
             </div>
-            {!openCheck && <Caption entries={transcript} openQuestionId={question?.id ?? null} thinking={view.thinking} idle={starters} actions={questionActions} />}
+            {world && captionCheck && <div className="stage-card">{asked}</div>}
+            {!openCheck && !(world && captionCheck) && <Caption entries={transcript} openQuestionId={question?.id ?? null} thinking={view.thinking} idle={starters} actions={questionActions} />}
             {pupilBar}
             <div className="slides-foot">{controls("up")}{composer}</div>
           </section>
@@ -557,7 +569,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
         }} />
       )}
       {modal === "finish" && (
-        <WrapUp title={settings.look.sculptures ? title : undefined}
+        <WrapUp id={world ? projectId : undefined}
           onClose={() => setModal(null)} onLeave={onLeave} skill={project?.skill ?? null} onTree={onTree} onReview={tools.reviewCards ? () => setModal("review") : undefined}
           onWorkOnGap={canAsk ? (g) => { setModal(null); ask(`Help me fix this misconception on "${g.concept}": ${g.description}. Quiz me on it step by step.`, g.logged_at_slide ?? undefined); } : undefined}
           sitting={{

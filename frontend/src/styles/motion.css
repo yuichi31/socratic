@@ -119,10 +119,6 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 /* From screen to screen the old one goes and the new one opens in slats (ui/motion.ts). */
 :root:is([data-move="lesson"], [data-move="home"])::view-transition-new(root) { animation: none; }
 :root[data-move="layout"] .slide-frame, :root[data-move="lesson"] .slide-frame, :root[data-move="home"] .slide-frame { view-transition-name: slide; }
-/* The sculpture goes with you from the list into the lesson, and back. */
-:root:is([data-move="lesson"], [data-move="home"], [data-move="layout"]) :is(.gallery, .lesson-stone) > .pedestal { view-transition-name: stone; }
-::view-transition-old(stone), ::view-transition-new(stone) { height: 100%; width: 100%; object-fit: contain; }
-::view-transition-group(stone) { z-index: 3; animation-duration: 0.9s; }
 :root[data-move="layout"] .composer { view-transition-name: composer; }
 :root[data-move="layout"] .study-head { view-transition-name: head; }
 :root[data-move="layout"] .sheet { view-transition-name: sheet; }
@@ -149,3 +145,12 @@ details[open]::details-content { block-size: auto; opacity: 1; }
     scroll-behavior: auto !important;
   }
 }
+
+/* In the room the screens change over it: it stays where it is, and what is written goes and comes. The camera walks meanwhile. */
+:root[data-room]:is([data-move="lesson"], [data-move="home"], [data-move="step"]) .room { view-transition-name: room; }
+:root[data-room]:is([data-move="lesson"], [data-move="home"]) :is(.home, .study, .intake, .map-screen) { view-transition-name: screen; }
+:root[data-room]:is([data-move="lesson"], [data-move="home"]) .slide-frame { view-transition-name: none; }
+:root[data-room]::view-transition-old(room) { display: none; }
+:root[data-room]:is([data-move="lesson"], [data-move="home"], [data-move="step"])::view-transition-new(room), :root[data-room]:is([data-move="lesson"], [data-move="home"])::view-transition-old(root) { animation: none; }
+:root[data-room]::view-transition-old(screen) { animation: vanish 0.38s var(--ease-leave) both; }
+:root[data-room]::view-transition-new(screen) { animation: come-in 1s var(--ease) 0.42s both; }

@@ -37,6 +37,8 @@ export interface Look {
   stone: (typeof STONES)[number];
   /** Two seconds of it when the app opens. */
   opening: boolean;
+  /** Stone that breaks off is heard. */
+  sounds: boolean;
 }
 
 export const SIGNALS = [
@@ -46,15 +48,15 @@ export const SIGNALS = [
 
 export const DEFAULT_LOOK: Look = {
   theme: "system", black: false, signal: SIGNALS[0].value, tone: "warm", contrast: "normal", letters: "crisp", reading: "sans", textSize: "m",
-  spacing: "regular", corners: "round", motion: "smooth", numbers: false, status: false, sculptures: true, stone: "auto", opening: true,
+  spacing: "regular", corners: "round", motion: "smooth", numbers: false, status: false, sculptures: true, stone: "auto", opening: true, sounds: true,
 };
 
 /** What a ready-made look decides. Text size, motion and what is on screen stay as they are: they aren't taste. */
-type Taste = Omit<Look, "textSize" | "motion" | "numbers" | "status" | "sculptures" | "stone" | "opening">;
+type Taste = Omit<Look, "textSize" | "motion" | "numbers" | "status" | "sculptures" | "stone" | "opening" | "sounds">;
 export interface ReadyLook { id: string; name: string; look: Taste }
 
 const taste = (id: string, name: string, change: Partial<Taste>): ReadyLook => {
-  const { textSize: _size, motion: _motion, numbers: _numbers, status: _status, sculptures: _sculptures, stone: _stone, opening: _opening, ...base } = DEFAULT_LOOK;
+  const { textSize: _size, motion: _motion, numbers: _numbers, status: _status, sculptures: _sculptures, stone: _stone, opening: _opening, sounds: _sounds, ...base } = DEFAULT_LOOK;
   return { id, name, look: { ...base, ...change } };
 };
 
@@ -117,5 +119,6 @@ export function cleanLook(raw: unknown): Look {
     sculptures: bool(r.sculptures, d.sculptures),
     stone: oneOf(r.stone, STONES, d.stone),
     opening: bool(r.opening, d.opening),
+    sounds: bool(r.sounds, d.sounds),
   };
 }

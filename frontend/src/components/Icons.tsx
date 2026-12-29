@@ -548,6 +548,14 @@ export function IconSwap(props: IconProps) {
   );
 }
 
+export function IconList(props: IconProps) {
+  return <Svg {...props}><path d="M4.500 7h15M4.500 12h15M4.500 17h15" /></Svg>;
+}
+
+export function IconShelf(props: IconProps) {
+  return <Svg {...props}><path d="M3 19.500h18M5.500 19.500v-6l2.500-4 2.500 4v6M14 19.500V7.500a2.500 2.500 0 0 1 5 0v12" /></Svg>;
+}
+
 export function IconMap(props: IconProps) {
   return (
     <Svg {...props}>

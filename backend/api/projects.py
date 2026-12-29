@@ -78,6 +78,7 @@ class ProjectSummary(BaseModel):
     chapters_total: int = 0
     chapters_mastered: int = 0
     open_misconceptions: int = 0
+    mended_misconceptions: int = 0  # wrong once, and put right
     mastery_score: int = 0
     readiness_score: int = 0
     rolling_summary: str = ""
@@ -197,6 +198,7 @@ def _summary_data(p: ProjectState) -> dict:
         "chapters_total": len(p.syllabus),
         "chapters_mastered": sum(1 for c in p.syllabus if c.mastery_status == "mastered"),
         "open_misconceptions": len(p.open_misconceptions),
+        "mended_misconceptions": len(p.misconceptions) - len(p.open_misconceptions),
         "mastery_score": known_share(p),
         "readiness_score": readiness.readiness_score,
         "rolling_summary": p.rolling_summary,

@@ -210,7 +210,7 @@ function buildStatus(id: string): GenerationStatus {
 // --- REST ------------------------------------------------------------------------------------------------
 
 type Handler = (args: string[], query: URLSearchParams, body: any) => unknown;
-const summary = (p: ProjectDetail): ProjectSummary => ({ ...p, mastery_score: knownOf(p.syllabus) });
+const summary = (p: ProjectDetail): ProjectSummary => ({ ...p, mastery_score: knownOf(p.syllabus), mended_misconceptions: (p.misconceptions ?? []).filter((x) => x.status === "resolved").length });
 const there = () => ({ projects: db.projects, trees: treeApi.list(db.projects) });
 const due = () => db.cards.filter((c) => !db.reviewed.has(c.card_id));
 

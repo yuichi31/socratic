@@ -1,0 +1,253 @@
+// Draws one frame of the room on its canvas: shadows first, then what the floor mirrors, how thick the glass is (at
+// night), and then all of it. It knows nothing of topics or screens; world.ts tells it what stands where.
+
+import type { Block } from "./block";
+import { PER_CORNER } from "./block";
+import { type Carving, ROWS } from "./carving";
+import { box, dot, lookAt, type Mat4, perspective, plate, type Plate, Program, sub, times, unit, type V3 } from "./gl";
+import { BLOCK_F, BLOCK_V, DEPTH_F, DUST_F, DUST_V, FEET, FIGURE_F, FIGURE_V, ROOM_F, ROOM_V, SEAMS } from "./shaders";
+import type { Mesh } from "./surface";
+
+export interface Colours { air: V3; haze: V3; signal: V3; lit: V3; unlit: V3; night: boolean; glass: boolean }
+export interface Camera { eye: V3; at: V3; fov: number; /** Where on the screen that comes to lie, -1 to 1. */ shift: readonly [number, number] }
+export interface Seam { plane: V3; off: number; spot: V3; gold: boolean }
+export interface Standing { figure: string; block: string | null; carving: Carving | null; model: Mat4; size: number; seams: readonly Seam[]; /** 0 there, 1 lost in the haze. */ ghost: number; foot: readonly [x: number, z: number, wide: number, dark: number]; polished: boolean; hewn: boolean; tint: V3 }
+export interface Frame { camera: Camera; standing: readonly Standing[]; toSun: V3; sunSize: number; ground: number; shine: number; /** The room behind something to read, 0 to 1. */ dim: number; dust: Float32Array; specks: number; /** Middle and half width of where shadows fall. */ stage: readonly [V3, number] }
+
+interface Made { array: WebGLVertexArrayObject; count: number; kind: number; relief: WebGLTexture | null; reach: number }
+interface MadeBlock { array: WebGLVertexArrayObject; count: number; when: WebGLTexture; pieces: WebGLTexture; n: number }
+const SHADOW = 1536, NOISE = 48, PACK = 1.25;
+const TO_LAMP = unit([-0.62, 0.66, 0.6]);
+
+export class Room {
+  private readonly gl: WebGL2RenderingContext;
+  private readonly programs: { room: Program; figure: Program; block: Program; figureDepth: Program; blockDepth: Program; dust: Program };
+  private readonly figures = new Map<string, Made>(); private readonly blocks = new Map<string, MadeBlock>();
+  private readonly shadow: Plate; private mirror: Plate | null = null; private backs: Plate | null = null;
+  private readonly grain: WebGLTexture; private readonly blank: WebGLTexture; private readonly none: WebGLTexture;
+  private readonly specks: WebGLBuffer; private readonly dustArray: WebGLVertexArrayObject; private readonly empty: WebGLVertexArrayObject;
+  private readonly floats: boolean;
+  private w = 1; private h = 1;
+
+  constructor(canvas: HTMLCanvasElement) {
+    const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
+    if (!gl) throw new Error("no WebGL2 here");
+    this.gl = gl;
+    this.floats = Boolean(gl.getExtension("EXT_color_buffer_float") ?? gl.getExtension("EXT_color_buffer_half_float"));
+    const p = (v: string, f: string) => new Program(gl, v, f);
+    this.programs = { room: p(ROOM_V, ROOM_F), figure: p(FIGURE_V, FIGURE_F), block: p(BLOCK_V, BLOCK_F), figureDepth: p(FIGURE_V, DEPTH_F), blockDepth: p(BLOCK_V, DEPTH_F), dust: p(DUST_V, DUST_F) };
+    this.shadow = plate(gl, SHADOW, SHADOW, "shadow");
+    this.grain = this.noise();
+    const flat = (px: number[]) => { const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(px)); return t; };
+    this.blank = flat([128, 128, 255, 255]);
+    this.none = flat([0, 0, 0, 0]);
+    this.empty = gl.createVertexArray()!;
+    this.dustArray = gl.createVertexArray()!;
+    this.specks = gl.createBuffer()!;
+    gl.bindVertexArray(this.dustArray);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.specks);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 16);
+    gl.bindVertexArray(null);
+  }
+
+  /** Soft noise that repeats, and the direction it rises in: one look at it bends the light and colours the stone. */
+  private noise(): WebGLTexture {
+    const { gl } = this, N = NOISE, value = new Float32Array(N ** 3);
+    for (const [cells, much] of [[6, 0.55], [12, 0.3], [24, 0.15]]) {
+      const lattice = Float32Array.from({ length: cells ** 3 }, (_, i) => { const s = Math.sin(i * 127.1 + cells * 311.7) * 43758.5453; return s - Math.floor(s); });
+      const at = (x: number, y: number, z: number) => lattice[(z % cells) * cells * cells + (y % cells) * cells + (x % cells)], ease = (t: number) => t * t * (3 - 2 * t);
+      for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const [u, v, w] = [x, y, z].map((c) => (c * cells) / N), [i, j, k] = [u, v, w].map(Math.floor), [a, b, c] = [ease(u - i), ease(v - j), ease(w - k)];
+        const row = (jj: number, kk: number) => at(i, jj, kk) * (1 - a) + at(i + 1, jj, kk) * a, face = (kk: number) => row(j, kk) * (1 - b) + row(j + 1, kk) * b;
+        value[(z * N + y) * N + x] += (face(k) * (1 - c) + face(k + 1) * c) * much;
+      }
+    }
+    const px = new Uint8Array(N ** 3 * 4), at = (x: number, y: number, z: number) => value[(((z + N) % N) * N + ((y + N) % N)) * N + ((x + N) % N)];
+    for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const o = ((z * N + y) * N + x) * 4, s = 5.5;
+      px[o] = 127.5 + 127.5 * Math.max(-1, Math.min(1, (at(x + 1, y, z) - at(x - 1, y, z)) * s));
+      px[o + 1] = 127.5 + 127.5 * Math.max(-1, Math.min(1, (at(x, y + 1, z) - at(x, y - 1, z)) * s));
+      px[o + 2] = 127.5 + 127.5 * Math.max(-1, Math.min(1, (at(x, y, z + 1) - at(x, y, z - 1)) * s));
+      px[o + 3] = 255 * Math.max(0, Math.min(1, (at(x, y, z) - 0.5) * 1.5 + 0.5));
+    }
+    const t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_3D, t);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, N, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.generateMipmap(gl.TEXTURE_3D);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    return t;
+  }
+
+  has(figure: string): boolean { return this.figures.has(figure); }
+
+  addFigure(id: string, mesh: Mesh, relief: TexImageSource | null = null): void {
+    const { gl } = this, n = mesh.at.length / 3, bytes = 20, data = new DataView(new ArrayBuffer(n * bytes));
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 3; k++) { data.setInt16(i * bytes + k * 2, (mesh.at[i * 3 + k] / PACK) * 32767, true); data.setInt8(i * bytes + 8 + k, mesh.normal[i * 3 + k] * 127); }
+      data.setUint8(i * bytes + 6, mesh.open[i] * 255); data.setUint8(i * bytes + 7, mesh.thick[i] * 255);
+      if (mesh.uv) { data.setUint16(i * bytes + 12, mesh.uv[i * 2], true); data.setUint16(i * bytes + 14, mesh.uv[i * 2 + 1], true); }
+    }
+    const array = gl.createVertexArray()!, faces = n < 65536 ? Uint16Array.from(mesh.faces) : Uint32Array.from(mesh.faces);
+    gl.bindVertexArray(array);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.SHORT, true, bytes, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.UNSIGNED_BYTE, true, bytes, 6);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.BYTE, true, bytes, 8);
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.UNSIGNED_SHORT, true, bytes, 12);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, faces, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    let picture: WebGLTexture | null = null;
+    if (relief) {
+      picture = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, picture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, relief);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      const fine = gl.getExtension("EXT_texture_filter_anisotropic");
+      if (fine) gl.texParameterf(gl.TEXTURE_2D, fine.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    }
+    this.figures.set(id, { array, count: faces.length, kind: n < 65536 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT, relief: picture, reach: PACK });
+  }
+
+  addBlock(id: string, block: Block, columns: number, rows: number): void {
+    const { gl } = this, array = gl.createVertexArray()!, n = block.pieces.length;
+    gl.bindVertexArray(array);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, block.corners, gl.STATIC_DRAW);
+    for (let k = 0; k < 3; k++) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 3, gl.FLOAT, false, PER_CORNER * 4, k * 12); }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, block.faces, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    const when = gl.createTexture()!, pieces = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, when);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, columns, rows, 0, gl.RED, gl.UNSIGNED_BYTE, Uint8Array.from(block.when, (v) => v * 255));
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    for (const [key, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, v);
+    gl.bindTexture(gl.TEXTURE_2D, pieces);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, n, ROWS, 0, gl.RGBA, gl.FLOAT, null);
+    for (const [key, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, key, v);
+    this.blocks.set(id, { array, count: block.faces.length, when, pieces, n });
+  }
+
+  resize(w: number, h: number): void {
+    if (w === this.w && h === this.h) return;
+    [this.w, this.h] = [w, h];
+    this.mirror?.free(); this.backs?.free();
+    this.mirror = plate(this.gl, Math.ceil(w / 2), Math.ceil(h / 2), "color");
+    this.backs = this.floats ? plate(this.gl, w, h, "float") : null;
+  }
+
+  static view(c: Camera, aspect: number): Mat4 { return times(perspective(c.fov, aspect, 0.1, 90, c.shift), lookAt(c.eye, c.at)); }
+
+  draw(f: Frame, colours: Colours): void {
+    const { gl, w, h } = this, view = Room.view(f.camera, w / h), [mid, wide] = f.stage, lamp = times(box(wide, wide, 1, 60), lookAt([mid[0] + TO_LAMP[0] * 30, mid[1] + TO_LAMP[1] * 30, mid[2] + TO_LAMP[2] * 30], mid));
+    for (const s of f.standing) if (s.carving?.fresh && s.block) {
+      const b = this.blocks.get(s.block);
+      if (!b) continue;
+      gl.bindTexture(gl.TEXTURE_2D, b.pieces);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, b.n, ROWS, gl.RGBA, gl.FLOAT, s.carving.data);
+      s.carving.fresh = false;
+    }
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadow.frame);
+    gl.viewport(0, 0, SHADOW, SHADOW);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3);
+    this.depths(f, lamp, false);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+
+    if (this.mirror && f.shine > 0) {
+      const flip = new Float32Array([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 2 * f.ground, 0, 1]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.mirror.frame);
+      gl.viewport(0, 0, this.mirror.w, this.mirror.h);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      this.solids(f, times(view, flip), lamp, colours, null, -1);
+    }
+    if (colours.glass && this.backs) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.backs.frame);
+      gl.viewport(0, 0, this.backs.w, this.backs.h);
+      gl.clearColor(0, 0, 0, 0); gl.clearDepth(0); gl.depthFunc(gl.GREATER);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      this.depths(f, view, true);
+      gl.clearDepth(1); gl.depthFunc(gl.LESS);
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST);
+    const p = this.common(this.programs.room, f, view, lamp, colours), feet = new Float32Array(FEET * 4);
+    f.standing.slice(0, FEET).forEach((s, i) => feet.set(s.foot, i * 4));
+    p.m("back", inverse(view)).fs("feet", feet).f("shine", f.shine).f("dim", f.dim).t("mirror", 2, this.mirror?.texture ?? this.none);
+    gl.bindVertexArray(this.empty);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.DEPTH_TEST);
+    this.solids(f, view, lamp, colours, colours.glass ? this.backs : null);
+
+    if (f.specks) {
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      this.common(this.programs.dust, f, view, lamp, colours).f("height", h);
+      gl.bindVertexArray(this.dustArray);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.specks);
+      gl.bufferData(gl.ARRAY_BUFFER, f.dust.subarray(0, f.specks * 6), gl.DYNAMIC_DRAW);
+      gl.drawArrays(gl.POINTS, 0, f.specks);
+      gl.depthMask(true); gl.disable(gl.BLEND);
+    }
+    gl.bindVertexArray(null);
+  }
+
+  private common(p: Program, f: Frame, view: Mat4, lamp: Mat4, c: Colours): Program {
+    return p.use().m("view", view).m("lamp", lamp).f("eye", ...f.camera.eye).f("toLamp", ...TO_LAMP).f("toSun", ...f.toSun).f("air", ...c.air).f("haze", ...c.haze).f("signal", ...c.signal).f("lit", ...c.lit).f("unlit", ...c.unlit)
+      .f("night", c.night ? 1 : 0).f("glass", c.glass ? 1 : 0).f("sunSize", f.sunSize).f("ground", f.ground).f("texel", 1 / SHADOW).t("grain", 0, this.grain, this.gl.TEXTURE_3D).t("shadows", 1, this.shadow.texture);
+  }
+
+  private depths(f: Frame, view: Mat4, backs: boolean): void {
+    const { gl } = this;
+    if (backs) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); }
+    const a = this.programs.figureDepth.use().m("view", view).f("eye", ...f.camera.eye).f("ground", f.ground);
+    for (const s of f.standing) { const m = this.figures.get(s.figure); if (m) { a.m("model", s.model).f("reach", m.reach); this.run(m); } }
+    gl.disable(gl.CULL_FACE);
+    if (backs) return;
+    const b = this.programs.blockDepth.use().m("view", view).f("eye", ...f.camera.eye).f("ground", f.ground);
+    for (const s of f.standing) { const m = s.block && this.blocks.get(s.block); if (m) { b.m("model", s.model).t("pieces", 3, m.pieces); gl.bindVertexArray(m.array); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); } }
+  }
+
+  private solids(f: Frame, view: Mat4, lamp: Mat4, c: Colours, backs: Plate | null, mirrored = 1): void {
+    const { gl } = this, a = this.common(this.programs.figure, f, view, lamp, c).f("screen", this.w, this.h).f("deep", backs ? 1 : 0).t("backs", 4, backs?.texture ?? this.none).f("mirrored", mirrored);
+    for (const s of f.standing) {
+      const m = this.figures.get(s.figure), b = s.block ? this.blocks.get(s.block) : null;
+      if (!m) continue;
+      const planes = new Float32Array(SEAMS * 4).fill(99), spots = new Float32Array(SEAMS * 4);
+      s.seams.slice(0, SEAMS).forEach((e, i) => { planes.set([...e.plane, e.off], i * 4); spots.set([...e.spot, e.gold ? 1 : 0], i * 4); });
+      a.m("model", s.model).f("tint", ...s.tint).f("reach", m.reach).f("ghost", s.ghost).f("freed", b && s.carving ? s.carving.freed : 9).f("flat_", s.polished ? 1 : 0).f("hasRelief", m.relief ? 1 : 0).fs("seams", planes).fs("spots", spots).t("when", 2, b?.when ?? this.none).t("relief", 3, m.relief ?? this.blank);
+      this.run(m);
+    }
+    const p = this.common(this.programs.block, f, view, lamp, c).f("mirrored", mirrored);
+    for (const s of f.standing) { const m = s.block && this.blocks.get(s.block); if (m) { p.m("model", s.model).f("tint", ...s.tint).f("ghost", s.ghost).f("hewn", s.hewn ? 1 : 0).t("pieces", 3, m.pieces); gl.bindVertexArray(m.array); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); } }
+  }
+  private run(m: Made): void { this.gl.bindVertexArray(m.array); this.gl.drawElements(this.gl.TRIANGLES, m.count, m.kind, 0); }
+}
+
+export function inverse(m: Mat4): Mat4 {
+  const a = Array.from({ length: 4 }, (_, r) => [m[r], m[r + 4], m[r + 8], m[r + 12], ...[0, 1, 2, 3].map((c) => (c === r ? 1 : 0))]);
+  for (let c = 0; c < 4; c++) {
+    let best = c;
+    for (let r = c; r < 4; r++) if (Math.abs(a[r][c]) > Math.abs(a[best][c])) best = r;
+    [a[c], a[best]] = [a[best], a[c]];
+    const by = a[c][c] || 1e-12;
+    a[c] = a[c].map((v) => v / by);
+    for (let r = 0; r < 4; r++) if (r !== c) { const k = a[r][c]; a[r] = a[r].map((v, i) => v - k * a[c][i]); }
+  }
+  const out = new Float32Array(16);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) out[c * 4 + r] = a[r][c + 4];
+  return out;
+}
+export const direction = (from: V3, to: V3): V3 => unit(sub(to, from));
+export { dot };

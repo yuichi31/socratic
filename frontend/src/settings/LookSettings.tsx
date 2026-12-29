@@ -25,7 +25,7 @@ export function LookSettings({ Row }: { Row: RowOf }) {
       {() => <Choice fill label={label} value={look[key] as Look[K] & (string | number)} onChange={(v) => set({ [key]: v } as unknown as Partial<Look>)} options={options.map(([id, says]) => ({ id, label: says }))} />}
     </Row>
   );
-  const toggle = (label: string, hint: string | undefined, key: "black" | "numbers" | "status" | "sculptures" | "opening") => (
+  const toggle = (label: string, hint: string | undefined, key: "black" | "numbers" | "status" | "sculptures" | "opening" | "sounds") => (
     <Row label={label} hint={hint}>{(id) => <Switch labelledBy={id} checked={look[key]} onChange={(v) => set({ [key]: v })} />}</Row>
   );
 
@@ -54,9 +54,10 @@ export function LookSettings({ Row }: { Row: RowOf }) {
           </div>
         )}
       </Row>
-      {toggle("Sculptures", "Every topic has one. What you know of it is smooth.", "sculptures")}
+      {toggle("Sculptures", "Every topic has one. Getting things right frees it from the stone.", "sculptures")}
       {look.sculptures && pick("Stone", "stone", [["auto", "By theme"], ["marble", "Marble"], ["obsidian", "Obsidian"]])}
-      {look.sculptures && look.motion !== "off" && toggle("Opening", "Socrates comes together when the app opens", "opening")}
+      {look.sculptures && look.motion !== "off" && toggle("Opening", "The stone breaks open when the app starts", "opening")}
+      {look.sculptures && toggle("Sound of the stone", undefined, "sounds")}
       {pick("Paper", "tone", [["warm", "Oat"], ["rose", "Rose"], ["green", "Sage"], ["cool", "Mist"], ["neutral", "Grey"]])}
       {pick("Contrast", "contrast", [["soft", "Soft"], ["normal", "Normal"], ["high", "High"]])}
       {pick("Letters", "letters", [["crisp", <span key="c" className="face-crisp">Crisp</span>], ["soft", <span key="s" className="face-soft">Soft</span>], ["mono", <span key="m" className="face-mono">Mono</span>]])}

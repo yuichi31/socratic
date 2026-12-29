@@ -1,18 +1,12 @@
-// The sculpture of the topic, under the slide where there is room for it. It gets smoother as you get things right, and
-// a turn runs through it when you do; while the tutor thinks, it turns.
+// Where the sculpture of the topic stands in a lesson, and how much of it is known. The stone itself is in the room
+// (world/): it breaks off when you get something right.
 
-import { Pedestal } from "../sculpt/Pedestal";
 import { Rolling } from "../ui/Rolling";
 
-export function LessonStone({ title, score, right, thinking }: {
-  title: string; /** How much is known, in percent. */ score: number;
-  /** How many answers were right so far. */
-  right: number;
-  thinking: boolean;
-}) {
+export function LessonStone({ id, score }: { id: string; /** In percent. */ score: number }) {
   return (
     <div className="lesson-stone">
-      <Pedestal of={{ title }} share={score / 100} up={0.42} looks={thinking ? "round" : "pointer"} cheers={right} size={0.47} />
+      <span className="stand" data-stands={id} aria-hidden="true" />
       <p><span className="big-number"><Rolling value={score} /><small>%</small></span><span>known</span></p>
     </div>
   );

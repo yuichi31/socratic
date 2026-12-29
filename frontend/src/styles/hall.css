@@ -1,0 +1,64 @@
+/* The room (world/World.tsx) and home in it: what is written lies in the air before it, with hardly a sheet. */
+.room { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; display: block; transition: opacity 0.7s var(--ease); }
+.colossus { position: absolute; pointer-events: none; }
+
+.hall .home-main { position: static; container: none; align-items: flex-start; }
+.hall .home-left { position: relative; z-index: 1; flex: 0 1 37rem; max-height: calc(100% - 0.5rem); padding: 0.5rem; margin-left: 1.5rem; background: none; box-shadow: none; }
+.hall .home-left h1 { padding: clamp(0.5rem, 5vh, 2rem) 0 1.5rem; font-size: clamp(2.75rem, min(5vw, 8.4vh), 5rem); line-height: 0.96; letter-spacing: -0.05em; }
+.hall .ask { max-width: 34rem; }
+.hall .colossus { right: 1vw; width: 46vw; top: 3.25rem; bottom: 30%; }
+.hall .contents { padding: 0.5rem; margin: 1rem -0.5rem 0; border-radius: var(--r-sheet); background: color-mix(in oklab, var(--page) 86%, transparent); backdrop-filter: blur(18px); }
+.hall .as-list { position: absolute; z-index: 2; right: var(--gap); bottom: calc(var(--foot) + 0.5rem); }
+
+/* What to do now */
+.onward { display: flex; align-items: center; gap: 0.75rem; margin-top: 1rem; }
+.onward p { min-width: 0; line-height: 1.3; } .onward p > * { display: block; } .onward strong { font-weight: 550; } .onward p span { color: var(--ink-2); font-size: 0.875rem; }
+.onward .link { margin-left: auto; font-size: 0.875rem; }
+
+/* The row of sculptures. A stand is where one stands; its label lies on the floor in front of it. */
+.shelf { position: absolute; z-index: 1; inset: auto 0 var(--foot); }
+.shelf > ul { display: flex; align-items: flex-end; gap: 0.5rem; padding: 0 2rem 0.5rem; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.shelf > ul::before, .shelf > ul::after { content: ""; flex: 1 0 0; }
+.shelf li { position: relative; flex: 0 1 13.5rem; min-width: 10.5rem; }
+.shelf .topic-main { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 0 0.5rem 0.25rem; border-radius: var(--r-surface); text-align: center; line-height: 1.25; }
+.shelf .topic-main:focus-visible { outline-offset: -2px; }
+.shelf .stand { display: block; width: 7rem; height: clamp(6.5rem, 21vh, 12.5rem); margin-bottom: 0.75rem; }
+.shelf strong { display: grid; align-items: start; min-height: 2.5em; font-weight: 550; font-size: 0.9375rem; text-wrap: balance; transition: color var(--t-small); }
+.shelf-facts { margin-top: 0.125rem; color: var(--ink-2); font-size: 0.8125rem; } .shelf-facts b { margin-right: 0.5rem; font-weight: 550; color: var(--ink); }
+.shelf li > .menu-anchor { position: absolute; right: 0.5rem; top: 0; opacity: 0; transition: opacity var(--t-small); } .shelf li:is(:hover, :focus-within) > .menu-anchor { opacity: 1; }
+@media (hover: none) { .shelf li > .menu-anchor { opacity: 1; } }
+.shelf-folders { display: flex; align-items: center; gap: 0.25rem; padding: 0 2rem; }
+.shelf-folder { display: flex; border-radius: var(--r-control); } .shelf-folder i { width: 0.75rem; height: 0.75rem; border-radius: calc(var(--r-tick) * 0.8); background: var(--folder); }
+.shelf-folders > .link { margin-left: 0.5rem; font-size: 0.875rem; }
+.shelf-empty { padding: 0.5rem 2rem; color: var(--ink-2); }
+
+/* The page comes in once the stone has begun to break. */
+.home[data-opening] :is(.home-head, .home-left > *, .shelf) { animation: come-in 1.1s var(--ease) both; animation-delay: 1.9s; }
+.home[data-opening] .home-left > :nth-child(2) { animation-delay: 2.1s; } .home[data-opening] .home-left > :nth-child(n + 3) { animation-delay: 2.3s; } .home[data-opening] .shelf { animation-delay: 2.5s; }
+@keyframes come-in { from { opacity: 0; translate: 0 1rem; } }
+
+@media (max-width: 59.99rem) {
+  .hall .home-left { flex: 1 1 0; margin-left: 0; max-height: 100%; padding: 32vh 0.5rem 0.5rem; }
+  .hall .home-left h1 { font-size: clamp(2rem, 9vw, 3rem); }
+  .hall .colossus { inset: 3rem 0 auto; width: 100%; height: 34vh; }
+}
+
+/* A lesson in the room: the slide hangs at the left, the sculpture stands beside it, and what is said lies below. */
+.hall .lesson-stone > .stand { flex: none; display: block; height: 100%; width: min(78cqh, 18rem); margin-left: 0.5rem; }
+.study.layout-slides.hall .slide-side { display: flex; flex-direction: column; padding-inline: 1rem; }
+.study.hall .slide-row { gap: 1rem; }
+.study.hall .slide-row > .stage { flex: 0 1 66%; }
+.study.hall .slide-row > .lesson-stone { position: relative; flex: 1 1 0; max-height: none; margin: 0; padding: 0; display: block; container: none; }
+.study.hall .slide-row > .lesson-stone > .stand { position: absolute; inset: 1.5rem 0 3.5rem; width: auto; height: auto; margin: 0; }
+.study.hall .slide-row > .lesson-stone > p { position: absolute; left: 0; bottom: 0; display: flex; align-items: baseline; gap: 0.5rem; padding: 0; font-size: 1rem; }
+.study.hall .slide-row > .lesson-stone .big-number { font-size: 3.5rem; }
+.study.layout-slides.hall .caption { width: min(58rem, 100%); min-height: 8.5rem; margin: 0; padding: 0.75rem 0.5rem; align-items: flex-start; text-align: left; font-size: calc(var(--reading-size) * 1.22); line-height: 1.5; }
+.study.layout-slides.hall .caption .starters { justify-content: flex-start; }
+.stage-card { flex: none; padding: 0.5rem 0 0; max-height: 44vh; overflow-y: auto; }
+.stage-card .quiz { max-width: none; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); column-gap: 1.5rem; align-items: start; }
+@container (min-width: 60rem) { .stage-card .quiz-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* The end of a sitting: the lesson steps back, and there is only the stone and what was worked out. */
+.scrim:has(.wrap-up) { background: none; backdrop-filter: none; justify-items: start; padding-left: max(1.5rem, 6vw); }
+:root[data-room] body:has(.wrap-up) .study > :not(.scrim) { opacity: 0; transition: opacity var(--t-enter) var(--ease); }
+.wrap-up .wrap-stone > .stand { position: fixed; right: 6vw; width: 40vw; top: 9vh; bottom: 17vh; }

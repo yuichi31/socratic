@@ -31,7 +31,7 @@ export function moveTo(move: Move, change: () => void, until?: () => boolean): v
       await new Promise((done) => setTimeout(done, WAIT_STEP_MS)); // animation frames are paused in here
     }
   });
-  shot.ready.then(() => { if (move === "lesson" || move === "home") slide(root); }).catch(() => undefined); // skipped: a newer move took over, or two parts claimed one name
+  shot.ready.then(() => { if ((move === "lesson" || move === "home") && !root.hasAttribute("data-room")) slide(root); }).catch(() => undefined); // skipped: a newer move took over, or two parts claimed one name
   shot.finished.catch(() => undefined).finally(() => {
     if (current !== shot) return;
     delete root.dataset.move;

@@ -1,10 +1,10 @@
 // Home: one question, and what is already started: topics and skill trees, loose or in folders. A folder is the same
 // screen with only its own things on it.
 
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { api, type Folder, type Health, type ProjectSummary, type SkillTreeData } from "../api";
 import {
-  IconArrowUp, IconCards, IconChevronDown, IconFilePlus, IconMap, IconMore, IconPaperclip, IconPencil, IconSearch, IconSettings, IconTrash, IconTree, IconUpload, IconX,
+  IconArrowUp, IconCards, IconChevronDown, IconFilePlus, IconMap, IconMore, IconPaperclip, IconPencil, IconList, IconSearch, IconSettings, IconShelf, IconTrash, IconTree, IconUpload, IconX,
 } from "../components/Icons";
 import { ReviewSession } from "../components/ReviewSession";
 import { useSettings } from "../settings/SettingsContext";
@@ -14,21 +14,25 @@ import { NameIt } from "../tree/SkillPanel";
 import { Choice, Dialog, Menu } from "../ui/controls";
 import { Crumbs } from "../ui/Crumbs";
 import { moveTo } from "../ui/motion";
-import { useOpening } from "../ui/opening";
+import { firstTime } from "../ui/opening";
+import { useMedia } from "../ui/useMedia";
 import { StatusBar, useKeys } from "../ui/StatusBar";
 import { Wordmark } from "../ui/Wordmark";
-import { Contents, known, type Acts, type Item } from "./Contents";
+import { Contents, type Acts, type Item } from "./Contents";
+import { NEW, partsOf } from "./parts";
 import { MoveTo, SortThem } from "./folders";
 import { DEPTH_OPTIONS, Intake, LENGTHS, type Topic } from "./Intake";
-import { OpeningWord, TopicGallery } from "./Gallery";
+import { Shelf } from "./Shelf";
 import { nextSteps, type Step } from "./next";
 import { useLectureBuild } from "./useLectureBuild";
+import { useWorld, useView, YOU } from "../world/World";
 
 const SLIDES = /\.(pdf|pptx|ppt|odp)$/i;
 const NOTES = /\.(md|markdown|txt)$/i;
 const SEARCH_FROM = 7; // topics before a search box is worth its space
 const SORT_FROM = 3; // loose things before sorting them is worth offering
 const COLORS = ["Blue", "Ochre", "Sage", "Rose", "Violet", "Brick"];
+const PROMISING = 48; // letters until every crack that will open glows
 const EXAMPLES = [
   "Why bond prices fall when rates rise",
   "How a transformer's KV cache works",
@@ -75,7 +79,8 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
   const [folders, setFolders] = useState<Folder[]>([]);
   const [asTree, setAsTree] = useState(false); // what is typed is a goal to plan, not one lecture
   const [planting, setPlanting] = useState<string | null>(null);
-  const build = useLectureBuild(), opening = useOpening();
+  const build = useLectureBuild(), world = useWorld(), wide = useMedia("(min-width: 60rem) and (min-height: 34rem)");
+  const [opening] = useState(() => settings.look.opening && settings.look.sculptures && firstTime());
   const slidesInput = useRef<HTMLInputElement>(null), askBox = useRef<HTMLTextAreaElement>(null), searchBox = useRef<HTMLInputElement>(null);
   const [writing, setWriting] = useState(false); // in the box at the top, where letters are letters and not shortcuts
   const canBuild = health === null || health.llm_configured;
@@ -93,8 +98,14 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
   useKeys({
     n: () => askBox.current?.focus(), "/": () => searchBox.current?.focus(), m: () => (projects?.length ?? 0) > 0 && askBox.current && onMap(folderId ?? undefined),
     r: () => settings.tools.reviewCards && due > 0 && askBox.current && setReviewing(true), ",": () => onOpenSettings(!settingsOpen),
-    ArrowDown: () => !document.activeElement?.closest(".contents, [role=menu], .sheet") && document.querySelector<HTMLElement>(".contents [data-line]")?.focus(),
+    ArrowDown: () => !document.activeElement?.closest(".contents, .shelf, [role=menu], .sheet") && document.querySelector<HTMLElement>(".contents [data-line], .shelf [data-line]")?.focus(),
   });
+  // Who stands in the room: you, and everything that was started.
+  const parts = useMemo(() => partsOf(projects ?? [], settings.tools.skillTrees ? trees : [], folders), [projects, trees, folders, settings.tools.skillTrees]);
+  useEffect(() => { if (projects) world?.cast(parts, opening); }, [world, parts, projects, opening]);
+  useEffect(() => { world?.promise(YOU, Math.min(1, prompt.trim().length / PROMISING)); return () => world?.promise(YOU, 0); }, [world, prompt]);
+  const talking = topic !== null || build.running;
+  useView(talking && build.plan ? { kind: "close", id: NEW } : { kind: "hall" });
   const inFolders = (what: Promise<Folder[]>) => void what.then(setFolders).catch((e) => setError(message(e)));
   useEffect(() => {
     if (!settingsOpen) return;
@@ -133,7 +144,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
 
   const ready = Boolean(prompt.trim() || notes?.trim()) && canBuild && !uploading;
   const wantsTree = asTree && settings.tools.skillTrees;
-  const begin = () => ready && moveTo("step", () => wantsTree ? setPlanting(prompt.trim()) : setTopic({ prompt: prompt.trim(), notes: notes?.trim() ?? "", title: noteTitle.trim(), folderId }));
+  const begin = () => ready && (world?.strike(YOU, 0, 5), true) && moveTo("step", () => wantsTree ? setPlanting(prompt.trim()) : setTopic({ prompt: prompt.trim(), notes: notes?.trim() ?? "", title: noteTitle.trim(), folderId }));
 
   if (planting) return <Planting goal={planting} folderId={folderId} onBack={() => moveTo("home", () => setPlanting(null))} onReady={onTree} />;
   if (topic || build.running) {
@@ -156,26 +167,27 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
   const go = (x: Item) => (x.tree ? onTree(x.id) : onOpen(x.id));
   const drop = (id: string, to: string) => inFolders(api.moveTo([id], to));
   const acts: Acts = { open: go, openFolder: onFolder, rename: setRenaming, move: setMoving, remove: setDeleting, drop, look: (x) => setLooking(x.id), newFolder: !folder && !found && (items.length > 1 || folders.length > 0) ? (itemId) => setFolderDialog({ kind: "new", itemId }) : undefined };
-  const steps = nextSteps(folder ? here : items, folder || !settings.tools.reviewCards ? 0 : due);
+  const shelf = world !== null && wide && settings.home.view === "shelf", some = Boolean(folder || found || items.length > 0 || folders.length > 0);
+  const sort = canBuild && here.length >= SORT_FROM && <button type="button" className="link" onClick={() => setFolderDialog({ kind: "sort" })}>Sort my topics for me</button>;
+  const [step, other] = nextSteps(folder ? here : items, folder || !settings.tools.reviewCards ? 0 : due);
   const follow = (s: Step) => (s.kind === "review" ? setReviewing(true) : s.skillId ? onTree(`${s.item!.id}/${s.skillId}`) : go(s.item!));
   const rest = () => setLooking(null);
-  const toList = () => document.querySelector<HTMLElement>(".contents [data-line]")?.focus();
+  const toList = () => document.querySelector<HTMLElement>(".contents [data-line], .shelf [data-line]")?.focus();
   const hasMap = (projects?.length ?? 0) > 0;
   const lengthLabel = LENGTHS.find((l) => l.id === settings.lecture.length)?.label ?? "";
   const depthLabel = DEPTH_OPTIONS.find((d) => d.id === settings.lecture.depth)?.label.toLowerCase() ?? "";
 
   return (
     <div
-      className="home" data-opening={opening ?? undefined} onDragOver={(e) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDragging(true); }}
+      className={`home${world ? " hall" : ""}`} data-opening={opening && world ? "" : undefined} onDragOver={(e) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDragging(true); }}
       onDragLeave={(e) => e.currentTarget === e.target && setDragging(false)}
       onDrop={(e: DragEvent) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDragging(false); take(Array.from(e.dataTransfer.files)); }}
     >
-      {opening && settings.look.sculptures && <OpeningWord />}
       <header className="home-head" onPointerEnter={rest}>
         {folder ? <Crumbs says="all topics" onBack={() => onFolder(null)}><span className="crumb">{folder.name}</span></Crumbs> : <Wordmark />}
         <span className="spacer" />
         {items.length >= SEARCH_FROM && <label className="search"><IconSearch size={16} /><input ref={searchBox} type="search" value={query} placeholder="Find a topic" aria-label="Find a topic" onChange={(e) => setQuery(e.target.value)} /></label>}
-        {settings.tools.reviewCards && due > 0 && !settings.look.sculptures && <button type="button" className="btn quiet" onClick={() => setReviewing(true)}><IconCards size={16} /> {plural(due, "card")}</button>}
+        {settings.tools.reviewCards && due > 0 && !world && <button type="button" className="btn quiet" onClick={() => setReviewing(true)}><IconCards size={16} /> {plural(due, "card")}</button>}
         {hasMap && <button type="button" className="btn quiet" onClick={() => onMap(folder?.folder_id)} aria-label="What you know"><IconMap size={16} /> <span className="roomy">What you know</span></button>}
         <button type="button" className="icon-btn" aria-label="Settings" title="Settings" aria-pressed={settingsOpen} onClick={() => onOpenSettings(!settingsOpen)}><IconSettings size={18} /></button>
       </header>
@@ -266,15 +278,24 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
           </div>
         )}
 
-        {(folder || found || items.length > 0 || folders.length > 0) && (
+        {world && step && !found && (
+          <div className="onward">
+            <button type="button" className="btn primary" onClick={() => follow(step)}>{step.act}</button>
+            <p><strong>{step.title}</strong><span>{step.why}</span></p>
+            {other && <button type="button" className="link" onClick={() => follow(other)}>Or {other.or}</button>}
+          </div>
+        )}
+        {!shelf && some && (
           <Contents
             label={found ? "Found" : folder ? "In this folder" : "Your topics"} items={list} folders={folder || found ? [] : folders} looking={shown?.id ?? null} acts={acts}
             empty={found ? `Nothing matches “${query}”.` : folder ? "Nothing here yet. Start something above, or drag a topic onto the folder." : undefined}
-            foot={canBuild && here.length >= SORT_FROM && <button type="button" className="link" onClick={() => setFolderDialog({ kind: "sort" })}>Sort my topics for me</button>}
+            foot={sort}
           />
         )}
         </div>
-        {settings.look.sculptures && <TopicGallery item={shown} steps={steps} overall={list.length ? list.reduce((sum, x) => sum + known(x), 0) / list.length / 100 : undefined} folder={shown ? home.get(shown.id) : undefined} opening={opening} onOpen={go} onStep={follow} />}
+        {world && <div className="colossus" data-stands={YOU} aria-hidden="true" />}
+        {shelf && some && <Shelf items={list} folders={folder || found ? [] : folders} homeOf={home} acts={acts} foot={sort} empty={found ? `Nothing matches “${query}”.` : folder ? "Nothing here yet. Start something above." : undefined} onOver={(id) => world!.over(id)} />}
+        {world && wide && some && <button type="button" className="icon-btn as-list" aria-label={shelf ? "Show a list" : "Show the sculptures"} title={shelf ? "As a list" : "As sculptures"} onClick={() => update({ home: { view: shelf ? "list" : "shelf" } })}>{shelf ? <IconList size={18} /> : <IconShelf size={18} />}</button>}
       </main>
       <StatusBar keys={writing
         ? [ready && { keys: "Enter", label: "Start", run: begin }, items.length > 0 && { keys: "↓", label: "Your topics", run: toList }, { keys: "Esc", label: "Shortcuts", run: () => askBox.current?.blur() }]
