@@ -19,9 +19,10 @@ const STONE = `
 uniform highp sampler2D reach, state; // how far the stone goes; per slice: turned by, lifted by, how solid
 uniform vec4 place; // where the middle is on screen, how big, and how it leans
 uniform vec2 screen;
-uniform float yaw;
+uniform float yaw, glass;
 out vec3 normal_, at_, world_;
 out vec2 made_; // how much light gets there, how hollow it lies
+out float thick_; // how much glass you look through there
 out float rim_; // on a flake of glass: how far from where it was struck
 flat out float solid_;
 flat out vec3 struck_, middle_;
@@ -39,6 +40,12 @@ float lightAt(vec3 p, vec3 n) {
   float shade = 0.0;
   for (int k = 1; k <= 14; k++) { float t = 0.018 * float(k) + 0.0035 * float(k * k); shade = max(shade, inside(p + n * 0.012 + LIGHT * t) / (0.02 + 0.09 * t)); }
   return 1.0 - clamp(shade, 0.0, 1.0);
+}
+float through(vec3 p, vec3 n) {
+  vec3 into = vec3(0.0, cos(place.w), -sin(place.w));
+  float sum = 0.0;
+  for (int k = 0; k < 16; k++) sum += 0.07 * smoothstep(-0.02, 0.02, inside(p - n * 0.02 + into * (0.035 + 0.07 * float(k))));
+  return sum;
 }
 void put(vec3 p, float a, float r) {
   world_ = p;
@@ -58,7 +65,7 @@ void main() {
   if (!there(slab) || s.b < 0.01) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   int row = above && there(slab + 1) ? slab + 1 : slab;
   float a = TURN * float(side) / float(SIDES), r = far(row, side), w = a + yaw + s.r;
-  if (above && row == slab) r = clamp(r * 1.5 - far(slab - 1, side) * 0.5, 0.0, r); // the last one closes the way it was going
+  if (above && row == slab) r = far(row, 0) + far(row, SIDES / 4) + far(row, SIDES / 2) + far(row, 3 * SIDES / 4) < 0.62 ? 0.0 : clamp(r * 1.5 - far(slab - 1, side) * 0.5, 0.0, r); // the last one closes the way it was going
   if (n == 3 * SIDES) r = 0.0;
   vec3 out_ = vec3(sin(w), -cos(w), 0.0), round_ = vec3(cos(w), sin(w), 0.0);
   vec3 p = out_ * r + vec3(0.0, 0.0, -1.0 + SLAB * (float(slab) + (above ? 1.0 : 0.0)) + s.g);
@@ -70,6 +77,7 @@ void main() {
   if (!lid) for (int d = 3; d <= 11; d += 4) near += (there(row + d) && there(row - d) ? far(row + d, side) + far(row - d, side) - 2.0 * r : 0.0) + far(row, side + d) + far(row, side - d) - 2.0 * r;
   made_ = vec2(lid ? 1.0 : lightAt(p, normal_), near / 12.0);
   rim_ = 0.0;
+  thick_ = glass > 0.5 && !lid ? through(p, normal_) : 1.0;
   struck_ = middle_ = vec3(0.0);
   put(p, a, r);
 }`;
@@ -92,6 +100,7 @@ void main() {
   struck_ = a;
   middle_ = (a + b + c) / 3.0;
   rim_ = 1.0;
+  thick_ = glass > 0.5 ? through(p, normal_) : 1.0;
   put(p, atan(p.x, -p.y) - yaw, length(p.xy));
 }`;
 
@@ -102,7 +111,7 @@ uniform float glass, eyes; // glass: not marble but obsidian; eyes: gold in the 
 uniform int part; // 1: only what is above that, -1: only what is below, 0: all of it
 in vec3 normal_, at_, world_;
 in vec2 made_;
-in float rim_;
+in float rim_, thick_;
 flat in float solid_;
 flat in vec3 struck_, middle_;
 out vec4 color;
@@ -139,11 +148,16 @@ void main() {
     float seen = max(0.0, dot(n, eye)), mirror = 0.055 + 0.945 * pow(1.0 - seen, 5.0), open = mix(0.35, 1.0, made_.x) * (1.0 - clamp(made_.y * 9.0, 0.0, 0.6));
     vec3 deep = dark * (0.5 + 0.9 * max(0.0, dot(n, LIGHT)) * made_.x) + dark * pow(1.0 - seen, 2.0) * 0.8;
     vec3 stone = deep + room(reflect(-eye, n)) * (mirror * 1.5 + 0.17) * open;
-    float bend = noise(at_ * 1.7 + 3.0) * 2.2 + noise(at_ * 5.3) * 0.75 + noise(at_ * 15.0) * 0.22, crack = sin(dot(at_, vec3(2.9, 1.9, 2.6)) + bend);
+    float bend = noise(at_ * 1.7 + 3.0) * 2.2 + noise(at_ * 5.3) * 0.75 + noise(at_ * 15.0) * 0.22, crack = sin(dot(at_, vec3(2.9, 1.9, 2.6)) + bend + 2.8);
     crack = abs(crack) / max(1e-5, length(vec2(dFdx(crack), dFdy(crack)))) * pixel; // how far away it is, so that it is as wide everywhere
     float wide = 0.0045 + 0.004 * noise(at_ * 11.0), gold = smoothstep(wide + pixel, wide - pixel, crack) * smoothstep(0.44, 0.52, noise(at_ * 1.7 + 21.0)) * (1.0 - rim_) * grain * 6.0; // mended with gold
+    gold *= mix(1.0, smoothstep(0.58, 0.64, at_.z), eyes); // on Socrates only across the crown: his face stays whole
     stone = mix(stone, signal * (0.45 + 0.75 * max(0.0, dot(n, LIGHT)) + 0.5 * pow(max(0.0, dot(reflect(-eye, n), LIGHT)), 12.0)), clamp(max(gold, inlay), 0.0, 1.0));
-    color = vec4(min(stone, 1.0), 1.0) * solid_;
+    // Where it is thin you see through it: what is behind it shows, browned by the glass, and glows at the edges.
+    vec3 let_ = exp(-thick_ * vec3(4.6, 7.4, 12.5)) * (1.0 - max(gold * 0.9, inlay));
+    float clear = clamp(let_.g * 1.2, 0.0, 0.74);
+    stone = min(stone * (1.0 - clear * 0.55) + signal * let_ * 0.34, 1.0);
+    color = vec4(stone * (1.0 - clear) + stone * clear * 0.6, 1.0 - clear) * solid_;
     return;
   }
   float facing = dot(n, LIGHT), lit = max(0.0, facing * 0.82 + 0.18) * mix(0.42, 1.0, made_.x);

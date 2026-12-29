@@ -10,6 +10,7 @@ export type Corners = Float32Array<ArrayBufferLike>;
 export interface Planes { corners: Corners; /** The same planes as slices. */ radii: Radii }
 
 const NARROWEST = 0.03;
+const EVEN = 0.05; // how much long planes are avoided
 export const angleOf = (row: number, n: number) => ((n + (row % 2) / 2) * 2 * Math.PI) / ROUND;
 
 /** The corners of every triangle, as [row, n]: first the ones standing on a row, then the ones hanging from the next. */
@@ -26,10 +27,31 @@ export function planesOf(of: Radii): Planes {
   return made;
 }
 
+const LOOKS = 2; // every other slice is enough to find the rows
+/** At which slices the rows lie: where the outline turns, so that a neck stays a neck. The best ones there are, by
+ *  comparing the form with straight lines between them. */
+export function rowsOf(of: Radii, low: number, high: number): number[] {
+  const at = Array.from({ length: Math.floor((high - low) / LOOKS) + 1 }, (_, i) => low + i * LOOKS);
+  if (at[at.length - 1] !== high) at.push(high);
+  const outline = at.map((i) => { let sum = 0, most = 0; for (let j = 0; j < SIDES; j += 4) { const r = of[i * SIDES + j]; sum += r; most = Math.max(most, r); } return (sum * 4) / SIDES * 0.6 + most * 0.4; });
+  const n = at.length, off = (a: number, b: number) => { let sum = 0; for (let k = a + 1; k < b; k++) sum += (outline[k] - outline[a] - ((outline[b] - outline[a]) * (k - a)) / (b - a)) ** 2; return sum + EVEN * ((b - a) / n) ** 2; };
+  let best = Array.from({ length: n }, (_, b) => (b ? off(0, b) : 0));
+  const from: number[][] = [];
+  for (let row = 2; row <= HIGH; row++) {
+    const next = Array<number>(n).fill(Infinity), via = Array<number>(n).fill(0);
+    for (let b = row; b < n; b++) for (let a = row - 1; a < b; a++) { const sum = best[a] + off(a, b); if (sum < next[b]) { next[b] = sum; via[b] = a; } }
+    best = next;
+    from.push(via);
+  }
+  const rows = [n - 1];
+  for (let row = from.length - 1; row >= 0; row--) rows.unshift(from[row][rows[0]]);
+  return [at[0], ...rows.map((k) => at[k])];
+}
+
 function setOut(of: Radii): Planes {
-  const [low, high] = ends(of), corners = new Float32Array((HIGH + 1) * ROUND * 2);
+  const [low, high] = ends(of), rows = rowsOf(of, low, high), corners = new Float32Array((HIGH + 1) * ROUND * 2);
   for (let row = 0; row <= HIGH; row++) for (let n = 0; n < ROUND; n++) {
-    const i = Math.round(low + ((high - low) * row) / HIGH), side = Math.round((angleOf(row, n) / (2 * Math.PI)) * SIDES) % SIDES;
+    const i = rows[row], side = Math.round((angleOf(row, n) / (2 * Math.PI)) * SIDES) % SIDES;
     corners.set([Math.max(NARROWEST, of[i * SIDES + side]), heightOf(i)], (row * ROUND + n) * 2);
   }
   // Every direction meets one triangle in each band: the furthest it can find.

@@ -21,6 +21,7 @@ import { Contents, known, type Acts, type Item } from "./Contents";
 import { MoveTo, SortThem } from "./folders";
 import { DEPTH_OPTIONS, Intake, LENGTHS, type Topic } from "./Intake";
 import { OpeningWord, TopicGallery } from "./Gallery";
+import { nextSteps, type Step } from "./next";
 import { useLectureBuild } from "./useLectureBuild";
 
 const SLIDES = /\.(pdf|pptx|ppt|odp)$/i;
@@ -151,10 +152,12 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
   const folder = folders.find((f) => f.folder_id === folderId) ?? null, home = new Map(folders.flatMap((f) => f.items.map((id) => [id, f] as const)));
   const wanted = query.trim().toLowerCase(), found = wanted ? items.filter((x) => x.title.toLowerCase().includes(wanted)) : null;
   const here = folder ? items.filter((x) => home.get(x.id) === folder) : items.filter((x) => !home.has(x.id));
-  const list = found ?? (folder ? here : items), shown = list.find((x) => x.id === looking) ?? null, latest = list[0] ?? null;
+  const list = found ?? (folder ? here : items), shown = list.find((x) => x.id === looking) ?? null;
   const go = (x: Item) => (x.tree ? onTree(x.id) : onOpen(x.id));
   const drop = (id: string, to: string) => inFolders(api.moveTo([id], to));
   const acts: Acts = { open: go, openFolder: onFolder, rename: setRenaming, move: setMoving, remove: setDeleting, drop, look: (x) => setLooking(x.id), newFolder: !folder && !found && (items.length > 1 || folders.length > 0) ? (itemId) => setFolderDialog({ kind: "new", itemId }) : undefined };
+  const steps = nextSteps(folder ? here : items, folder || !settings.tools.reviewCards ? 0 : due);
+  const follow = (s: Step) => (s.kind === "review" ? setReviewing(true) : s.skillId ? onTree(`${s.item!.id}/${s.skillId}`) : go(s.item!));
   const rest = () => setLooking(null);
   const toList = () => document.querySelector<HTMLElement>(".contents [data-line]")?.focus();
   const hasMap = (projects?.length ?? 0) > 0;
@@ -172,9 +175,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
         {folder ? <Crumbs says="all topics" onBack={() => onFolder(null)}><span className="crumb">{folder.name}</span></Crumbs> : <Wordmark />}
         <span className="spacer" />
         {items.length >= SEARCH_FROM && <label className="search"><IconSearch size={16} /><input ref={searchBox} type="search" value={query} placeholder="Find a topic" aria-label="Find a topic" onChange={(e) => setQuery(e.target.value)} /></label>}
-        {settings.tools.reviewCards && due > 0 && (
-          <button type="button" className="btn quiet" onClick={() => setReviewing(true)}><IconCards size={16} /> <span>{plural(due, "card")}<span className="roomy"> to review</span></span></button>
-        )}
+        {settings.tools.reviewCards && due > 0 && !settings.look.sculptures && <button type="button" className="btn quiet" onClick={() => setReviewing(true)}><IconCards size={16} /> {plural(due, "card")}</button>}
         {hasMap && <button type="button" className="btn quiet" onClick={() => onMap(folder?.folder_id)} aria-label="What you know"><IconMap size={16} /> <span className="roomy">What you know</span></button>}
         <button type="button" className="icon-btn" aria-label="Settings" title="Settings" aria-pressed={settingsOpen} onClick={() => onOpenSettings(!settingsOpen)}><IconSettings size={18} /></button>
       </header>
@@ -273,7 +274,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
           />
         )}
         </div>
-        {settings.look.sculptures && <TopicGallery item={shown} latest={latest} overall={list.length ? list.reduce((sum, x) => sum + known(x), 0) / list.length / 100 : undefined} folder={shown ? home.get(shown.id) : undefined} opening={opening} onOpen={go} />}
+        {settings.look.sculptures && <TopicGallery item={shown} steps={steps} overall={list.length ? list.reduce((sum, x) => sum + known(x), 0) / list.length / 100 : undefined} folder={shown ? home.get(shown.id) : undefined} opening={opening} onOpen={go} onStep={follow} />}
       </main>
       <StatusBar keys={writing
         ? [ready && { keys: "Enter", label: "Start", run: begin }, items.length > 0 && { keys: "↓", label: "Your topics", run: toList }, { keys: "Esc", label: "Shortcuts", run: () => askBox.current?.blur() }]

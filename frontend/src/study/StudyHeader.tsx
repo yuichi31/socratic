@@ -49,6 +49,7 @@ export function StudyHeader(p: Props) {
               <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); p.onOpen("rename"); }}><IconPencil size={16} /> Rename</button>
               {p.tools.reviewCards && <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); p.onOpen("review"); }}><IconCards size={16} /> Review cards</button>}
               <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); p.onOpen("download"); }}><IconDownload size={16} /> Download</button>
+              <div className="menu-row"><span>Layout</span><Choice<StudyLayout> label="Layout" value={p.layout} onChange={p.onLayout} options={LAYOUTS.map((l) => ({ id: l.id, label: l.icon, title: l.label }))} /></div>
               <hr />
               <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); p.onFinish(); }}>Finish for now</button>
             </>
@@ -63,8 +64,6 @@ export function StudyHeader(p: Props) {
       )}
       {p.tools.cost && <StatsBadge stats={p.stats} />}
       <div className="head-tools">
-        <Choice<StudyLayout> label="Layout" value={p.layout} onChange={p.onLayout}
-          options={LAYOUTS.map((l) => ({ id: l.id, label: l.icon, title: l.label }))} />
         {p.tools.outline && <button type="button" className="icon-btn" aria-pressed={p.panel === "outline"} aria-label="Outline" title="Outline (O)" onClick={() => p.onPanel("outline")}><IconBook size={18} /></button>}
         {p.tools.notes && <button type="button" className="icon-btn" aria-pressed={p.panel === "notes"} aria-label="Notes" title="Notes (N)" onClick={() => p.onPanel("notes")}><IconFileText size={18} /></button>}
         {p.tools.sketchpad && <button type="button" className="icon-btn" aria-pressed={p.boardOpen} aria-label="Sketchpad" title="Sketchpad (W)" disabled={!p.connected} onClick={p.onBoard}><IconWhiteboard size={18} /></button>}

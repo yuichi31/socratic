@@ -6,9 +6,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Health } from "./api";
 import { Begin, type Start } from "./home/Begin";
 import { Home } from "./home/Home";
-import { Welcome } from "./home/Welcome";
 import { KnowledgeMap, type MapPlace } from "./map/KnowledgeMap";
-import { SettingsProvider, useSettings } from "./settings/SettingsContext";
+import { SettingsProvider } from "./settings/SettingsContext";
 import { SettingsSheet } from "./settings/SettingsSheet";
 import { StudyView } from "./study/StudyView";
 import type { Arrival } from "./tree/SkillPanel";
@@ -21,12 +20,11 @@ const FOLDER = "/folder/";
 const PRACTISE = "+practise"; // no skill id has a plus in it
 const enc = encodeURIComponent;
 /** Screens keep their address as it is written; a lesson's is its id. */
-const projectFromAddress = () => (location.hash.startsWith("#/") ? location.hash.slice(1) : decodeURIComponent(location.hash.slice(1))) || null;
+const projectFromAddress = () => (location.hash === "#/" ? null : location.hash.startsWith("#/") ? location.hash.slice(1) : decodeURIComponent(location.hash.slice(1)) || null);
 const partsOf = (address: string, of: string) => address.slice(of.length).split("/").filter(Boolean).map(decodeURIComponent);
 const isMap = (address: string | null) => address === MAP || Boolean(address?.startsWith(`${MAP}/`));
 
 function Screens() {
-  const { settings } = useSettings();
   const [projectId, setProjectId] = useState<string | null>(projectFromAddress);
   const [health, setHealth] = useState<Health | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -91,7 +89,6 @@ function Screens() {
   const start = (it: Start) => moveTo("step", () => setStarting(it));
   const backTo = !from ? "your topics" : isMap(from) ? "the map" : from.startsWith(FOLDER) ? "the folder" : "the tree";
 
-  if (!settings.onboarded && !projectId) return <Welcome />;
   return (
     <>
       {starting

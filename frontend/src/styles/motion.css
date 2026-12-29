@@ -63,12 +63,12 @@ line.prof-ann-stroke { animation: draw 0.45s cubic-bezier(0.5, 0, 0.25, 1) backw
 /* --- Home --- */
 /* The opening (ui/opening.ts): the sculpture comes together in the middle, before its sun and the name of the app. Then
    it takes its place, and the rest comes in from where it lives. */
-.home-left, .welcome-left, .home-head, .gallery-label { transition: opacity var(--t-travel) var(--ease), translate 1.1s var(--ease); }
+.home-left, .home-head, .gallery-label { transition: opacity var(--t-travel) var(--ease), translate 1.1s var(--ease); }
 .gallery { transition: translate 1.15s var(--ease-travel); }
-[data-opening="forming"] :is(.home-left, .welcome-left) { opacity: 0; translate: -4rem 0; }
+[data-opening="forming"] .home-left { opacity: 0; translate: -4rem 0; }
 [data-opening="forming"] :is(.home-head, .gallery-label) { opacity: 0; }
 [data-opening="forming"] .gallery { translate: calc(-50vw + var(--gap) + 40%) 0; }
-[data-opening="going"] :is(.home-left, .welcome-left, .home-head) { transition-delay: 0.32s; } [data-opening="going"] .gallery-label { transition-delay: 0.85s; }
+[data-opening="going"] :is(.home-left, .home-head) { transition-delay: 0.32s; } [data-opening="going"] .gallery-label { transition-delay: 0.85s; }
 [data-opening] .home-main { z-index: 1; }
 [data-opening] .sun { animation: sunrise 1.5s var(--ease) backwards; }
 @keyframes sunrise { from { translate: -50% 60vh; scale: 0.6; } }

@@ -25,7 +25,7 @@
 .preset > span > span { color: var(--ink-2); font-size: 0.875rem; line-height: 1.4; }
 
 .sketch { display: block; }
-.sketch rect { rx: calc(var(--r-tick) * 0.6); }
+.sketch rect { rx: calc(var(--r-tick) * 0.5); } .sketch rect.sk-line { rx: 1px; }
 .sk-page { fill: var(--desk); rx: calc(var(--r-tick) * 1.2) !important; }
 .sk-slide { fill: var(--paper); }
 .sk-line { fill: color-mix(in oklab, var(--ink) 20%, var(--desk)); }

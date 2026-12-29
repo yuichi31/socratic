@@ -1,10 +1,10 @@
-// The stones of a skill tree: a figure for every skill and a picture of each as it was last seen. Turning the tree would
+// Many stones at once, for a skill tree or the garden: a figure for each and a picture of it as it was last seen. Turning them would
 // mean drawing all of them again for every frame, so each frame only draws the ones that are furthest out of date.
 
-import { Figure } from "../sculpt/figure";
-import { formOf, solid, solidFor } from "../sculpt/forms";
-import { carveOut } from "../sculpt/marble";
-import type { Stone } from "../sculpt/paint";
+import { Figure } from "./figure";
+import { formOf, solid, solidFor } from "./forms";
+import { carveOut } from "./marble";
+import type { Stone } from "./paint";
 
 const ROOM = 1.18; // of a picture round its stone
 const PER_FRAME = 7;

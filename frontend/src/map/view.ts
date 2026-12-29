@@ -2,7 +2,7 @@
 // and 3D are the same map, and every angle between them is one too. Ground first, height last: x right, y towards the
 // reader, z up.
 
-import type { Point } from "./contour";
+import type { Point } from "./land";
 
 export interface Look extends Point {
   /** Screen pixels per unit. */
@@ -17,8 +17,12 @@ export interface Seen extends Point {
   far: number;
 }
 
-const LOWEST = (31 * Math.PI) / 180; // above the horizon
+const LOWEST = (14 * Math.PI) / 180; // above the horizon
+const IN_FRONT = (55 * Math.PI) / 180; // to either side of the middle
 const NEAREST = 0.3; // of the eye's distance: nothing gets closer to it than this
+
+/** How far above the horizon that is, in radians. */
+export const elevation = (tilt: number) => Math.PI / 2 - tilt * (Math.PI / 2 - LOWEST);
 
 export class Lens {
   private readonly cos: number;
@@ -27,7 +31,7 @@ export class Lens {
   private readonly down: number;
 
   constructor(readonly look: Look, readonly w: number, readonly h: number, readonly eye: number) {
-    const e = Math.PI / 2 - look.tilt * (Math.PI / 2 - LOWEST);
+    const e = elevation(look.tilt);
     this.cos = Math.cos(look.yaw);
     this.sin = Math.sin(look.yaw);
     this.up = Math.cos(e);
@@ -64,6 +68,12 @@ export function fit(points: readonly (Point & { z?: number })[], look: Pick<Look
   // Uneven room moves the middle.
   const lens = new Lens(out, w, h, eye), to = lens.ground(w / 2 - (room[3] - room[1]) / 2, h / 2 - (room[0] - room[2]) / 2);
   return { ...out, x: to.x, y: to.y };
+}
+
+/** The least turn after which something lying `dx`, `dy` from the middle of its plot is in front of what stands there. */
+export function round(yaw: number, dx: number, dy: number): number {
+  const off = Math.atan2(Math.sin(Math.atan2(dx, dy) - yaw), Math.cos(Math.atan2(dx, dy) - yaw)); // from straight in front
+  return yaw + Math.sign(off) * Math.max(0, Math.abs(off) - IN_FRONT);
 }
 
 /** Where to look so that a point of the ground comes out at a place on the screen. */

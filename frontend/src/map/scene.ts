@@ -3,10 +3,11 @@
 
 import { DEFAULTS } from "../settings/schema";
 import { lessMotion } from "../ui/motion";
-import type { Bead, Land } from "./land";
-import { inside } from "./contour";
-import { paint, palette, type Moment, type Palette, type Spot } from "./paint";
-import { fit, hold, Lens, mix, type Look } from "./view";
+import { stoneOf } from "../sculpt/paint";
+import { Stones } from "../sculpt/stones";
+import { STATUE, TOP, type Bead, type Land } from "./land";
+import { paint, palette, wanted, type Moment, type Palette, type Spot } from "./paint";
+import { fit, hold, Lens, mix, round, type Look } from "./view";
 
 export interface Shown {
   mode: "2d" | "3d";
@@ -30,8 +31,10 @@ const START = { yaw: DEFAULTS.map.yaw, tilt: DEFAULTS.map.tilt };
 const LEAST_TILT = 0.12; // in 3D it never goes quite flat: that is what 2D is for
 const TURN = 0.0062, NOD = 0.0036; // per pixel dragged
 const FRICTION = 3.6;
-const PULL = { back: 62, drag: 8.5, along: 46, far: 14 };
-const ARRIVAL_S = 3.5;
+const PULL = { back: 62, drag: 8.5, far: 14 };
+const ARRIVAL_S = 3;
+const LEAST = 0.07; // something is smooth from the start
+const FINE = 2; // pixels of a sculpture's picture to one of the screen
 const ROOM: readonly [number, number, number, number] = [44, 34, 74, 34];
 
 export class Scene {
@@ -46,6 +49,7 @@ export class Scene {
   private speed = { yaw: 0, tilt: 0, x: 0, y: 0 };
   private pulled = new Map<string, { x: number; y: number; z: number; vx: number; vy: number; vz: number }>();
   private held: string | null = null;
+  private readonly stones = new Stones();
   private springs: { a: string; b: string; g: number }[] = [];
   private labels = new Map<string, number>();
   private spots: Spot[] = [];
@@ -60,6 +64,7 @@ export class Scene {
   constructor(private readonly canvas: HTMLCanvasElement, private readonly heard: Heard, stay: Stay | null, private readonly first = START) {
     this.ctx = canvas.getContext("2d")!;
     this.pal = palette(canvas.parentElement!);
+    this.dress();
     this.angle = { ...first };
     if (stay) {
       this.look = stay.look; this.angle = stay.angle; this.touched = stay.touched;
@@ -68,8 +73,8 @@ export class Scene {
     }
     this.watch = new ResizeObserver(() => this.resize());
     this.watch.observe(canvas.parentElement!);
-    this.theme = new MutationObserver(() => { this.pal = palette(canvas.parentElement!); this.wake(); });
-    this.theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-black", "data-tone", "data-contrast", "data-reading", "data-letters", "data-calm", "style"] });
+    this.theme = new MutationObserver(() => { this.dress(); this.wake(); });
+    this.theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-black", "data-tone", "data-contrast", "data-stone", "data-reading", "data-letters", "data-calm", "style"] });
     const on = <K extends keyof HTMLElementEventMap>(type: K, fn: (e: HTMLElementEventMap[K]) => void, options?: AddEventListenerOptions) => {
       canvas.addEventListener(type, fn, options);
       return () => canvas.removeEventListener(type, fn, options);
@@ -81,6 +86,11 @@ export class Scene {
       on("keydown", (e) => this.key(e)),
     ];
     this.off = () => offs.forEach((o) => o());
+  }
+
+  private dress(): void {
+    this.pal = palette(this.canvas.parentElement!);
+    this.stones.dress(stoneOf(document.body), stoneOf(document.body, true), this.pal.desk);
   }
 
   destroy(): Stay {
@@ -101,15 +111,18 @@ export class Scene {
 
   setLand(land: Land): void {
     this.land = land;
-    this.eye = 1.75 * Math.max(land.box.w, land.box.h * 1.5, 900);
-    this.springs = [...land.threads.map(([a, b]) => ({ a, b, g: PULL.along })), ...this.show.bridges.map((l) => ({ a: l.a, b: l.b, g: PULL.far }))];
+    this.eye = 1.35 * Math.max(land.box.w, land.box.h * 1.5, 900);
+    this.springs = this.show.bridges.map((l) => ({ a: l.a, b: l.b, g: PULL.far }));
+    for (const p of land.isles) this.stones.shape(p.id, p.title, false, Math.max(LEAST, p.known), lessMotion());
+    for (const g of land.groves) this.stones.shape(g.id, g.tree.title, true, Math.max(LEAST, g.known), lessMotion());
+    this.stones.keepOnly(new Set([...land.isles, ...land.groves].map((p) => p.id)));
     this.resize();
   }
 
   set(next: Shown): void {
     const was = this.show;
     this.show = next;
-    if (was.bridges !== next.bridges && this.land) this.springs = [...this.land.threads.map(([a, b]) => ({ a, b, g: PULL.along })), ...next.bridges.map((l) => ({ a: l.a, b: l.b, g: PULL.far }))];
+    if (was.bridges !== next.bridges && this.land) this.springs = next.bridges.map((l) => ({ a: l.a, b: l.b, g: PULL.far }));
     if (this.opened && was.mode !== next.mode) this.fold();
     if (!was.frozen && next.frozen) this.speed = { yaw: 0, tilt: 0, x: 0, y: 0 };
     if (was.trees !== next.trees && !this.touched) this.goTo(this.all(), FOLD_MS);
@@ -120,10 +133,10 @@ export class Scene {
     const { land } = this;
     if (!land) return [{ x: 0, y: 0, z: 0 }];
     const tall = this.show.mode === "3d" ? 1 : 0;
-    const out: { x: number; y: number; z: number }[] = [...land.isles.flatMap((i) => i.plates), ...land.shelves.map((s) => ({ rings: s.rings })), ...(this.show.trees ? land.groves.flatMap((g) => g.plates) : [])].flatMap((p) => p.rings.flat().map((q) => ({ ...q, z: 0 })));
-    for (const b of land.beads.values()) out.push({ x: b.x, y: b.y, z: tall * (b.ground + 44) });
-    if (this.show.trees) for (const g of land.groves) out.push({ x: g.x, y: g.y - g.tall * 0.42 * tall, z: tall * (g.tall + 60) });
-    return out;
+    return [...land.isles, ...(this.show.trees ? land.groves : [])].flatMap((p) => [
+      ...Array.from({ length: 8 }, (_, i) => ({ x: p.x + p.r * Math.cos((i * Math.PI) / 4), y: p.y + p.r * Math.sin((i * Math.PI) / 4), z: 0 })),
+      { x: p.x, y: p.y, z: tall * (TOP + 2 * STATUE) },
+    ]).concat({ x: 0, y: 0, z: 0 });
   }
 
   private all(angle = { yaw: this.look.yaw, tilt: this.look.tilt }): Look {
@@ -157,12 +170,16 @@ export class Scene {
     const isle = land.isles.find((i) => i.id === key), grove = land.groves.find((g) => g.id === key || g.sprouts.some((p) => p.key === key)), bead = land.beads.get(key);
     const { yaw, tilt } = this.tween?.to ?? this.look, room = [70, 50, 90, 50] as const;
     this.touched = true;
-    if (isle) return this.goTo(fit(isle.beads.map((id) => land.beads.get(id)!).map((b) => ({ x: b.x, y: b.y, z: tilt * b.ground })), { yaw, tilt }, this.w, this.h, this.eye, room, Math.max(1.25, this.whole)), GLIDE_MS);
-    if (grove) {
-      const up = Math.min(1, tilt * 1.15), pts = grove.sprouts.map((p) => ({ x: grove.x + p.x, y: grove.y - grove.tall * 0.42 * up - p.up * (1 - up), z: p.up * up }));
-      return this.goTo(fit(pts, { yaw, tilt }, this.w, this.h, this.eye, room, 1.3), GLIDE_MS);
+    const plot = isle ?? grove;
+    if (plot) {
+      if (!lessMotion()) this.stones.spin(plot.id);
+      const pts = Array.from({ length: 12 }, (_, i) => ({ x: plot.x + plot.r * Math.cos((i * Math.PI) / 6), y: plot.y + plot.r * Math.sin((i * Math.PI) / 6), z: 0 })).concat({ x: plot.x, y: plot.y, z: tilt * (TOP + 2 * STATUE) });
+      return this.goTo(fit(pts, { yaw, tilt }, this.w, this.h, this.eye, room, Math.max(1.35, this.whole)), GLIDE_MS);
     }
-    if (bead) this.goTo({ x: bead.x, y: bead.y, yaw, tilt, k: Math.max(Math.min(this.look.k, 1.9), Math.min(1.15, this.whole * 1.7)) }, GLIDE_MS);
+    if (!bead) return;
+    // Behind its sculpture it wouldn't be seen: walk round.
+    const home = land.isles[bead.isles[0]], turn = this.show.mode === "3d" && !this.show.frozen ? round(yaw, bead.x - home.x, bead.y - home.y) : yaw;
+    this.goTo({ x: mix(home.x, bead.x, 0.6), y: mix(home.y, bead.y, 0.6), yaw: turn, tilt, k: Math.max(Math.min(this.look.k, 1.9), Math.min(1.15, this.whole * 1.7)) }, GLIDE_MS);
   }
 
   zoom(by: number): void {
@@ -236,9 +253,10 @@ export class Scene {
     if (Math.abs(trees - this.trees) < 0.004) this.trees = trees;
 
     const lens = new Lens(this.look, this.w, this.h, this.eye), { picked, hover, focus, lit, bridges } = this.show;
-    this.spots = paint(this.ctx, this.land, lens, this.pal, { age: this.age, pulled: this.pulled, lit, picked, hover, focus, trees: this.trees, labels: this.labels, dt: calm ? 9 : dt, bridges });
+    const late = lens.look.tilt > 0.01 && this.stones.refresh(wanted(this.land, lens, { lit }), dt, FINE);
+    this.spots = paint(this.ctx, this.land, lens, this.pal, { age: this.age, pulled: this.pulled, lit, picked, hover, focus, trees: this.trees, labels: this.labels, dt: calm ? 9 : dt, bridges, stones: this.stones });
     const naming = [...this.labels.values()].some((a) => a > 0 && a < 1);
-    if (this.tween || gliding || jelly || naming || this.age < ARRIVAL_S || this.trees !== trees || this.fingers.size) this.frame = requestAnimationFrame((t) => this.draw(t));
+    if (late || this.tween || gliding || jelly || naming || this.age < ARRIVAL_S || this.trees !== trees || this.fingers.size) this.frame = requestAnimationFrame((t) => this.draw(t));
   }
 
   /** Beads hang on springs: to their own place, and along the strings to each other. */
@@ -280,17 +298,26 @@ export class Scene {
 
   private hit(x: number, y: number, touch: boolean): string | null {
     let best: string | null = null, least = Infinity;
+    const before = this.statueAt(x, y);
     for (const s of this.spots) {
-      if (s.key.includes("/") && this.trees < 0.5) continue;
+      if ((s.key.includes("/") && this.trees < 0.5) || (before && before.far < s.far - 1)) continue;
       const d = Math.hypot(s.x - x, s.y - y) - s.r;
       if (d < (touch ? REACH_TOUCH_PX : REACH_PX) && d < least) [best, least] = [s.key, d];
     }
     return best;
   }
-  /** The island or clearing under a place on the screen. */
+  private plots() { return [...(this.land?.isles ?? []), ...(this.show.trees ? this.land?.groves ?? [] : [])]; }
+  /** The sculpture under a place on the screen, the nearest one. */
+  private statueAt(x: number, y: number): { id: string; far: number } | null {
+    const up = Math.min(1, this.look.tilt * 1.6), lens = new Lens(this.look, this.w, this.h, this.eye);
+    if (up < 0.4) return null;
+    return this.plots().map((q) => ({ id: q.id, at: lens.at(q.x, q.y, (TOP + STATUE) * up) })).filter(({ at }) => Math.abs(x - at.x) < STATUE * 0.4 * at.s && Math.abs(y - at.y) < STATUE * at.s)
+      .map(({ id, at }) => ({ id, far: at.far })).sort((a, b) => a.far - b.far)[0] ?? null;
+  }
+  /** The plot under a place on the screen. What stands there is before the plots behind it. */
   private isleAt(x: number, y: number): string | null {
     const p = new Lens(this.look, this.w, this.h, this.eye).ground(x, y);
-    return this.land?.isles.find((i) => i.plates[0]?.rings.some((r) => inside(p, r)))?.id ?? (this.show.trees ? this.land?.groves.find((g) => g.plates[0]?.rings.some((r) => inside(p, r)))?.id : null) ?? null;
+    return this.statueAt(x, y)?.id ?? this.plots().find((q) => Math.hypot(p.x - q.x, p.y - q.y) < q.r)?.id ?? null;
   }
 
   private down(e: PointerEvent): void {
@@ -331,7 +358,7 @@ export class Scene {
       this.look = hold(p, cx, cy, next, this.w, this.h, this.eye);
       this.touched = true;
     } else if (this.grabbed) {
-      const b = this.grabbed, was = this.pulled.get(b.id) ?? { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, s = lens.at(b.x + was.x, b.y + was.y, b.ground).s, { yaw, tilt } = this.look, flat = 1 - Math.min(1, tilt * 1.6);
+      const b = this.grabbed, was = this.pulled.get(b.id) ?? { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, s = lens.at(b.x + was.x, b.y + was.y, TOP).s, { yaw, tilt } = this.look, flat = 1 - Math.min(1, tilt * 1.6);
       this.held = b.id;
       const across = dx / s, deep = (dy / s) * flat, x = across * Math.cos(yaw) + deep * Math.sin(yaw), y = -across * Math.sin(yaw) + deep * Math.cos(yaw), z = (-dy / s) * (1 - flat);
       this.pulled.set(b.id, { x: was.x + x, y: was.y + y, z: Math.max(-30, was.z + z), vx: 0, vy: 0, vz: 0 });

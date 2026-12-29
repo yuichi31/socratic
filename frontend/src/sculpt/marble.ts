@@ -132,11 +132,23 @@ export function carveOut(ctx: CanvasRenderingContext2D, width: number, height: n
     gl.uniform1i(way.at("part"), part);
     for (const name of ["light", "dark", "signal"] as const) gl.uniform3fv(way.at(name), stone.rgb[name]);
   };
-  ready(sliced, inPlanes ? 1 : 0);
-  gl.drawElements(gl.TRIANGLES, WALLS, gl.UNSIGNED_INT, 0);
-  // The lids only show where nothing stands on them, or what does is on its way.
-  if (moved) gl.drawElements(gl.TRIANGLES, SLICES * LID, gl.UNSIGNED_INT, WALLS * 4); else gl.drawElements(gl.TRIANGLES, LID, gl.UNSIGNED_INT, (WALLS + ends(r)[1] * LID) * 4);
-  if (inPlanes) { ready(planed, -1); gl.drawArrays(gl.TRIANGLES, 0, planed.count); }
+  const top = ends(r)[1], all = () => {
+    ready(sliced, inPlanes ? 1 : 0);
+    gl.drawElements(gl.TRIANGLES, WALLS, gl.UNSIGNED_INT, 0);
+    // The lids only show where nothing stands on them, or what does is on its way.
+    if (moved) gl.drawElements(gl.TRIANGLES, SLICES * LID, gl.UNSIGNED_INT, WALLS * 4); else gl.drawElements(gl.TRIANGLES, LID, gl.UNSIGNED_INT, (WALLS + top * LID) * 4);
+    if (inPlanes) { ready(planed, -1); gl.drawArrays(gl.TRIANGLES, 0, planed.count); }
+  };
+  if (stone.glass) { // you can look through it, so first find out what is in front, then draw only that
+    gl.enable(gl.CULL_FACE);
+    gl.colorMask(false, false, false, false);
+    all();
+    gl.colorMask(true, true, true, true);
+    gl.depthFunc(gl.LEQUAL);
+  }
+  all();
+  gl.depthFunc(gl.LESS);
+  gl.disable(gl.CULL_FACE);
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, w, h);

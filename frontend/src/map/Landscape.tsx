@@ -7,7 +7,7 @@ import { IconFreeze, IconTree } from "../components/Icons";
 import { useSettings } from "../settings/SettingsContext";
 import { Choice } from "../ui/controls";
 import { layOut } from "./land";
-import { face, ruler } from "../ui/face";
+import { face } from "../ui/face";
 import { Scene, type Stay } from "./scene";
 import { TIER } from "./Dot";
 
@@ -41,8 +41,7 @@ export function Landscape({ map, trees, folders, picked, lit, onPick, go }: {
     };
   }, []);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- measured again once the fonts are there
-  const land = useMemo(() => layOut(map, trees, folders, ruler(500, NAME_PX)), [map, trees, folders, fonts]);
+  const land = useMemo(() => layOut(map, trees, folders), [map, trees, folders]);
   useEffect(() => { if (fonts) scene.current?.setLand(land); }, [land, fonts]);
   useEffect(() => {
     scene.current?.set({ mode: look.view, frozen: look.frozen, trees: look.trees, picked, hover, focus, lit, bridges: map.links });

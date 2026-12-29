@@ -85,7 +85,6 @@ async def run(url: str, out: Path, chrome: str | None) -> list[tuple[str, bool, 
             return [m for m in sent if m.get("type") == kind]
 
         await page.goto(url)
-        await page.click(".welcome-card:has-text('Seminar')")
         await page.set_input_files("input[type=file]", str(pdf))
         await page.wait_for_selector(".slide-frame img", timeout=30000)
         await page.wait_for_selector("textarea[aria-label='Message the tutor']:enabled", timeout=20000)

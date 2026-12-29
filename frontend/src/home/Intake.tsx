@@ -10,6 +10,7 @@ import { Choice } from "../ui/controls";
 import { Marker } from "../ui/Marker";
 import { moveTo } from "../ui/motion";
 import { Gallery } from "./Gallery";
+import { WayPicker } from "./WayPicker";
 import type { LectureBuild } from "./useLectureBuild";
 
 export const LENGTHS: readonly { id: LectureLength; label: string; title: string }[] = [
@@ -45,6 +46,7 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
   const [step, setStep] = useState<IntakeStep | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
+  const [met, setMet] = useState(settings.onboarded); // the first time, one question about them comes first
   const asking = ask && !build.running && !build.error; // a build that failed is shown where it was being waited for
   const subject = topic.title || topic.prompt || "your notes";
 
@@ -61,12 +63,12 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
   const start = (student: string, depth: Depth, length: LectureLength) =>
     moveTo("step", () => build.start({ prompt: topic.prompt || undefined, notes: topic.notes || undefined, title: topic.title || undefined, depth, length: topic.skill ? "short" : length, student, skill: topic.skill, folder_id: topic.folderId ?? undefined }));
   useEffect(() => {
-    if (begun.current || build.running) return;
-    begun.current = true;
+    if (begun.current || build.running || (!met && !ask)) return;
+    begun.current = true; // the first question is thought of while they answer the one about themselves
     if (ask) void next([]);
     else start("", settings.lecture.depth, settings.lecture.length);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once
+  }, [met]);
 
   const reply = (text: string) => {
     if (!step || !text.trim()) return;
@@ -92,7 +94,9 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
       <div className="home-main">
 
       <div className="intake-body">
-        {!asking ? (
+        {!met ? (
+          <WayPicker onPicked={() => moveTo("step", () => setMet(true))} />
+        ) : !asking ? (
           <Building build={build} onOpen={onOpen} onRetry={build.retry} />
         ) : error ? (
           <div className="intake-stage">
@@ -120,7 +124,7 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
             <button type="button" className="link" onClick={skip}>Skip to the lecture</button>
           </div>
         )}
-        {asking && turns.length > 0 && !step?.done && (
+        {met && asking && turns.length > 0 && !step?.done && (
           <ul className="intake-sofar" aria-label="Your answers so far">
             {turns.map((t) => <li key={t.question}><span className="muted">{t.question}</span> <span className="yours">{t.answer}</span></li>)}
           </ul>

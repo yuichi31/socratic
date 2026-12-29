@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 import recorded from "../../demo/data/knowledge.json";
 import type { Folder, KnowledgeMapData, SkillTreeData, TreeSkill } from "../api";
-import { area, contours, inside } from "./contour";
-import { BEAD, layOut, LINE, type Land } from "./land";
-import { fit, hold, Lens } from "./view";
+import { BEAD, layOut, LINE, rings } from "./land";
+import { fit, hold, Lens, round } from "./view";
 
 const map = recorded as unknown as KnowledgeMapData;
-const wide = (text: string) => text.length * 7.5;
 const skill = (id: string, level: number, needs: string[]): TreeSkill => ({
   id, name: `Skill ${id}`, gist: "", concepts: [], needs, missing: [], level, score: 0, tier: "new", because: null, via: null, ready: !needs.length, project_id: null, met: [], test: null,
 });
@@ -15,47 +13,40 @@ const tree: SkillTreeData = {
   skills: [skill("a", 0, []), skill("b", 0, []), skill("c", 1, ["a", "b"]), skill("d", 1, ["b"]), skill("e", 2, ["c", "d"])],
 };
 const folders: Folder[] = [{ folder_id: "f", name: "Finance", color: 1, items: map.topics.slice(0, 2).map((t) => t.project_id) }];
-const ground = (land: Land, id: string) => land.isles.find((i) => i.id === id)!.plates[0].rings;
 
-describe("the outline of an island", () => {
-  it("holds everything it was drawn around, and nothing far away", () => {
-    const at = [{ x: 0, y: 0 }, { x: 80, y: 10 }, { x: 40, y: 70 }], rings = contours(at.map((p) => ({ ...p, rx: 60, ry: 60, w: 1 })));
-    expect(at.every((p) => rings.some((r) => inside(p, r)))).toBe(true);
-    expect(rings.some((r) => inside({ x: 400, y: 400 }, r))).toBe(false);
-    expect(rings.every((r) => area(r) > 0)).toBe(true);
+describe("rings", () => {
+  it.each([1, 5, 8, 9, 20, 40])("has a place for each of %i, none on top of another, all of them on the plot", (n) => {
+    const { seats, r } = rings(n);
+    expect(seats).toHaveLength(n);
+    for (const [i, a] of seats.entries()) { expect(Math.hypot(a.x, a.y)).toBeLessThan(r - BEAD); for (const b of seats.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(BEAD * 2 + LINE); }
   });
 });
 
-describe("laying out the map", () => {
-  const land = layOut(map, [tree], folders, wide);
-  it("gives every idea a place, on its own island", () => {
+describe("laying out the garden", () => {
+  const land = layOut(map, [tree], folders);
+  const plots = (l: typeof land) => [...l.isles, ...l.groves], on = (p: { x: number; y: number }, q: { x: number; y: number; r: number }) => Math.hypot(p.x - q.x, p.y - q.y) < q.r;
+  it("gives every idea a place on a plot of its own topic", () => {
     expect(new Set(land.beads.keys())).toEqual(new Set(map.concepts.map((c) => c.id)));
-    for (const isle of land.isles) for (const id of isle.beads) {
-      const b = land.beads.get(id)!;
-      if (b.isles.length === 1) expect(ground(land, isle.id).some((r) => inside(b, r)), `${b.id} on ${isle.title}`).toBe(true);
-    }
+    for (const b of land.beads.values()) expect(on(b, land.isles[b.isles[0]]), b.id).toBe(true);
   });
-  it("leaves room between ideas for what they are called", () => {
-    const all = [...land.beads.values()];
-    for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(BEAD * 2 + LINE);
+  it("keeps plots apart", () => {
+    for (const [i, a] of plots(land).entries()) for (const b of plots(land).slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y), `${a.id} ${b.id}`).toBeGreaterThan(a.r + b.r);
   });
-  it("keeps islands apart", () => {
-    for (const isle of land.isles) for (const other of land.isles) {
-      if (isle !== other) expect(ground(land, isle.id).flat().some((p) => ground(land, other.id).some((r) => inside(p, r)))).toBe(false);
-    }
+  it("puts what is in one folder side by side", () => {
+    const [a, b] = folders[0].items.map((id) => land.isles.find((i) => i.id === id)!);
+    expect([a.color, b.color]).toEqual([1, 1]);
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan((a.r + b.r) * 1.35);
   });
-  it("puts a folder under what is in it, and under nothing else", () => {
-    const shelf = land.shelves[0];
-    for (const isle of land.isles) expect(shelf.rings.some((r) => inside(isle, r))).toBe(folders[0].items.includes(isle.id));
+  it("is the same every time it is opened", () => {
+    expect([...layOut(map, [tree], folders).beads.values()].map((b) => [b.x, b.y])).toEqual([...land.beads.values()].map((b) => [b.x, b.y]));
   });
-  it("is the same map every time it is opened", () => {
-    const again = layOut(map, [tree], folders, wide);
-    expect([...again.beads.values()].map((b) => [b.x, b.y])).toEqual([...land.beads.values()].map((b) => [b.x, b.y]));
-  });
-  it("has a tree on it with every skill, the goal at the top", () => {
-    const [grove] = land.groves;
+  it("has a plot for a tree, with its goal in the middle and its skills round it", () => {
+    const [grove] = land.groves, goal = grove.sprouts.find((s) => s.goal)!;
     expect(grove.sprouts.map((s) => s.id).sort()).toEqual(["a", "b", "c", "d", "e"]);
-    expect(grove.sprouts.reduce((top, s) => (s.up > top.up ? s : top)).id).toBe("e");
+    expect([goal.id, goal.x, goal.y]).toEqual(["e", grove.x, grove.y]);
+  });
+  it("counts what two plots have in common", () => {
+    for (const t of land.ties) { expect(t.a).toBeLessThan(t.b); expect(t.count).toBeGreaterThan(0); expect(plots(land)[t.b]).toBeDefined(); }
   });
   it.each([1, 2, 3, 4, 5, 6])("holds up for any set of topics (%i)", (seed) => {
     let n = seed * 9973;
@@ -63,15 +54,23 @@ describe("laying out the map", () => {
     const topics = Array.from({ length: 2 + roll(9) }, (_, t) => ({ project_id: `p${t}`, title: `Topic ${t}`, concepts: Array.from({ length: 1 + roll(9) }, (_, c) => `p${t}c${c}`) }));
     const concepts = topics.flatMap((t) => t.concepts.map((id) => ({ id, name: `Idea ${id}`, places: [{ project_id: t.project_id }], score: 0, attempts: 0, tier: (["new", "shaky", "growing", "solid"] as const)[roll(4)], mistakes: [] })));
     const any = { topics, concepts, links: Array.from({ length: 6 }, () => ({ a: concepts[roll(concepts.length)].id, b: concepts[roll(concepts.length)].id, kind: "like", why: "" })) } as unknown as KnowledgeMapData;
-    const made = layOut(any, [tree], [], wide);
-    for (const isle of made.isles) for (const id of isle.beads) expect(ground(made, isle.id).some((r) => inside(made.beads.get(id)!, r)), id).toBe(true);
+    const made = layOut(any, [tree], []);
+    for (const [i, a] of plots(made).entries()) for (const b of plots(made).slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan((a.r + b.r) * 0.99);
   });
   it("copes with nothing at all", () => {
-    expect(layOut({ topics: [], concepts: [], links: [] }, [], [], wide).isles).toEqual([]);
+    expect(layOut({ topics: [], concepts: [], links: [] }, [], []).isles).toEqual([]);
   });
 });
 
 describe("looking at it", () => {
+  it("walks round just far enough to see what is behind a sculpture", () => {
+    expect(round(0.3, Math.sin(0.4), Math.cos(0.4))).toBeCloseTo(0.3); // already in front
+    for (const at of [2, -2, 3.1]) {
+      const yaw = round(0, Math.sin(at), Math.cos(at)), close = Math.sin(at) * Math.sin(yaw) + Math.cos(at) * Math.cos(yaw);
+      expect(close).toBeGreaterThan(0.5);
+      expect(Math.abs(yaw)).toBeLessThan(Math.PI);
+    }
+  });
   const eye = 2000, looks = [{ yaw: 0, tilt: 0 }, { yaw: -0.38, tilt: 0.8 }, { yaw: 2, tilt: 0.45 }];
   it.each(looks)("finds the ground under a place on the screen (%o)", (angle) => {
     const lens = new Lens({ x: 30, y: -20, k: 0.9, ...angle }, 1000, 700, eye), p = { x: 140, y: 90 }, seen = lens.at(p.x, p.y);

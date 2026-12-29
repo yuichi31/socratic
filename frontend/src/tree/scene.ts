@@ -1,12 +1,12 @@
 // The tree as a thing that stands there: the camera, taking hold of it, and one frame of it. What stands where is in
-// grove.ts, the stones are in stones.ts, and the names over it are buttons that Stand.tsx keeps in place.
+// grove.ts, the stones are in sculpt/stones.ts, and the names over it are buttons that Stand.tsx keeps in place.
 
 import type { SkillTreeData, TreeSkill } from "../api";
 import { frameTook } from "../sculpt/marble";
 import { stoneOf } from "../sculpt/paint";
 import { lessMotion } from "../ui/motion";
 import { fitted, LEVEL, seen, SOLID, type Grove, type Limb, type Seen, type Spot, type View } from "./grove";
-import { Stones, type Want } from "./stones";
+import { Stones, type Want } from "../sculpt/stones";
 
 const TILT = 0.24, LOWEST = 0.03, HIGHEST = 0.72; // above the horizon
 const PX_PER_RAD = 210, FASTEST = 7, WINDS_DOWN = 2.1;

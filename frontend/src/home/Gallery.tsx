@@ -8,6 +8,7 @@ import { Pedestal, type Whose } from "../sculpt/Pedestal";
 import type { Opening } from "../ui/opening";
 import { Rolling } from "../ui/Rolling";
 import { facts, known, type Item } from "./Contents";
+import type { Step } from "./next";
 
 const FACE = -0.42; // three quarters, the way portraits look
 const MIDDLE: [number, number] = [0.6, 0.51]; // to the right of it, where the label is not
@@ -27,26 +28,34 @@ export function Gallery({ of = null, share = HALF, up, arrives, topicId, label, 
   );
 }
 
-export function TopicGallery({ item: x, latest, overall, folder, opening, onOpen }: {
+export function TopicGallery({ item: x, steps: [step, other], overall, folder, opening, onOpen, onStep }: {
   /** What the pointer or the keyboard is on. */
   item: Item | null;
-  /** What you were last in. */
-  latest: Item | null;
+  /** What to do now, and the other thing to do. */
+  steps: readonly Step[];
   /** How much is known of everything that is started, 0 to 1. */
   overall?: number;
   folder?: Folder;
   opening: Opening;
   onOpen: (x: Item) => void;
+  onStep: (step: Step) => void;
 }) {
-  const said = x ?? latest, score = x ? known(x) : 0;
+  const score = x ? known(x) : 0;
   return (
-    <Gallery of={x} share={x ? score / 100 : overall} arrives={opening === "forming"} topicId={x?.id} label={x ? "At a glance" : "Where you were"}>
-      {said && (
+    <Gallery of={x} share={x ? score / 100 : overall} arrives={opening === "forming"} topicId={x?.id} label={x ? "At a glance" : "What to do now"}>
+      {x ? (
         <>
-          <p className={`big-number${x ? "" : " none"}`} aria-hidden={!x}><Rolling value={score} /><small>%</small></p>
-          <h2 key={said.id}>{said.title}</h2>
-          <p key={`${said.id}-facts`} className="gallery-facts">{facts(said)}{folder && x && `, in ${folder.name}`}</p>
-          <button type="button" className="btn primary" onClick={() => onOpen(said)}>{said === latest ? "Carry on" : "Open"}</button>
+          <p className="big-number"><Rolling value={score} /><small>%</small></p>
+          <h2 key={x.id}>{x.title}</h2>
+          <p key={`${x.id}-facts`} className="gallery-facts">{facts(x)}{folder && `, in ${folder.name}`}</p>
+          <button type="button" className="btn primary" onClick={() => onOpen(x)}>Open</button>
+        </>
+      ) : step && (
+        <>
+          <h2 key={step.title}>{step.title}</h2>
+          <p key={`${step.title}-why`} className="gallery-facts">{step.why}</p>
+          <button type="button" className="btn primary" onClick={() => onStep(step)}>{step.act}</button>
+          {other && <button type="button" className="link" onClick={() => onStep(other)}>Or {other.or}</button>}
         </>
       )}
     </Gallery>

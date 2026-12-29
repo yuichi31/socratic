@@ -369,8 +369,10 @@ class DemoSocket {
   private style: TutorStyle = { questioning: "balanced", patience: 2, length: "normal", about: "", slide_marks: true, diagrams: true, fact_checks: true };
 
   constructor(url: string) {
-    this.project = project(new URL(url, "ws://demo").searchParams.get("project_id") ?? "");
+    const id = new URL(url, "ws://demo").searchParams.get("project_id"), found = db.projects.find((p) => p.project_id === id);
+    this.project = found ?? db.projects[0];
     this.slide = this.project.last_slide_index;
+    if (!found) return; // an old link: the page finds out by itself and goes home
     setTimeout(() => {
       this.readyState = DemoSocket.OPEN;
       this.emit({ type: "session", session_id: uid(), project_id: this.project.project_id, title: this.project.title, total_slides: this.project.total_slides, slide_index: this.slide, mode: this.mode });

@@ -61,7 +61,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     latest.current = next;
     writeStore(next);
     const change = () => setSettings(next);
-    if (was.onboarded !== next.onboarded) moveTo("home", change);
+    if (was.onboarded !== next.onboarded) change(); // picked in a conversation that goes on (home/WayPicker.tsx)
     else if (was.layout !== next.layout) moveTo("layout", change);
     else if (was.look.theme !== next.look.theme || was.look.black !== next.look.black) moveTo("look", change);
     else change();
