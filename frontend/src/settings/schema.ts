@@ -86,7 +86,7 @@ export interface Settings {
 
 export const DEFAULTS: Settings = {
   onboarded: false,
-  layout: "split",
+  layout: "slides",
   splitPct: 64,
   tutor: { askFirst: true, questioning: "balanced", patience: 2, length: "normal", about: "" },
   quizzes: { where: "chat", every: 3, kind: "mcq" },
@@ -150,9 +150,9 @@ export const PRESETS: readonly Preset[] = [
   {
     id: "seminar",
     name: "Seminar",
-    summary: "Slides beside a conversation, and a quick question now and then.",
+    summary: "The slide, what the tutor says about it, and a quick question now and then.",
     patch: {
-      layout: "split",
+      layout: "slides",
       tutor: { questioning: "balanced", patience: 2, length: "normal" },
       quizzes: { where: "chat", every: 3, kind: "mcq" },
       voice: { speak: true, input: "hold", narrate: false, advance: false },
@@ -250,7 +250,7 @@ export function sanitize(raw: unknown): Settings {
   ) as unknown as Settings["tools"];
   return {
     onboarded: bool(r.onboarded, d.onboarded),
-    layout: oneOf(r.layout, ["split", "chat", "slides"] as const, d.layout),
+    layout: r.home === undefined && r.layout === "split" ? d.layout : oneOf(r.layout, ["split", "chat", "slides"] as const, d.layout),
     splitPct: within(r.splitPct, SPLIT_MIN, SPLIT_MAX, d.splitPct),
     tutor: {
       askFirst: bool(tutor?.askFirst, d.tutor.askFirst),

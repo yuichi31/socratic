@@ -35,9 +35,10 @@ export function LayoutSketch({ layout, quizzes = false }: { layout: StudyLayout;
       )}
       {layout === "slides" && (
         <>
-          <rect x="12" y="5" width="60" height="34" rx="2" className="sk-slide" />
-          {lines(18, 13, [36, 28, 40])}
-          <rect x="24" y="43.5" width="36" height="4" className="sk-mark" />
+          <rect x="5" y="5" width="50" height="29" rx="2" className="sk-slide" />
+          {lines(10, 12, [30, 22, 34])}
+          <rect x="5" y="39.5" width="36" height="4" className="sk-mark" />
+          <path d="M62 34v-14l4-9h7l5 8v15z" className="sk-card" />
         </>
       )}
     </svg>

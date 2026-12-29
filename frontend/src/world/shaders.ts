@@ -191,6 +191,7 @@ uniform highp sampler2D pieces;
 out vec3 world_, own_;
 out vec3 rim_; // how near the rim, side, glow
 flat out float tone_;
+flat out vec3 struck_; // where the blow fell that broke it off
 vec3 turned(vec4 q, vec3 p) { return p + 2.0 * cross(q.xyz, cross(q.xyz, p) + q.w * p); }
 void main() {
   int i = int(which.x + 0.5);
@@ -198,6 +199,7 @@ void main() {
   vec3 p = middle + turned(way, (place - middle) * moved.w) + moved.xyz;
   own_ = place;
   tone_ = fract(sin(float(i) * 91.7) * 437.5);
+  struck_ = middle + (fract(sin(float(i) * vec3(12.9, 78.2, 37.7)) * 4375.5) - 0.5) * 0.9;
   rim_ = vec3(which.y, which.z, more.x);
   vec4 w = model * vec4(p, 1.0);
   world_ = w.xyz;
@@ -207,12 +209,18 @@ export const BLOCK_F = `${HEAD}${LIGHT}
 uniform float ghost, hewn; // hewn: flat planes, not broken rock
 in vec3 world_, own_, rim_;
 flat in float tone_;
+flat in vec3 struck_;
 out vec4 color;
 void main() {
   if (world_.y < ground) discard;
   vec3 v = normalize(eye - world_), n = normalize(cross(dFdx(world_), dFdy(world_))) * mirrored;
   vec4 big = texture(grain, own_ * 1.7), mid = texture(grain, own_ * 5.3 + 0.4), fine = texture(grain, own_ * 17.0);
-  n = normalize(n - ((big.xyz - 0.5) * 0.5 + (mid.xyz - 0.5) * 0.75 + (fine.xyz - 0.5) * 0.5) * mix(1.0, 0.22, hewn));
+  n = normalize(n - ((big.xyz - 0.5) * 0.5 + (mid.xyz - 0.5) * 0.75 + (fine.xyz - 0.5) * 0.5) * mix(1.0, mix(0.17, 0.07, glass), hewn));
+  if (hewn > 0.5 && rim_.y < 0.5) { // glass breaks in shells, round where it was struck; marble keeps the rows of the point chisel
+    vec3 from = own_ - struck_, way = normalize(from + 1e-4), row = normalize(cross(n, normalize(vec3(0.3 + tone_, 0.9, 0.5 - tone_))) + 1e-4);
+    float far = length(from), wave = glass > 0.5 ? cos(far * 46.0 + mid.a * 2.5) * 0.1 * smoothstep(0.1, 0.5, far) + (big.a - 0.5) * 0.2 : cos(dot(own_, row) * 84.0 + mid.a * 1.6 + big.a * 4.0) * 0.12 * smoothstep(0.35, 0.65, big.a + tone_ * 0.3);
+    n = normalize(n + (glass > 0.5 ? way : row) * wave);
+  }
   float light = shadowAt(world_ + n * 0.02, 2.6), facing = max(0.0, dot(n, toLamp)), pit = 0.72 + 0.28 * smoothstep(0.25, 0.6, mid.a) * smoothstep(0.2, 0.5, fine.a);
   pit = mix(pit, 1.0, hewn * 0.7);
   float worn = hewn * smoothstep(0.93, 0.985, rim_.x + (mid.a - 0.5) * 0.05) * step(rim_.y, 0.5); // edges are chipped, and lighter

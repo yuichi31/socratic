@@ -4,11 +4,17 @@
 
 .hall .home-main { position: static; container: none; align-items: flex-start; }
 .hall .home-left { position: relative; z-index: 1; flex: 0 1 37rem; max-height: calc(100% - 0.5rem); padding: 0.5rem; margin-left: 1.5rem; background: none; box-shadow: none; }
+.intake.hall .intake-body { flex: 0 1 38rem; margin-left: 1.5rem; padding: 0.5rem; background: none; box-shadow: none; }
+.intake.hall .intake-stage h1:not(.plan-line) { padding-top: clamp(0.5rem, 6vh, 3rem); font-size: clamp(2.25rem, min(4vw, 7vh), 3.5rem); line-height: 1.04; letter-spacing: -0.045em; } .intake.hall h1.plan-line { padding-top: clamp(0.5rem, 6vh, 3rem); font-size: 1.5rem; line-height: 1.35; }
 .hall .home-left h1 { padding: clamp(0.5rem, 5vh, 2rem) 0 1.5rem; font-size: clamp(2.75rem, min(5vw, 8.4vh), 5rem); line-height: 0.96; letter-spacing: -0.05em; }
 .hall .ask { max-width: 34rem; }
+.hall .folder-title h1 { font-size: clamp(2.5rem, min(4.2vw, 7.6vh), 4rem); }
 .hall .colossus { right: 1vw; width: 46vw; top: 3.25rem; bottom: 30%; }
-.hall .contents { padding: 0.5rem; margin: 1rem -0.5rem 0; border-radius: var(--r-sheet); background: color-mix(in oklab, var(--page) 86%, transparent); backdrop-filter: blur(18px); }
-.hall .as-list { position: absolute; z-index: 2; right: var(--gap); bottom: calc(var(--foot) + 0.5rem); }
+.hall .home-left:has(.contents) { flex-basis: 40rem; } .hall .home-left:has(.contents) h1 { font-size: clamp(2.25rem, min(3.6vw, 6vh), 3.25rem); padding-top: 0.5rem; }
+.hall :is(.contents-head > div, .topic-main) { grid-template-columns: minmax(0, 1fr) 3rem 10rem; } .hall .contents :is(.topic-when, .contents-head span:last-child) { display: none; }
+.hall .contents { padding: 0.5rem; margin: 1rem 0 0; border-radius: var(--r-sheet); background: color-mix(in oklab, var(--page) 90%, transparent); }
+.head-tools { display: flex; align-items: center; gap: 0.25rem; }
+.home.hall .head-tools { align-self: stretch; margin-right: calc(-1 * var(--gap)); padding: 0 var(--gap) 0 0.25rem; border-radius: 0 0 0 var(--r-sheet); background: color-mix(in oklab, var(--desk) 88%, transparent); } /* the sun stands behind it */
 
 /* What to do now */
 .onward { display: flex; align-items: center; gap: 0.75rem; margin-top: 1rem; }
@@ -43,22 +49,25 @@
   .hall .colossus { inset: 3rem 0 auto; width: 100%; height: 34vh; }
 }
 
-/* A lesson in the room: the slide hangs at the left, the sculpture stands beside it, and what is said lies below. */
+/* A lesson in the room: the slide and what is said about it at the left, its sculpture at full height beside them. */
 .hall .lesson-stone > .stand { flex: none; display: block; height: 100%; width: min(78cqh, 18rem); margin-left: 0.5rem; }
-.study.layout-slides.hall .slide-side { display: flex; flex-direction: column; padding-inline: 1rem; }
-.study.hall .slide-row { gap: 1rem; }
-.study.hall .slide-row > .stage { flex: 0 1 66%; }
-.study.hall .slide-row > .lesson-stone { position: relative; flex: 1 1 0; max-height: none; margin: 0; padding: 0; display: block; container: none; }
-.study.hall .slide-row > .lesson-stone > .stand { position: absolute; inset: 1.5rem 0 3.5rem; width: auto; height: auto; margin: 0; }
-.study.hall .slide-row > .lesson-stone > p { position: absolute; left: 0; bottom: 0; display: flex; align-items: baseline; gap: 0.5rem; padding: 0; font-size: 1rem; }
-.study.hall .slide-row > .lesson-stone .big-number { font-size: 3.5rem; }
-.study.layout-slides.hall .caption { width: min(58rem, 100%); min-height: 8.5rem; margin: 0; padding: 0.75rem 0.5rem; align-items: flex-start; text-align: left; font-size: calc(var(--reading-size) * 1.22); line-height: 1.5; }
-.study.layout-slides.hall .caption .starters { justify-content: flex-start; }
-.stage-card { flex: none; padding: 0.5rem 0 0; max-height: 44vh; overflow-y: auto; }
-.stage-card .quiz { max-width: none; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); column-gap: 1.5rem; align-items: start; }
-@container (min-width: 60rem) { .stage-card .quiz-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.slide-and-say { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.staged.slide-side { display: grid; grid-template: "slide stone" minmax(0, 1fr) "pupil pupil" auto "foot foot" auto / minmax(0, 1fr) 35%; column-gap: 1rem; }
+.staged > .slide-and-say { grid-area: slide; container-type: size; } .staged > .lesson-stone { grid-area: stone; } .staged > .slides-foot { grid-area: foot; } .staged > .pupil-bar { grid-area: pupil; }
+.staged .slide-row { --under: 0.25rem; flex: 0 1 calc(56.25cqw + var(--under)); } .staged .slide-row:has(.knobs) { --under: 3rem; } .staged .slide-row:has(.extras) { --under: 2.25rem; } .staged .slide-row:has(.knobs):has(.extras) { --under: 5rem; }
+.staged .stage { justify-content: flex-start; align-items: flex-start; } .staged .stage > :not(.slide-frame) { align-self: center; }
+.staged .lesson-stone { position: relative; max-height: none; margin: 0; padding: 0; display: block; container: none; }
+.staged .lesson-stone > .stand { position: absolute; inset: 3.5rem 0.5rem 6rem; width: auto; height: auto; margin: 0; }
+.staged .lesson-stone > p { position: absolute; left: 0; right: 0; bottom: 0.75rem; display: flex; align-items: baseline; justify-content: center; gap: 0.5rem; padding: 0; font-size: 1rem; }
+.staged .caption { flex: 1 1 8rem; width: 100%; max-height: none; margin: 0; padding: 0.75rem 0.75rem 0.5rem; align-items: flex-start; justify-content: flex-start; text-align: left; font-size: calc(var(--reading-size) * 1.25); line-height: 1.45; }
+.staged .caption .starters { justify-content: flex-start; } .staged .begin > p { padding-bottom: 0.75rem; }
+.staged .stage-card { flex: none; padding-top: 0.5rem; max-height: 60%; overflow-y: auto; }
+.staged .quiz { max-width: none; } .staged .quiz-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 /* The end of a sitting: the lesson steps back, and there is only the stone and what was worked out. */
-.scrim:has(.wrap-up) { background: none; backdrop-filter: none; justify-items: start; padding-left: max(1.5rem, 6vw); }
-:root[data-room] body:has(.wrap-up) .study > :not(.scrim) { opacity: 0; transition: opacity var(--t-enter) var(--ease); }
-.wrap-up .wrap-stone > .stand { position: fixed; right: 6vw; width: 40vw; top: 9vh; bottom: 17vh; }
+.scrim:has(.wrap-up .stand) { background: none; backdrop-filter: none; justify-items: start; padding-left: max(1rem, 6vw); }
+:root[data-room] body:has(.wrap-up .stand) .study > :not(.scrim) { opacity: 0; transition: opacity var(--t-enter) var(--ease); }
+.dialog.wrap-up { width: min(33rem, 100%); }
+.wrap-stone { display: flex; align-items: flex-end; gap: 0.5rem; padding: 0.5rem 0 1rem; } .wrap-stone .gallery-facts { padding: 0; }
+.wrap-stone > .stand { position: fixed; right: 5vw; width: 40vw; top: 9vh; bottom: 17vh; }
+@media (max-width: 63.99rem) { .wrap-stone > .stand { display: none; } }

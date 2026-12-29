@@ -151,7 +151,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
     return (
       <Intake
         topic={topic ?? { prompt: "", notes: "", title: build.plan?.title ?? "Your lecture" }} ask={topic !== null && settings.tutor.askFirst} build={build}
-        onBack={() => { moveTo("home", () => { setTopic(null); build.reset(); }); void loadProjects(); }} onOpen={onOpen}
+        onBack={() => { moveTo("home", () => { setTopic(null); build.reset(); }); void loadProjects(); }} onOpen={(id) => { world?.become(NEW, id); onOpen(id); }}
       />
     );
   }
@@ -169,6 +169,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
   const acts: Acts = { open: go, openFolder: onFolder, rename: setRenaming, move: setMoving, remove: setDeleting, drop, look: (x) => setLooking(x.id), newFolder: !folder && !found && (items.length > 1 || folders.length > 0) ? (itemId) => setFolderDialog({ kind: "new", itemId }) : undefined };
   const shelf = world !== null && wide && settings.home.view === "shelf", some = Boolean(folder || found || items.length > 0 || folders.length > 0);
   const sort = canBuild && here.length >= SORT_FROM && <button type="button" className="link" onClick={() => setFolderDialog({ kind: "sort" })}>Sort my topics for me</button>;
+  const how = world && wide && <button type="button" className="icon-btn" aria-label={shelf ? "Show a list" : "Show the sculptures"} title={shelf ? "As a list" : "As sculptures"} onClick={() => moveTo("look", () => update({ home: { view: shelf ? "list" : "shelf" } }))}>{shelf ? <IconList size={18} /> : <IconShelf size={18} />}</button>;
   const [step, other] = nextSteps(folder ? here : items, folder || !settings.tools.reviewCards ? 0 : due);
   const follow = (s: Step) => (s.kind === "review" ? setReviewing(true) : s.skillId ? onTree(`${s.item!.id}/${s.skillId}`) : go(s.item!));
   const rest = () => setLooking(null);
@@ -186,10 +187,12 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
       <header className="home-head" onPointerEnter={rest}>
         {folder ? <Crumbs says="all topics" onBack={() => onFolder(null)}><span className="crumb">{folder.name}</span></Crumbs> : <Wordmark />}
         <span className="spacer" />
+        <div className="head-tools">
         {items.length >= SEARCH_FROM && <label className="search"><IconSearch size={16} /><input ref={searchBox} type="search" value={query} placeholder="Find a topic" aria-label="Find a topic" onChange={(e) => setQuery(e.target.value)} /></label>}
         {settings.tools.reviewCards && due > 0 && !world && <button type="button" className="btn quiet" onClick={() => setReviewing(true)}><IconCards size={16} /> {plural(due, "card")}</button>}
         {hasMap && <button type="button" className="btn quiet" onClick={() => onMap(folder?.folder_id)} aria-label="What you know"><IconMap size={16} /> <span className="roomy">What you know</span></button>}
         <button type="button" className="icon-btn" aria-label="Settings" title="Settings" aria-pressed={settingsOpen} onClick={() => onOpenSettings(!settingsOpen)}><IconSettings size={18} /></button>
+        </div>
       </header>
 
       <main className="home-main">
@@ -289,13 +292,12 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
           <Contents
             label={found ? "Found" : folder ? "In this folder" : "Your topics"} items={list} folders={folder || found ? [] : folders} looking={shown?.id ?? null} acts={acts}
             empty={found ? `Nothing matches “${query}”.` : folder ? "Nothing here yet. Start something above, or drag a topic onto the folder." : undefined}
-            foot={sort}
+            foot={<>{sort}{how}</>}
           />
         )}
         </div>
         {world && <div className="colossus" data-stands={YOU} aria-hidden="true" />}
-        {shelf && some && <Shelf items={list} folders={folder || found ? [] : folders} homeOf={home} acts={acts} foot={sort} empty={found ? `Nothing matches “${query}”.` : folder ? "Nothing here yet. Start something above." : undefined} onOver={(id) => world!.over(id)} />}
-        {world && wide && some && <button type="button" className="icon-btn as-list" aria-label={shelf ? "Show a list" : "Show the sculptures"} title={shelf ? "As a list" : "As sculptures"} onClick={() => update({ home: { view: shelf ? "list" : "shelf" } })}>{shelf ? <IconList size={18} /> : <IconShelf size={18} />}</button>}
+        {shelf && some && <Shelf items={list} folders={folder || found ? [] : folders} homeOf={home} acts={acts} foot={<>{sort}{how}</>} empty={found ? `Nothing matches “${query}”.` : folder ? "Nothing here yet. Start something above." : undefined} onOver={(id) => world!.over(id)} />}
       </main>
       <StatusBar keys={writing
         ? [ready && { keys: "Enter", label: "Start", run: begin }, items.length > 0 && { keys: "↓", label: "Your topics", run: toList }, { keys: "Esc", label: "Shortcuts", run: () => askBox.current?.blur() }]

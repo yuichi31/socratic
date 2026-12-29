@@ -118,7 +118,7 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
           <Plan step={step} onBuild={start} />
         ) : (
           <div className="intake-stage" key={turns.length}>
-            <h1 className="markable"><Marker on wait={420}><RichText text={step.question} /></Marker></h1>
+            <h1 className="markable"><Marker on={!world} wait={420}><RichText text={step.question} /></Marker></h1>
             <div className="intake-choices">
               {step.choices.map((c, i) => <button key={c} type="button" style={{ "--n": i } as CSSProperties} onClick={() => reply(c)}><RichText text={c} /></button>)}
             </div>

@@ -1,5 +1,5 @@
 // Draws one frame of the room on its canvas: shadows first, then what the floor mirrors, how thick the glass is (at
-// night), and then all of it. It knows nothing of topics or screens; world.ts tells it what stands where.
+// night), and then all of it. It knows nothing of topics or screens; scene.ts tells it what stands where.
 
 import type { Block } from "./block";
 import { PER_CORNER } from "./block";
@@ -14,8 +14,8 @@ export interface Seam { plane: V3; off: number; spot: V3; gold: boolean }
 export interface Standing { figure: string; block: string | null; carving: Carving | null; model: Mat4; size: number; seams: readonly Seam[]; /** 0 there, 1 lost in the haze. */ ghost: number; foot: readonly [x: number, z: number, wide: number, dark: number]; polished: boolean; hewn: boolean; tint: V3 }
 export interface Frame { camera: Camera; standing: readonly Standing[]; toSun: V3; sunSize: number; ground: number; shine: number; /** The room behind something to read, 0 to 1. */ dim: number; dust: Float32Array; specks: number; /** Middle and half width of where shadows fall. */ stage: readonly [V3, number] }
 
-interface Made { array: WebGLVertexArrayObject; count: number; kind: number; relief: WebGLTexture | null; reach: number }
-interface MadeBlock { array: WebGLVertexArrayObject; count: number; when: WebGLTexture; pieces: WebGLTexture; n: number }
+interface Made { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number; kind: number; relief: WebGLTexture | null; reach: number }
+interface MadeBlock { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number; when: WebGLTexture; pieces: WebGLTexture; n: number }
 const SHADOW = 1536, NOISE = 48, PACK = 1.25;
 const TO_LAMP = unit([-0.62, 0.66, 0.6]);
 
@@ -30,7 +30,7 @@ export class Room {
   private w = 1; private h = 1;
 
   constructor(canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
+    const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance", failIfMajorPerformanceCaveat: true });
     if (!gl) throw new Error("no WebGL2 here");
     this.gl = gl;
     this.floats = Boolean(gl.getExtension("EXT_color_buffer_float") ?? gl.getExtension("EXT_color_buffer_half_float"));
@@ -79,7 +79,19 @@ export class Room {
     return t;
   }
 
-  has(figure: string): boolean { return this.figures.has(figure); }
+  /** It is not needed any more. */
+  drop(id: string): void {
+    const { gl } = this, f = this.figures.get(id), b = this.blocks.get(id);
+    for (const x of [f, b]) if (x) { gl.deleteVertexArray(x.array); x.buffers.forEach((y) => gl.deleteBuffer(y)); }
+    for (const t of [f?.relief, b?.when, b?.pieces]) if (t) gl.deleteTexture(t);
+    this.figures.delete(id); this.blocks.delete(id);
+  }
+  private buffer(kind: number, data: ArrayBufferView): WebGLBuffer {
+    const b = this.gl.createBuffer()!;
+    this.gl.bindBuffer(kind, b);
+    this.gl.bufferData(kind, data, this.gl.STATIC_DRAW);
+    return b;
+  }
 
   addFigure(id: string, mesh: Mesh, relief: TexImageSource | null = null): void {
     const { gl } = this, n = mesh.at.length / 3, bytes = 20, data = new DataView(new ArrayBuffer(n * bytes));
@@ -90,14 +102,12 @@ export class Room {
     }
     const array = gl.createVertexArray()!, faces = n < 65536 ? Uint16Array.from(mesh.faces) : Uint32Array.from(mesh.faces);
     gl.bindVertexArray(array);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    const corners = this.buffer(gl.ARRAY_BUFFER, data);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.SHORT, true, bytes, 0);
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.UNSIGNED_BYTE, true, bytes, 6);
     gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.BYTE, true, bytes, 8);
     gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.UNSIGNED_SHORT, true, bytes, 12);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, faces, gl.STATIC_DRAW);
+    const order = this.buffer(gl.ELEMENT_ARRAY_BUFFER, faces);
     gl.bindVertexArray(null);
     let picture: WebGLTexture | null = null;
     if (relief) {
@@ -109,17 +119,15 @@ export class Room {
       const fine = gl.getExtension("EXT_texture_filter_anisotropic");
       if (fine) gl.texParameterf(gl.TEXTURE_2D, fine.TEXTURE_MAX_ANISOTROPY_EXT, 8);
     }
-    this.figures.set(id, { array, count: faces.length, kind: n < 65536 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT, relief: picture, reach: PACK });
+    this.figures.set(id, { array, buffers: [corners, order], count: faces.length, kind: n < 65536 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT, relief: picture, reach: PACK });
   }
 
   addBlock(id: string, block: Block, columns: number, rows: number): void {
     const { gl } = this, array = gl.createVertexArray()!, n = block.pieces.length;
     gl.bindVertexArray(array);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, block.corners, gl.STATIC_DRAW);
+    const corners = this.buffer(gl.ARRAY_BUFFER, block.corners);
     for (let k = 0; k < 3; k++) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 3, gl.FLOAT, false, PER_CORNER * 4, k * 12); }
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, block.faces, gl.STATIC_DRAW);
+    const order = this.buffer(gl.ELEMENT_ARRAY_BUFFER, block.faces);
     gl.bindVertexArray(null);
     const when = gl.createTexture()!, pieces = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, when);
@@ -130,7 +138,7 @@ export class Room {
     gl.bindTexture(gl.TEXTURE_2D, pieces);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, n, ROWS, 0, gl.RGBA, gl.FLOAT, null);
     for (const [key, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, key, v);
-    this.blocks.set(id, { array, count: block.faces.length, when, pieces, n });
+    this.blocks.set(id, { array, buffers: [corners, order], count: block.faces.length, when, pieces, n });
   }
 
   resize(w: number, h: number): void {

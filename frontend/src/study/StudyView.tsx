@@ -52,6 +52,7 @@ import { useShortcuts } from "./useShortcuts";
 import { useSlideBuilds } from "./useSlideBuilds";
 import { WrapUp } from "./WrapUp";
 import { shareOf } from "../home/parts";
+import { useMedia } from "../ui/useMedia";
 import { useView, useWorld } from "../world/World";
 
 const NotesPanel = lazy(() => import("./NotesPanel").then((m) => ({ default: m.NotesPanel }))); // Markdown is only needed here
@@ -191,7 +192,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
   if (project && knownBefore.current === null) knownBefore.current = score;
   const right = answeredQuestions(transcript).filter((q) => q.outcome === "correct").length + Object.values(checks.cards).filter((c) => (c.assignment?.score ?? 0) >= RIGHT).length;
   // Its sculpture: the camera stands before it, and what you get right breaks stone off.
-  const world = useWorld(), slips = project?.misconceptions ?? [], open = slips.filter((m) => m.status === "open").length;
+  const world = useWorld(), staged = useMedia("(min-width: 64rem) and (min-height: 36rem)") && world !== null, slips = project?.misconceptions ?? [], open = slips.filter((m) => m.status === "open").length;
   useView({ kind: "close", id: projectId });
   useEffect(() => { if (project) world?.meet({ id: projectId, title, tree: false, share: shareOf(score), open, mended: slips.length - open }); }, [world, project !== null, projectId, title, score, open, slips.length]); // eslint-disable-line react-hooks/exhaustive-deps -- only what is shown
   useEffect(() => { if (right > 0) world?.strike(projectId, 0, STRUCK); }, [world, projectId, right]);
@@ -377,6 +378,12 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
       <button type="button" className="btn" disabled={!view.connected || pending} onClick={quizMe}>Ask me something first</button>
     </div>
   );
+  const begin = (
+    <div className="begin">
+      <p>{project?.brief?.hook && slideIndex === 0 ? project.brief.hook : `We're on slide ${slideIndex + 1}${chapter ? `, in “${chapter.title}”` : ""}. Where would you like to start?`}</p>
+      {starters}
+    </div>
+  );
   const opening = (
     <>
       {project?.rolling_summary && (
@@ -385,12 +392,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
           <p>{project.rolling_summary}</p>
         </details>
       )}
-      {nobodySpoke && layout !== "chat" && (
-        <div className="begin">
-          <p>{project?.brief?.hook && slideIndex === 0 ? project.brief.hook : `We're on slide ${slideIndex + 1}${chapter ? `, in “${chapter.title}”` : ""}. Where would you like to start?`}</p>
-          {starters}
-        </div>
-      )}
+      {nobodySpoke && layout !== "chat" && begin}
     </>
   );
   const threadSlide = (entry: TranscriptEntry, latest: boolean) => {
@@ -477,7 +479,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
               {tools.notes && tools.notesUnderSlide && !covered && (
                 <SlideNotes slideIndex={slideIndex} bullets={slideNotes[String(slideIndex)] ?? []} onSave={saveNotes} onEditing={setWritingNotes} />
               )}
-              {world && project && <LessonStone id={projectId} score={score} />}
+              {staged && project && <LessonStone id={projectId} score={score} />}
             </section>
             <Divider {...split} />
             <section className="talk-side" aria-label="Conversation">{thread}{pupilBar}{composer}</section>
@@ -485,14 +487,16 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
         )}
         {layout === "chat" && <section className="talk-side" aria-label="Conversation">{thread}{pupilBar}{composer}</section>}
         {layout === "slides" && (
-          <section className="slide-side" aria-label="Slide">
-            <div className={captionCheck && !world ? "slide-row with-card" : "slide-row"}>
-              {stage}
-              {captionCheck && !world && <div className="slide-card">{asked}</div>}
-              {world && project && <LessonStone id={projectId} score={score} />}
+          <section className={staged ? "slide-side staged" : "slide-side"} aria-label="Slide">
+            <div className="slide-and-say">
+              <div className={asked && !staged ? "slide-row with-card" : "slide-row"}>
+                {stage}
+                {asked && !staged && <div className="slide-card">{asked}</div>}
+              </div>
+              {asked && staged ? <div className="stage-card">{asked}</div>
+                : !openCheck && <Caption entries={transcript} openQuestionId={question?.id ?? null} thinking={view.thinking} idle={staged ? begin : starters} actions={questionActions} />}
             </div>
-            {world && captionCheck && <div className="stage-card">{asked}</div>}
-            {!openCheck && !(world && captionCheck) && <Caption entries={transcript} openQuestionId={question?.id ?? null} thinking={view.thinking} idle={starters} actions={questionActions} />}
+            {staged && <LessonStone id={projectId} score={score} />}
             {pupilBar}
             <div className="slides-foot">{controls("up")}{composer}</div>
           </section>

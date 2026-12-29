@@ -33,7 +33,7 @@ const coloursNow = (): Colours => ({
   air: linear("--desk"), haze: linear("--air"), signal: linear("--signal"), lit: linear("--marble"), unlit: linear("--vein"),
   night: document.documentElement.dataset.theme === "dark", glass: document.documentElement.dataset.stone === "obsidian",
 });
-const spots = (): Spot[] => [...document.querySelectorAll<HTMLElement>("[data-stands]")].map((el) => ({ id: el.dataset.stands!, box: el.getBoundingClientRect() }));
+const spots = (): Spot[] => [...document.querySelectorAll<HTMLElement>("[data-stands]")].map((el) => ({ id: el.dataset.stands!, box: el.getBoundingClientRect() })).filter((s) => s.box.width > 0 && s.box.height > 0);
 
 export function WorldRoom({ children }: { children: ReactNode }) {
   const { settings } = useSettings(), wanted = settings.look.sculptures, sound = useRef(settings.look.sounds);

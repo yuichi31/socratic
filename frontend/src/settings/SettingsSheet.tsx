@@ -35,7 +35,7 @@ function Row({ label, hint, children, stacked = false }: {
 export const LAYOUTS = [
   { id: "split", label: "Side by side", icon: <IconLayoutSplit size={18} /> },
   { id: "chat", label: "One thread", icon: <IconLayoutChat size={18} /> },
-  { id: "slides", label: "Slides", icon: <IconLayoutSlides size={18} /> },
+  { id: "slides", label: "Stage", icon: <IconLayoutSlides size={18} /> },
 ] as const;
 
 export function SettingsSheet({ health, onClose }: { health: Health | null; onClose: () => void }) {

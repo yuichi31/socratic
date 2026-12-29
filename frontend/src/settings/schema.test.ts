@@ -26,9 +26,14 @@ describe("settings", () => {
     expect(DEFAULTS.voice.rate).toBe(1.2);
   });
 
+  it("moves whoever had the old standard layout to the new one, and nobody who chose since", () => {
+    expect(sanitize({ layout: "split" }).layout).toBe("slides");
+    expect(sanitize({ layout: "chat" }).layout).toBe("chat");
+    expect(sanitize({ layout: "split", home: { view: "list" } })).toMatchObject({ layout: "split", home: { view: "list" } });
+  });
   it("falls back for anything missing, unknown or out of range", () => {
     const s = sanitize({ layout: "cube", splitPct: 999, voice: { rate: "fast", name: "Nobody" }, tutor: { patience: 9 }, look: null });
-    expect(s.layout).toBe("split");
+    expect(s.layout).toBe(DEFAULTS.layout);
     expect(s.splitPct).toBe(74);
     expect(s.voice).toEqual(DEFAULTS.voice);
     expect(s.tutor.patience).toBe(2);
