@@ -1,13 +1,13 @@
-// The highlighter. It is drawn, not switched on: one stroke per line of text, left to right, with the slightly
-// uneven ends of a real marker. When the question is answered the ink dries away.
+// The signal behind an open question: one box per line of text, filled left to right once the words are there. The
+// words turn dark when it is behind them (styles/ui.css), and back when the question is answered.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 interface Stroke { x: number; y: number; w: number; h: number }
 
-const DRAWN_PX_PER_MS = 0.62;
-const SHORTEST_MS = 260;
-const DRY_MS = 900;
+const DRAWN_PX_PER_MS = 3;
+const SHORTEST_MS = 80;
+const DRY_MS = 400;
 
 /** Boxes of the text, one per line, in coordinates of `origin`. */
 function linesOf(text: HTMLElement, origin: DOMRect): Stroke[] {
@@ -73,7 +73,7 @@ export function Marker({ on, wait = 0, children }: {
   const total = Math.max(0, firstWait) + strokes.reduce((sum, s) => sum + strokeMs(s), 0);
   useEffect(() => {
     if (drawn || strokes.length === 0) return;
-    const done = window.setTimeout(() => setDrawn(true), total + 100);
+    const done = window.setTimeout(() => setDrawn(true), total + 40);
     return () => window.clearTimeout(done);
   }, [drawn, strokes.length, total]);
 

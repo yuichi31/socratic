@@ -155,7 +155,7 @@ input[type="range"]:active::-webkit-slider-thumb { background: var(--signal); bo
 /* The open question: words on the signal (ui/Marker.tsx puts one box behind every line). */
 .marker { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .stroke { position: absolute; box-sizing: content-box; translate: -0.3em 0; padding: 0 0.3em; background: var(--signal); border-radius: var(--r-tick); }
-.markable:has(> .marker:not(.dry)) { color: var(--on-signal); }
+.markable:has(> .marker.drawn:not(.dry)) { color: var(--on-signal); }
 
 /* Where you are, and the keys that work here */
 .status-bar { flex: none; position: relative; z-index: 45; display: flex; align-items: center; height: var(--status); padding: 0 0.25rem 0 var(--pad); border-top: 1px solid var(--edge); background: var(--page); color: var(--ink-2); font-size: 0.75rem; white-space: nowrap; overflow: hidden; }
@@ -167,10 +167,19 @@ input[type="range"]:active::-webkit-slider-thumb { background: var(--signal); bo
 .status-keys button:focus-visible { outline-offset: -2px; }
 @media (max-width: 760px), (pointer: coarse) { .status-bar { display: none; } :root:has(.status-bar) { --status: 0px; } }
 
-/* The path at the start of every bar: where you are, and the way back */
+/* The path at the start of every bar (ui/Crumbs.tsx) */
 .crumbs { display: flex; align-items: center; min-width: 0; font-weight: 500; }
-.crumbs > * { display: inline-flex; align-items: center; gap: 0.4rem; min-width: 0; }
-.crumbs button { min-height: 1.75rem; padding: 0 0.4rem; border-radius: var(--r-control); color: var(--ink-2); white-space: nowrap; }
-.crumbs button:hover { background: var(--hover); color: var(--ink); }
-.crumbs > * + *::before { content: "/"; flex: none; margin: 0 0.1rem; color: var(--ink-3); font-weight: 400; }
+.crumbs > * { display: flex; align-items: center; min-width: 0; }
+.crumbs > * + *::before { content: "/"; flex: none; margin: 0 0.45rem 0 0.1rem; color: var(--ink-3); font-weight: 400; }
+.crumbs > .menu-anchor::before, .crumbs > h1:has(.menu-anchor)::before { margin-right: 0.1rem; }
+.crumb { font: 600 0.875rem/1.3 var(--sans); white-space: nowrap; }
+.crumb-back { flex: none; }
+.crumb-back button, .crumbs .title-btn { min-height: 1.75rem; padding: 0 0.4rem; border-radius: var(--r-control); color: var(--ink-2); white-space: nowrap; }
+.crumb-back button:hover, .crumbs .title-btn:hover { background: var(--hover); color: var(--ink); }
+.crumb-back svg { display: none; }
 .wordmark { font-weight: 700; color: var(--ink); }
+@media (max-width: 760px) {
+  .crumb-back button { display: grid; place-items: center; min-width: 2.25rem; min-height: 2.25rem; padding: 0; } .crumb-back button > span { display: none; } .crumb-back svg { display: block; }
+  .crumbs > * + *::before { display: none; }
+  .crumb { overflow: hidden; text-overflow: ellipsis; display: block !important; }
+}

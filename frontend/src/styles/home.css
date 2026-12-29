@@ -59,7 +59,8 @@
 .topic-where, .topic-when { color: var(--ink-2); font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topic-when { color: var(--ink-3); }
 .topic-kind { margin-right: 0.5rem; padding: 0.05rem 0.3rem; border: 1px solid var(--rule-strong); border-radius: var(--r-tick); font-size: 0.6875rem; }
-.topic:hover, .topic.looking { background: var(--hover); } .topic.looking::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--signal); }
+.topic:hover { background: var(--hover); }
+@media (min-width: 1051px) { .topic.looking { background: var(--hover); } .topic.looking::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--signal); } }
 .topic > .menu-anchor { align-items: center; padding-right: 0.25rem; } .topic > .menu-anchor > .icon-btn { width: 1.75rem; height: 1.75rem; }
 .topic.inside .topic-main { padding-left: 2.15rem; }
 .f0 { --folder: var(--folder-0); } .f1 { --folder: var(--folder-1); } .f2 { --folder: var(--folder-2); } .f3 { --folder: var(--folder-3); } .f4 { --folder: var(--folder-4); } .f5 { --folder: var(--folder-5); }

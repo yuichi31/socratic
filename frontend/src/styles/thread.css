@@ -36,7 +36,7 @@ button.ref:hover, button.ref:focus-visible { color: var(--on-signal); background
 .thinking.big { padding: 0; } .thinking.big i { width: 0.75rem; height: 0.75rem; }
 
 .slide-marker { display: flex; gap: 0.7rem; align-items: center; min-height: var(--row); border-top: 1px solid var(--rule); margin: calc(var(--line) * 0.4) calc(var(--pad) * -1) 0 calc(var(--in) * -1); padding: 0 var(--pad) 0 var(--in); color: var(--ink-3); font: 400 0.8125rem/1.35 var(--sans); }
-.entry.slide:first-child .slide-marker, .begin + .entry.slide .slide-marker { margin-top: 0; border-top: 0; }
+.entry.slide:first-child .slide-marker, :is(.last-time, .begin, .last-time + .begin) + .entry.slide .slide-marker { margin-top: 0; border-top: 0; }
 .entry.slide .slide-marker { border-bottom: 1px solid var(--rule); }
 .slide-marker button { flex: none; min-height: 1.5rem; font-weight: 600; color: var(--ink-2); } .slide-marker button:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 .entry.slide:has(.thread-slide, .past-slide) { padding-block: calc(var(--line) * 0.5); }

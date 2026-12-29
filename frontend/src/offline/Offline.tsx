@@ -6,9 +6,10 @@ import type { ItemSubmission, PublicItem } from "../api";
 import { IconChevronLeft, IconChevronRight, IconMoon, IconSun, IconVolume } from "../components/Icons";
 import { LiveSlide, SlideKnobs, type LiveControls } from "../study/LiveSlide";
 import { QuizItem } from "../study/QuizItem";
+import { SlideStrip } from "../study/SlideStrip";
 import { plural } from "../study/text";
 import { InkText, RichText } from "../text/RichText";
-import { isTyping, Progress as Bar } from "../ui/controls";
+import { isTyping } from "../ui/controls";
 import { Marker } from "../ui/Marker";
 import { readProgress, clampAt, spoken, type OfflineLecture, type OfflineSlide, type Progress } from "./lecture";
 
@@ -74,8 +75,7 @@ export function Offline({ lecture }: { lecture: OfflineLecture }) {
   return (
     <div className="lesson-file">
       <header className="study-head">
-        <h1 className="map-title">{lecture.title}</h1>
-        {chapter && <span className="study-chapter">{chapter.title}</span>}
+        <div className="crumbs"><h1 className="crumb">{lecture.title}</h1>{chapter && <span className="study-chapter">{chapter.title}</span>}</div>
         <span className="spacer" />
         {canSpeak && <button type="button" className="icon-btn" aria-label="Read explanations aloud" title="Read explanations aloud" aria-pressed={aloud} onClick={() => { hush(); setAloud(!aloud); }}><IconVolume size={18} /></button>}
         <button type="button" className="icon-btn" aria-label={dark ? "Light theme" : "Dark theme"} title={dark ? "Light theme" : "Dark theme"} onClick={() => setDark(!dark)}>{dark ? <IconSun size={18} /> : <IconMoon size={18} />}</button>
@@ -87,7 +87,7 @@ export function Offline({ lecture }: { lecture: OfflineLecture }) {
         </main>
       ) : at < 0 ? <Opening lecture={lecture} onStart={() => go(0)} /> : <End lecture={lecture} marks={marks} onGo={go} onAgain={() => setProgress({ at: 0, marks: {} })} />}
       <footer className="offline-foot">
-        <Bar total={slides.length} at={at} chapters={chapters.map((c) => [c.first, c.last] as const)} />
+        <SlideStrip chapters={chapters} index={at} total={slides.length} onGo={go} />
         <div className="slide-controls">
           <button type="button" className="icon-btn" aria-label="Back" disabled={at < 0} onClick={() => go(at - 1)}><IconChevronLeft size={18} /></button>
           <span className="slide-count">{slide ? `${at + 1} of ${slides.length}` : plural(slides.length, "slide")}</span>

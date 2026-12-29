@@ -9,6 +9,7 @@ import { useSettings } from "../settings/SettingsContext";
 import { ago, plural, topicTitle } from "../study/text";
 import { skillsHad } from "../tree/Drawing";
 import { SkillActions, SkillPanel, type Arrival, type SkillAct } from "../tree/SkillPanel";
+import { Crumbs } from "../ui/Crumbs";
 import { StatusBar, useKeys } from "../ui/StatusBar";
 import { Dot, TIER } from "./Dot";
 import { Landscape } from "./Landscape";
@@ -143,8 +144,7 @@ export function KnowledgeMap({ at, health, onLeave, onLook, onOpen, onTree, onSt
   return (
     <div className="map-screen">
       <header className="study-head">
-        <nav className="crumbs" aria-label="Where you are"><span><button type="button" aria-label="Socratic: back to your topics" title="Back to your topics" onClick={onLeave}>Socratic</button></span></nav>
-        <h1 className="map-title">What you know</h1>
+        <Crumbs says="your topics" onBack={onLeave}><h1 className="crumb">What you know</h1></Crumbs>
         {looking && <span className="study-status"><span className="spinner" /><span>Looking for connections</span></span>}
         <span className="spacer" />
         {map && !empty && <label className="search"><IconSearch size={16} /><input ref={searchBox} type="search" value={query} placeholder="Find an idea" aria-label="Find an idea" onChange={(e) => setQuery(e.target.value)} /></label>}

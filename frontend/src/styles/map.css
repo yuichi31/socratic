@@ -1,8 +1,6 @@
 /* The knowledge map */
 .map-screen { height: 100dvh; display: flex; flex-direction: column; background: var(--desk); }
 .map-screen > main { flex: 1; min-height: 0; display: flex; }
-.map-title { display: flex; align-items: center; font: 600 0.875rem/1.3 var(--sans); min-width: 0; }
-.map-title::before { content: "/"; margin: 0 0.5rem 0 0.1rem; color: var(--ink-3); font-weight: 400; }
 .map-empty { margin: auto; padding: 2rem; max-width: 30rem; text-align: center; font-size: 1rem; color: var(--ink-2); }
 .map-chart { position: relative; flex: 1; min-width: 0; }
 .map-chart > svg, .map-chart > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; user-select: none; }
@@ -47,7 +45,6 @@ svg.level { flex: none; background: none; }
 @media (max-width: 760px) {
   .map-screen > main { flex-direction: column; }
   .map-side { flex: 0 0 44%; border-left: 0; border-top: 1px solid var(--edge); }
-  .map-screen .map-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .map-screen .search { flex: 0 1 9rem; min-width: 0; } .map-screen .search input { width: 100%; min-width: 0; }
   .map-tools { border-right-width: 1px; }
   .map-tools .btn { font-size: 0; gap: 0; } /* the snowflake says it */

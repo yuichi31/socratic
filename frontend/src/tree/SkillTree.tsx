@@ -10,6 +10,7 @@ import { Dot, TIER } from "../map/Dot";
 import { QuizItem } from "../study/QuizItem";
 import { plural } from "../study/text";
 import { Dialog, Menu } from "../ui/controls";
+import { Crumbs } from "../ui/Crumbs";
 import { StatusBar, useKeys } from "../ui/StatusBar";
 import { Drawing, skillsHad } from "./Drawing";
 import { has, lessons, NameIt, SkillActions, SkillPanel, type Arrival, type SkillAct } from "./SkillPanel";
@@ -132,14 +133,13 @@ export function SkillTree({ treeId, at, health, onLeave, onLook, onOpen, onStart
   return (
     <div className="map-screen tree-screen">
       <header className="study-head">
-        <nav className="crumbs" aria-label="Where you are"><span><button type="button" aria-label="Socratic: back to your topics" title="Back to your topics" onClick={onLeave}>Socratic</button></span></nav>
-        <h1 className="map-title">
+        <Crumbs says="your topics" onBack={onLeave}><h1 className="crumb">
           {others.length === 0 ? tree?.title ?? "" : (
             <Menu label="Your skill trees" icon={<span>{tree?.title ?? ""}</span>} text={<IconChevronDown size={15} />} align="start" className="title-menu">
               {(close) => others.map((t) => <button key={t.tree_id} type="button" role="menuitem" className="menu-item" onClick={() => { close(); onTree(t.tree_id); }}>{t.title} <span className="muted">{skillsHad(t)} of {t.skills.length}</span></button>)}
             </Menu>
           )}
-        </h1>
+        </h1></Crumbs>
         <span className="spacer" />
         <button type="button" className="btn quiet" onClick={() => onMap()} aria-label="On the map"><IconMap size={18} /> <span className="roomy">On the map</span></button>
         {canAsk && <button type="button" className="btn" aria-label="New" onClick={() => setDialog("new")}><IconPlus size={16} /> <span className="roomy">New</span></button>}

@@ -38,7 +38,8 @@ import { QuizCard } from "./QuizCard";
 import { AllSlidesDialog, DownloadDialog, SlideRequestDialog } from "./SlideDialogs";
 import { SlideMenu } from "./SlideMenu";
 import { SlideNotes } from "./SlideNotes";
-import { SlideStrip, slideSrc, SlideControls, Stage } from "./Stage";
+import { SlideStrip, spansOf } from "./SlideStrip";
+import { slideSrc, SlideControls, Stage } from "./Stage";
 import { StudyHeader } from "./StudyHeader";
 import { chapterAt, slideHeadline, topicTitle } from "./text";
 import { Thread } from "./Thread";
@@ -323,7 +324,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
     blocked: boardOpen,
   });
 
-  const hints = HINTS.flatMap((id) => commands.filter((c) => c.id === id && c.keys).map((c) => ({ keys: c.keys!, label: c.label, run: c.run }))).slice(0, 4);
+  const hints = (view.pupil ? ["type"] : HINTS).flatMap((id) => commands.filter((c) => c.id === id && c.keys).map((c) => ({ keys: c.keys!, label: c.label, run: c.run }))).slice(0, 4);
 
   // --- pieces the layouts share --------------------------------------------------------------------------
 
@@ -454,7 +455,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
           <>
             <section className="slide-side" aria-label="Slide">
               {stage}
-              <SlideStrip chapters={chapters} index={slideIndex} total={totalSlides} onGo={goToSlide} />
+              <SlideStrip chapters={spansOf(chapters)} index={slideIndex} total={totalSlides} onGo={goToSlide} />
               {controls("up")}
               {tools.notes && tools.notesUnderSlide && !covered && (
                 <SlideNotes slideIndex={slideIndex} bullets={slideNotes[String(slideIndex)] ?? []} onSave={saveNotes} onEditing={setWritingNotes} />
@@ -471,7 +472,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
               {stage}
               {captionCheck && <div className="slide-card">{captionCheck.role === "paper" ? pupilQuiz(captionCheck) : card(captionCheck)}</div>}
             </div>
-            <SlideStrip chapters={chapters} index={slideIndex} total={totalSlides} onGo={goToSlide} />
+            <SlideStrip chapters={spansOf(chapters)} index={slideIndex} total={totalSlides} onGo={goToSlide} />
             {!openCheck && <Caption entries={transcript} openQuestionId={question?.id ?? null} thinking={view.thinking} idle={starters} actions={questionActions} />}
             {pupilBar}
             <div className="slides-foot">{controls("up")}{composer}</div>

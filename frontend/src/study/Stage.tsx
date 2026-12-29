@@ -1,7 +1,7 @@
 // The slide: the picture itself, what is drawn on it, and moving between slides.
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { api, type Chapter, type ExtraSlideInfo } from "../api";
+import { api, type ExtraSlideInfo } from "../api";
 import type { SlideAnnotation } from "../protocol";
 import { extrasAfter } from "../extraSlides";
 import { withVersion } from "../slideRedo";
@@ -147,31 +147,6 @@ function SlidePicture({ imgRef, behind, direction, src, alt, onRatio }: {
   useLeaving(imgRef);
   const measure = (img: HTMLImageElement) => img.naturalHeight > 0 && onRatio(img.naturalWidth / img.naturalHeight);
   return <img ref={imgRef} className={`slide-img ${direction}${behind ? " behind" : ""}`} src={src} alt={alt} onLoad={(e) => measure(e.currentTarget)} />;
-}
-
-const MOST_NUMBERS = 30; // more slides than this and the cells are too narrow for numbers
-
-/** Every slide as a cell, in groups of one chapter. The arrow keys move along it, as everywhere in a lesson. */
-export function SlideStrip({ chapters, index, total, onGo }: {
-  chapters: Chapter[]; index: number; total: number; onGo: (slide: number) => void;
-}) {
-  if (total <= 1) return null;
-  const spans = chapters.length
-    ? chapters.map((c) => ({ title: c.title, first: c.slide_range[0], last: c.slide_range[1] }))
-    : [{ title: "Slides", first: 0, last: total - 1 }];
-  return (
-    <nav className={total > MOST_NUMBERS ? "slide-strip tight" : "slide-strip"} aria-label="Slides">
-      {spans.map((c) => (
-        <span key={c.first} role="group" aria-label={c.title} title={c.title} style={{ flex: c.last - c.first + 1 }}>
-          {Array.from({ length: c.last - c.first + 1 }, (_, n) => c.first + n).map((i) => (
-            <button key={i} type="button" className="num" tabIndex={i === index ? 0 : -1} aria-label={`Slide ${i + 1}`} aria-current={i === index ? "step" : undefined} onClick={() => onGo(i)}>
-              <span aria-hidden="true">{i + 1}</span>
-            </button>
-          ))}
-        </span>
-      ))}
-    </nav>
-  );
 }
 
 export function SlideControls({ index, total, onGo, canExplain, onExplain, onFinish, children }: {

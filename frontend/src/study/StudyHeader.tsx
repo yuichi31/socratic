@@ -8,6 +8,7 @@ import type { SessionStats } from "../protocol";
 import type { Settings, StudyLayout } from "../settings/schema";
 import { LAYOUTS } from "../settings/SettingsSheet";
 import { Choice, Menu } from "../ui/controls";
+import { Crumbs } from "../ui/Crumbs";
 import type { Modal, Panel } from "./commands";
 
 interface Props {
@@ -41,8 +42,7 @@ const PLACES: Record<string, string> = { "the map": "Map", "the folder": "Folder
 export function StudyHeader(p: Props) {
   return (
     <header className="study-head">
-      <div className="crumbs study-title">
-        <span><button type="button" aria-label={`${PLACES[p.backTo] ?? "Socratic"}: back to ${p.backTo}`} title={`Back to ${p.backTo}`} onClick={p.onBack}>{PLACES[p.backTo] ?? "Socratic"}</button></span>
+      <Crumbs from={PLACES[p.backTo]} says={p.backTo} onBack={p.onBack} className="study-title">
         <Menu label="This topic" icon={<h1>{p.title}</h1>} text={<IconChevronDown size={14} />} align="start" className="title-btn">
           {(close) => (
             <>
@@ -57,7 +57,7 @@ export function StudyHeader(p: Props) {
         {p.status
           ? <span key="status" className="study-chapter study-status" role="status" title={p.status}><span className="spinner" /> <span>{p.status}</span></span>
           : p.chapter && <span key={p.chapter} className="study-chapter">{p.chapter}</span>}
-      </div>
+      </Crumbs>
       {p.offline && (
         <span className="offline" role="status">Reconnecting <button type="button" className="link" onClick={p.onReconnect}>Try now</button></span>
       )}

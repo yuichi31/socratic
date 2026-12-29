@@ -88,6 +88,7 @@
 .thread-slide .stage { container-type: inline-size; display: block; }
 .thread-slide .slide-frame, .thread-slide .stage:has(.extras, .knobs) .slide-frame { width: 100%; }
 .thread-slide .slide-controls { border: 1px solid var(--rule-strong); border-top: 0; height: calc(var(--bar) + 1px); }
+.thread-slide .stage:has(.extras, .knobs) + .slide-controls { border-top: 1px solid var(--rule-strong); }
 .thread-slide .extras, .thread-slide .knobs { margin: 0.5rem 0; }
 .past-slide { display: flex; align-items: center; gap: 0.8rem; width: 100%; font-size: 0.8125rem; font-family: var(--sans); }
 .past-slide img { width: 6rem; aspect-ratio: 16 / 9; box-shadow: 0 0 0 1px var(--rule-strong); }
@@ -141,7 +142,6 @@
 @media (max-width: 560px) {
   .head-tools .choice { display: none; } /* in Settings and the command list */
   .title-btn svg { display: none; }
-  .crumbs > * + *::before { margin: 0; }
 }
 
 /* Live slides are set in the app's face and greys. Their pictures and downloads keep the ones they were made with, and

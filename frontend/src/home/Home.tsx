@@ -12,6 +12,7 @@ import { plural, topicTitle } from "../study/text";
 import { Planting } from "../tree/Planting";
 import { NameIt } from "../tree/SkillPanel";
 import { Choice, Dialog, Menu } from "../ui/controls";
+import { Crumbs } from "../ui/Crumbs";
 import { moveTo } from "../ui/motion";
 import { StatusBar, useKeys } from "../ui/StatusBar";
 import { Contents, type Acts, type Item } from "./Contents";
@@ -162,9 +163,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
       onDrop={(e: DragEvent) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDragging(false); take(Array.from(e.dataTransfer.files)); }}
     >
       <header className="home-head">
-        <nav className="crumbs" aria-label="Where you are">
-          {folder ? <><span><button type="button" title="All topics" onClick={() => onFolder(null)}>Socratic</button></span><span>{folder.name}</span></> : <span className="wordmark">Socratic</span>}
-        </nav>
+        {folder ? <Crumbs says="all topics" onBack={() => onFolder(null)}><span className="crumb">{folder.name}</span></Crumbs> : <span className="wordmark">Socratic</span>}
         <span className="spacer" />
         {items.length >= SEARCH_FROM && <label className="search"><IconSearch size={16} /><input ref={searchBox} type="search" value={query} placeholder="Find a topic" aria-label="Find a topic" onChange={(e) => setQuery(e.target.value)} /></label>}
         {settings.tools.reviewCards && due > 0 && (

@@ -258,25 +258,6 @@ export function Dialog({ title, onClose, wide = false, children }: {
   );
 }
 
-/** Slides through the deck, one segment per chapter. */
-export function Progress({ total, at, chapters }: { total: number; at: number; chapters?: readonly [number, number][] }) {
-  if (total <= 0) return null;
-  const spans = chapters?.length ? chapters : ([[0, total - 1]] as const);
-  return (
-    <div className="progress" aria-hidden="true">
-      {spans.map(([first, last]) => {
-        const size = last - first + 1;
-        const done = Math.max(0, Math.min(size, at - first + 1));
-        return (
-          <span key={first} style={{ flex: size }}>
-            <i style={{ width: `${(done / size) * 100}%` }} />
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
 export function isTyping(target: EventTarget | null): boolean {
   const t = target as HTMLElement | null;
   return Boolean(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)));

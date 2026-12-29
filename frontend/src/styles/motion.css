@@ -12,7 +12,7 @@
 
 /* --- Words, the signal, marks --- */
 .ink-in { animation: appear 0.16s linear backwards; }
-.stroke { animation: sweep 0.16s linear var(--at) backwards; }
+.stroke { animation: sweep var(--for) linear var(--at) backwards; }
 .marker.drawn .stroke { animation: none; }
 .marker { transition: opacity var(--t-small); }
 .marker.dry { opacity: 0; }

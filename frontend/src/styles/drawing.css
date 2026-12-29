@@ -10,6 +10,7 @@
 .color-dot { width: 1.1rem; height: 1.1rem; border: 1px solid var(--rule-strong); border-radius: var(--r-tick); }
 .color-dot.selected { outline: 2px solid var(--ink); outline-offset: 1px; }
 .prof-annotations-svg, .prof-labels-layer { position: absolute; pointer-events: none; z-index: 6; overflow: visible; }
+.prof-annotations-svg rect { rx: var(--r-tick); }
 .prof-ann-label { position: absolute; transform: translate(-50%, -100%); padding: 0.15rem 0.45rem; font: 600 0.75rem/1.4 var(--sans); color: #fff; white-space: nowrap; }
 .prof-ann-label.tab { transform: translate(calc(-100% - 0.7rem), -50%); }
 .prof-ann-label.color-red { background: #b3302a; } .prof-ann-label.color-teal { background: #0d6e64; } .prof-ann-label.color-amber { background: #8a5608; } .prof-ann-label.color-blue { background: #2a45cc; }

@@ -73,8 +73,8 @@ svg.tree.rising :is(.limb, .skill) { --at: calc(var(--row) * 0.07s); }
 .tree-add .btn { margin-right: 0.25rem; min-height: 1.75rem; }
 .tree-onwards .map-list { margin-bottom: 0.4rem; } .tree-onwards > .btn { margin-top: 0.6rem; } .tree-onwards .tree-add { margin-top: 0.8rem; }
 .tree-change .tree-onwards { margin-top: 0; } .tree-change .tree-onwards h2 { display: none; }
-.title-menu { display: flex; align-items: center; gap: 0.35rem; min-height: 1.75rem; padding: 0 0.4rem; margin-left: -0.4rem; border-radius: var(--r-control); text-align: left; } .title-menu:hover { background: var(--hover); }
-.map-title .menu { font: 400 0.875rem/1.4 var(--sans); min-width: 16rem; } .map-title .menu-item .muted { margin-left: auto; }
+.title-menu { display: flex; align-items: center; gap: 0.35rem; min-height: 1.75rem; padding: 0 0.4rem; border-radius: var(--r-control); text-align: left; } .title-menu:hover { background: var(--hover); }
+.crumb .menu { font: 400 0.875rem/1.4 var(--sans); min-width: 16rem; } .crumb .menu-item .muted { margin-left: auto; }
 .tree-change { margin-top: 1.2rem; }
 .tree-more { margin-top: 1.2rem; }
 .tree-change > form { display: grid; justify-items: start; gap: 0.6rem; padding-top: 0.3rem; }
