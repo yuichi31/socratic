@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { api, type Folder, type Health, type ProjectSummary, type SkillTreeData } from "../api";
 import {
-  IconArrowUp, IconCards, IconChevronDown, IconFilePlus, IconMap, IconMore, IconPaperclip, IconPencil, IconList, IconSearch, IconSettings, IconShelf, IconTrash, IconTree, IconUpload, IconX,
+  IconArrowUp, IconChevronDown, IconFilePlus, IconMap, IconMore, IconPaperclip, IconPencil, IconList, IconSearch, IconSettings, IconShelf, IconTrash, IconTree, IconUpload, IconX,
 } from "../components/Icons";
 import { ReviewSession } from "../components/ReviewSession";
 import { useSettings } from "../settings/SettingsContext";
@@ -189,8 +189,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
         <span className="spacer" />
         <div className="head-tools">
         {items.length >= SEARCH_FROM && <label className="search"><IconSearch size={16} /><input ref={searchBox} type="search" value={query} placeholder="Find a topic" aria-label="Find a topic" onChange={(e) => setQuery(e.target.value)} /></label>}
-        {settings.tools.reviewCards && due > 0 && !world && <button type="button" className="btn quiet" onClick={() => setReviewing(true)}><IconCards size={16} /> {plural(due, "card")}</button>}
-        {hasMap && <button type="button" className="btn quiet" onClick={() => onMap(folder?.folder_id)} aria-label="What you know"><IconMap size={16} /> <span className="roomy">What you know</span></button>}
+                {hasMap && <button type="button" className="btn quiet" onClick={() => onMap(folder?.folder_id)} aria-label="What you know"><IconMap size={16} /> <span className="roomy">What you know</span></button>}
         <button type="button" className="icon-btn" aria-label="Settings" title="Settings" aria-pressed={settingsOpen} onClick={() => onOpenSettings(!settingsOpen)}><IconSettings size={18} /></button>
         </div>
       </header>
@@ -281,7 +280,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
           </div>
         )}
 
-        {world && step && !found && (
+        {step && !found && (
           <div className="onward">
             <button type="button" className="btn primary" onClick={() => follow(step)}>{step.act}</button>
             <p><strong>{step.title}</strong><span>{step.why}</span></p>
