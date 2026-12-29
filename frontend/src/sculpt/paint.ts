@@ -3,25 +3,27 @@
 
 import { heightOf, SIDES, SLICES, type Radii } from "./forms";
 
-const TONES = 20;
-export interface Stone { tones: string[]; top: string; signal: string; shadow: string }
+const TONES = 28;
+type Rgb = [number, number, number];
+export interface Stone { tones: string[]; top: string; signal: string; shadow: string; /** The same for the graphics card, 0 to 1. */ rgb: { light: Rgb; dark: Rgb; signal: Rgb }; /** How much its veins show. */ grain: number }
 
 /** The colours of the stone in this look, as the canvas needs them. */
 export function stoneOf(on: HTMLElement): Stone {
   const probe = document.createElement("i"), dot = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
   probe.hidden = true;
   on.append(probe);
-  const ask = (css: string) => {
+  const read = (css: string) => {
     probe.style.color = css;
     dot.clearRect(0, 0, 1, 1);
     dot.fillStyle = getComputedStyle(probe).color;
     dot.fillRect(0, 0, 1, 1);
-    const [r, g, b, a] = dot.getImageData(0, 0, 1, 1).data;
-    return `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`;
+    return [...dot.getImageData(0, 0, 1, 1).data];
   };
+  const ask = (css: string) => { const [r, g, b, a] = read(css); return `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`; }, rgb = (css: string) => read(css).slice(0, 3).map((v) => v / 255) as Rgb;
   const stone = {
     tones: Array.from({ length: TONES }, (_, i) => ask(`color-mix(in oklab, var(--stone-dark) ${((100 * i) / (TONES - 1)).toFixed(1)}%, var(--stone-light))`)),
     top: ask("color-mix(in oklab, var(--stone-dark) 7%, var(--stone-light))"), signal: ask("var(--signal)"), shadow: ask("var(--stone-shadow)"),
+    rgb: { light: rgb("var(--stone-light)"), dark: rgb("var(--stone-dark)"), signal: rgb("var(--signal)") }, grain: Number(getComputedStyle(on).getPropertyValue("--stone-grain")) || 0,
   };
   probe.remove();
   return stone;
@@ -38,44 +40,48 @@ export interface Pose {
   turn?: ArrayLike<number>; lift?: ArrayLike<number>; solid?: ArrayLike<number>;
   /** The slice that is being worked on, in the signal colour. */
   at?: number;
+  /** How strongly the sun behind it catches its edges, 0 to 1. */
+  sun?: number;
   /** Draw every side (1) or every second one (2), when there is little time. */
   step?: 1 | 2;
 }
 
 const LIGHT = ((v) => { const l = Math.hypot(...v); return v.map((x) => x / l); })([-0.5, -0.62, 0.6]); // from the upper left, before the stone
-const SEEN = 0.1; // walls that look away by more than this are never seen
+const HIDDEN = -0.03; // walls that look away by more than this are never seen
 const SLAB = 2 / SLICES;
 const HOLLOW = 7.5;
 
-const X = new Float32Array(SIDES + 1), Y = new Float32Array(SIDES + 1), TONE = new Int8Array(SIDES);
+const X = new Float32Array(SIDES + 1), Y = new Float32Array(SIDES + 1), U = new Float32Array(SIDES + 1), V = new Float32Array(SIDES + 1), TONE = new Int8Array(SIDES);
 const COS = Float32Array.from({ length: SIDES + 1 }, (_, j) => Math.cos((2 * Math.PI * j) / SIDES)), SIN = Float32Array.from({ length: SIDES + 1 }, (_, j) => Math.sin((2 * Math.PI * j) / SIDES));
 
 export function paint(ctx: CanvasRenderingContext2D, r: Radii, stone: Stone, p: Pose): void {
   const ct = Math.cos(p.tilt), st = Math.sin(p.tilt), runs: number[][] = Array.from({ length: TONES }, () => []), step = p.step ?? 1, sides = SIDES / step, reach = 4 / step;
+  const k = p.k, sx = p.x, turnAt = (i: number) => (p.turn ? p.turn[i] : 0), liftAt = (i: number) => (p.lift ? p.lift[i] : 0);
+  const there = (i: number) => i < SLICES && r[i * SIDES] + r[i * SIDES + SIDES / 4] + r[i * SIDES + SIDES / 2] > 0.004;
   ctx.lineJoin = "round";
+  ctx.lineWidth = 0.7;
   for (let i = 0; i < SLICES; i++) {
     const row = i * SIDES, solid = p.solid ? p.solid[i] : 1;
-    if (solid <= 0.01 || r[row] + r[row + SIDES / 4] + r[row + SIDES / 2] <= 0.004) continue;
-    const yaw = p.yaw + (p.turn ? p.turn[i] : 0), cy = Math.cos(yaw), sy = Math.sin(yaw), z = heightOf(i) - SLAB / 2 + (p.lift ? p.lift[i] : 0);
+    if (solid <= 0.01 || !there(i)) continue;
+    // A slice leans from its own outline to the outline of the one above it, so a pile of them has a smooth side.
+    const topped = !there(i + 1), next = topped ? row : row + SIDES, under = topped && i > 0 ? row - SIDES : row, yaw = p.yaw + turnAt(i), cy = Math.cos(yaw), sy = Math.sin(yaw), z = heightOf(i) - SLAB / 2 + liftAt(i);
     for (let j = 0; j <= sides; j++) {
-      const s = (j % sides) * step, q = r[row + s];
-      X[j] = q * (SIN[s] * cy + COS[s] * sy);
-      Y[j] = -q * (COS[s] * cy - SIN[s] * sy); // away from you
+      const s = (j % sides) * step, q = r[row + s], u = topped ? Math.min(q, Math.max(0, q * 1.5 - r[under + s] * 0.5)) : r[next + s], dx = SIN[s] * cy + COS[s] * sy, dy = SIN[s] * sy - COS[s] * cy; // dy: away from you
+      X[j] = q * dx; Y[j] = q * dy; U[j] = u * dx; V[j] = u * dy;
     }
-    const above = i + 1 < SLICES && r[row + SIDES] > 0 ? row + SIDES : row, below = i > 0 && r[row - SIDES] > 0 ? row - SIDES : row, rise = SLAB * ((above - below) / SIDES || 1);
-    const far = i + 3 < SLICES ? row + 3 * SIDES : row, near = i > 2 ? row - 3 * SIDES : row;
+    const far = there(i + 4) ? row + 4 * SIDES : next, near = i > 3 ? row - 3 * SIDES : row;
     for (let j = 0; j < sides; j++) {
-      let nx = Y[j + 1] - Y[j], ny = X[j] - X[j + 1];
-      const l = Math.hypot(nx, ny) || 1;
-      nx /= l; ny /= l;
-      if (nx * X[j] + ny * Y[j] < 0) { nx = -nx; ny = -ny; }
-      if (ny > SEEN) { TONE[j] = -1; continue; }
-      const s = j * step, own = r[row + s], nz = -(r[above + s] - r[below + s]) / rise, m = Math.hypot(1, nz);
+      // The normal of the wall from its two diagonals.
+      const ax = U[j + 1] - X[j], ay = V[j + 1] - Y[j], bx = U[j] - X[j + 1], by = V[j] - Y[j + 1];
+      let nx = ay * SLAB - SLAB * by, ny = SLAB * bx - ax * SLAB, nz = ax * by - ay * bx;
+      const m = Math.hypot(nx, ny, nz) || 1;
+      nx /= m; ny /= m; nz /= m;
+      if (nz * st - ny * ct < HIDDEN) { TONE[j] = -1; continue; }
+      const s = j * step, own = r[row + s];
       const hollow = ((r[far + s] || own) + (r[near + s] || own) + r[row + ((j + reach) % sides) * step] + r[row + ((j + sides - reach) % sides) * step]) / 4 - own;
-      const lit = (nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) / m;
-      TONE[j] = Math.round(Math.min(1, Math.max(0, 0.58 - 0.58 * lit + hollow * HOLLOW)) * (TONES - 1));
+      TONE[j] = Math.round(Math.min(1, Math.max(0, 0.58 - 0.58 * (nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) + hollow * HOLLOW)) * (TONES - 1));
     }
-    const y0 = p.y - z * ct * p.k, y1 = y0 - SLAB * ct * p.k, k = p.k, sx = p.x;
+    const y0 = p.y - z * ct * k, y1 = y0 - SLAB * ct * k;
     if (p.solid) ctx.globalAlpha = solid;
     // Walls next to each other with the same tone are one piece.
     for (const list of runs) list.length = 0;
@@ -95,17 +101,18 @@ export function paint(ctx: CanvasRenderingContext2D, r: Radii, stone: Stone, p: 
       for (let n = 0; n < list.length; n += 2) {
         const a = list[n], b = a + list[n + 1];
         for (let j = a; j <= b; j++) { const s = j % sides; if (j === a) ctx.moveTo(sx + X[s] * k, y0 - Y[s] * st * k); else ctx.lineTo(sx + X[s] * k, y0 - Y[s] * st * k); }
-        for (let j = b; j >= a; j--) { const s = j % sides; ctx.lineTo(sx + X[s] * k, y1 - Y[s] * st * k); }
+        for (let j = b; j >= a; j--) { const s = j % sides; ctx.lineTo(sx + U[s] * k, y1 - V[s] * st * k); }
         ctx.closePath();
       }
       ctx.fillStyle = i === p.at ? stone.signal : stone.tones[t];
       ctx.fill();
       ctx.strokeStyle = ctx.fillStyle; // hides the hairline between neighbours
-      ctx.lineWidth = 0.7;
       ctx.stroke();
     }
+    // The top only shows where nothing stands on it, or what does is on its way.
+    if (!topped && Math.abs(turnAt(i + 1) - turnAt(i)) < 1e-3 && Math.abs(liftAt(i + 1) - liftAt(i)) < 1e-3 && (!p.solid || p.solid[i + 1] > 0.99)) continue;
     ctx.beginPath();
-    for (let j = 0; j < sides; j++) if (j) ctx.lineTo(sx + X[j] * k, y1 - Y[j] * st * k); else ctx.moveTo(sx + X[j] * k, y1 - Y[j] * st * k);
+    for (let j = 0; j < sides; j++) if (j) ctx.lineTo(sx + U[j] * k, y1 - V[j] * st * k); else ctx.moveTo(sx + U[j] * k, y1 - V[j] * st * k);
     ctx.closePath();
     ctx.fillStyle = i === p.at ? stone.signal : stone.top;
     ctx.fill();

@@ -14,12 +14,13 @@ import { NameIt } from "../tree/SkillPanel";
 import { Choice, Dialog, Menu } from "../ui/controls";
 import { Crumbs } from "../ui/Crumbs";
 import { moveTo } from "../ui/motion";
+import { useOpening } from "../ui/opening";
 import { StatusBar, useKeys } from "../ui/StatusBar";
 import { Wordmark } from "../ui/Wordmark";
 import { Contents, type Acts, type Item } from "./Contents";
 import { MoveTo, SortThem } from "./folders";
 import { DEPTH_OPTIONS, Intake, LENGTHS, type Topic } from "./Intake";
-import { Peek } from "./Peek";
+import { Gallery } from "./Gallery";
 import { useLectureBuild } from "./useLectureBuild";
 
 const SLIDES = /\.(pdf|pptx|ppt|odp)$/i;
@@ -43,13 +44,15 @@ interface Props {
   onOpen: (projectId: string) => void;
   onMap: (folderId?: string) => void;
   onTree: (treeId: string) => void;
+  /** The topic or tree the student comes back from. */
+  cameFrom: string | null;
   /** Something to say on arrival. */
   notice: string | null;
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings, onOpen, onMap, onTree, notice }: Props) {
+export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings, onOpen, onMap, onTree, cameFrom, notice }: Props) {
   const { settings, update } = useSettings();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [due, setDue] = useState(0);
@@ -61,7 +64,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [looking, setLooking] = useState<string | null>(null); // the line whose slide is shown beside the list
+  const [looking, setLooking] = useState<string | null>(cameFrom); // the line whose sculpture is shown beside the list
   const [reviewing, setReviewing] = useState(false);
   const [renaming, setRenaming] = useState<Item | null>(null);
   const [deleting, setDeleting] = useState<Item | null>(null);
@@ -71,7 +74,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
   const [folders, setFolders] = useState<Folder[]>([]);
   const [asTree, setAsTree] = useState(false); // what is typed is a goal to plan, not one lecture
   const [planting, setPlanting] = useState<string | null>(null);
-  const build = useLectureBuild();
+  const build = useLectureBuild(), opening = useOpening();
   const slidesInput = useRef<HTMLInputElement>(null), askBox = useRef<HTMLTextAreaElement>(null), searchBox = useRef<HTMLInputElement>(null);
   const [writing, setWriting] = useState(false); // in the box at the top, where letters are letters and not shortcuts
   const canBuild = health === null || health.llm_configured;
@@ -148,10 +151,11 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
   const folder = folders.find((f) => f.folder_id === folderId) ?? null, home = new Map(folders.flatMap((f) => f.items.map((id) => [id, f] as const)));
   const wanted = query.trim().toLowerCase(), found = wanted ? items.filter((x) => x.title.toLowerCase().includes(wanted)) : null;
   const here = folder ? items.filter((x) => home.get(x.id) === folder) : items.filter((x) => !home.has(x.id));
-  const list = found ?? (folder ? here : items), shown = list.find((x) => x.id === looking) ?? list[0];
+  const list = found ?? (folder ? here : items), shown = list.find((x) => x.id === looking) ?? null, latest = list[0] ?? null;
   const go = (x: Item) => (x.tree ? onTree(x.id) : onOpen(x.id));
   const drop = (id: string, to: string) => inFolders(api.moveTo([id], to));
   const acts: Acts = { open: go, openFolder: onFolder, rename: setRenaming, move: setMoving, remove: setDeleting, drop, look: (x) => setLooking(x.id), newFolder: !folder && !found && (items.length > 1 || folders.length > 0) ? (itemId) => setFolderDialog({ kind: "new", itemId }) : undefined };
+  const rest = () => setLooking(null);
   const toList = () => document.querySelector<HTMLElement>(".contents [data-line]")?.focus();
   const hasMap = (projects?.length ?? 0) > 0;
   const lengthLabel = LENGTHS.find((l) => l.id === settings.lecture.length)?.label ?? "";
@@ -159,11 +163,11 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
 
   return (
     <div
-      className="home" onDragOver={(e) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDragging(true); }}
+      className="home" data-opening={opening ?? undefined} onDragOver={(e) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDragging(true); }}
       onDragLeave={(e) => e.currentTarget === e.target && setDragging(false)}
       onDrop={(e: DragEvent) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDragging(false); take(Array.from(e.dataTransfer.files)); }}
     >
-      <header className="home-head">
+      <header className="home-head" onPointerEnter={rest}>
         {folder ? <Crumbs says="all topics" onBack={() => onFolder(null)}><span className="crumb">{folder.name}</span></Crumbs> : <Wordmark />}
         <span className="spacer" />
         {items.length >= SEARCH_FROM && <label className="search"><IconSearch size={16} /><input ref={searchBox} type="search" value={query} placeholder="Find a topic" aria-label="Find a topic" onChange={(e) => setQuery(e.target.value)} /></label>}
@@ -192,9 +196,9 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
             </Menu>
           </div>
         ) : <h1>What do you want to understand?</h1>}
-        <form className="ask" onSubmit={(e) => { e.preventDefault(); begin(); }}>
+        <form className="ask" onPointerEnter={rest} onSubmit={(e) => { e.preventDefault(); begin(); }}>
           <textarea
-            ref={askBox} autoFocus rows={2} value={prompt} onFocus={() => setWriting(true)} onBlur={() => setWriting(false)} aria-label="What do you want to understand?" placeholder={wantsTree ? "Something you want to be able to do" : folder ? `Something new in ${folder.name}` : "A topic, a question, or something that never quite made sense"}
+            ref={askBox} autoFocus rows={2} value={prompt} onFocus={() => { setWriting(true); rest(); }} onBlur={() => setWriting(false)} aria-label="What do you want to understand?" placeholder={wantsTree ? "Something you want to be able to do" : folder ? `Something new in ${folder.name}` : "A topic, a question, or something that never quite made sense"}
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={(e) => {
               const el = e.currentTarget, atEnd = el.selectionStart === el.value.length;
@@ -268,7 +272,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
           />
         )}
         </div>
-        {shown && <Peek item={shown} latest={shown === items[0]} folder={home.get(shown.id)} onOpen={() => go(shown)} />}
+        {settings.look.sculptures && <Gallery item={shown} latest={latest} folder={shown ? home.get(shown.id) : undefined} opening={opening} onOpen={go} />}
       </main>
       <StatusBar keys={writing
         ? [ready && { keys: "Enter", label: "Start", run: begin }, items.length > 0 && { keys: "↓", label: "Your topics", run: toList }, { keys: "Esc", label: "Shortcuts", run: () => askBox.current?.blur() }]

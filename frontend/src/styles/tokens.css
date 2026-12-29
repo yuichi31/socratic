@@ -46,7 +46,7 @@
   --folder-0: #6f9bd8; --folder-1: #dcb04f; --folder-2: #7fb48f; --folder-3: #dd8ba0; --folder-4: #a593d6; --folder-5: #d98767;
 
   /* What the sculptures are cut from (sculpt/paint.ts) */
-  --stone-light: oklch(0.985 0.012 var(--paper-h)); --stone-dark: oklch(0.52 0.03 var(--paper-h)); --stone-shadow: color-mix(in oklab, var(--shade) 16%, transparent);
+  --stone-light: oklch(0.985 0.012 var(--paper-h)); --stone-dark: oklch(0.52 0.03 var(--paper-h)); --stone-shadow: color-mix(in oklab, var(--shade) 16%, transparent); --stone-grain: 0.16;
 
   /* Light from above, and never much of it. */
   --rest: 0 1px 2px color-mix(in oklab, var(--shade) 8%, transparent);

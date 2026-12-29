@@ -1,5 +1,5 @@
 // The table of contents: every topic and skill tree, one line each, folders first and opened in place. What the
-// pointer or the keyboard is on is shown beside it (Peek.tsx). Folder names and moving things: folders.tsx.
+// pointer or the keyboard is on is shown beside it (Gallery.tsx). Folder names and moving things: folders.tsx.
 
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Folder, ProjectSummary, SkillTreeData } from "../api";

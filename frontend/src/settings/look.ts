@@ -18,7 +18,7 @@ export interface Look {
   signal: string;
   tone: (typeof TONES)[number];
   contrast: (typeof CONTRASTS)[number];
-  /** Of the interface: sans, sans with mono figures, half way to mono, mono. */
+  /** Of the interface. */
   letters: (typeof LETTERS)[number];
   /** Of the lesson text. */
   reading: (typeof READING)[number];
@@ -30,6 +30,10 @@ export interface Look {
   margin: boolean;
   /** The bar along the bottom with where you are and the keys that work here. */
   status: boolean;
+  /** The stone: home, the lesson, waiting, finishing. */
+  sculptures: boolean;
+  /** Two seconds of it when the app opens. */
+  opening: boolean;
 }
 
 export const SIGNALS = [
@@ -39,15 +43,15 @@ export const SIGNALS = [
 
 export const DEFAULT_LOOK: Look = {
   theme: "system", black: false, signal: SIGNALS[0].value, tone: "warm", contrast: "normal", letters: "crisp", reading: "sans", textSize: "m",
-  spacing: "regular", corners: "round", motion: "smooth", margin: true, status: false,
+  spacing: "regular", corners: "round", motion: "smooth", margin: true, status: false, sculptures: true, opening: true,
 };
 
 /** What a ready-made look decides. Text size, motion and what is on screen stay as they are: they aren't taste. */
-type Taste = Omit<Look, "textSize" | "motion" | "margin" | "status">;
+type Taste = Omit<Look, "textSize" | "motion" | "margin" | "status" | "sculptures" | "opening">;
 export interface ReadyLook { id: string; name: string; look: Taste }
 
 const taste = (id: string, name: string, change: Partial<Taste>): ReadyLook => {
-  const { textSize: _size, motion: _motion, margin: _margin, status: _status, ...base } = DEFAULT_LOOK;
+  const { textSize: _size, motion: _motion, margin: _margin, status: _status, sculptures: _sculptures, opening: _opening, ...base } = DEFAULT_LOOK;
   return { id, name, look: { ...base, ...change } };
 };
 
@@ -106,5 +110,7 @@ export function cleanLook(raw: unknown): Look {
     motion: r.calm === true ? "off" : oneOf(r.motion, MOTIONS, d.motion),
     margin: bool(r.margin, d.margin),
     status: bool(r.status, d.status),
+    sculptures: bool(r.sculptures, d.sculptures),
+    opening: bool(r.opening, d.opening),
   };
 }

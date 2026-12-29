@@ -30,6 +30,7 @@ function Screens() {
   const [projectId, setProjectId] = useState<string | null>(projectFromAddress);
   const [health, setHealth] = useState<Health | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [cameFrom, setCameFrom] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [starting, setStarting] = useState<Start | null>(null); // a new lecture or tree, being set up
   const [arrival, setArrival] = useState<Arrival | null>(null); // coming from the map: where to go, what to ask
@@ -48,6 +49,7 @@ function Screens() {
       setStarting(null);
       setSettingsOpen(false);
       setNotice(say);
+      setCameFrom(!id && carried ? carried.startsWith(TREE) ? partsOf(carried, TREE)[0] : carried : null);
     }, () => {
       if (isMap(id) || id?.startsWith(TREE)) return document.querySelector(".map-screen") !== null;
       if (id) return document.querySelector(".live-slide .s-page") !== null || drawn(document.querySelector<HTMLImageElement>(".slide-img:not(.behind)")) || document.querySelector(".slide-blank") !== null;
@@ -105,7 +107,7 @@ function Screens() {
             onMap={(idea) => (idea ? toMap("idea", idea) : toMap("tree", treeId))} onTree={(id) => open(`${TREE}${id}`)} onGone={gone} />
         : projectId && !folderId
         ? <StudyView key={projectId} arrival={arrival} projectId={projectId} health={health} settingsOpen={settingsOpen} onOpenSettings={setSettingsOpen} onLeave={leave} onBack={() => open(from)} backTo={backTo} onTree={(at) => open(`${TREE}${at}`)} onMissing={() => open(null, "That topic isn't here any more.")} />
-        : <Home folderId={folderId} onFolder={(id) => open(id ? `${FOLDER}${id}` : null)} health={health} settingsOpen={settingsOpen} onOpenSettings={setSettingsOpen} onOpen={open} onMap={(folder) => (folder ? toMap("folder", folder) : toMap())} onTree={(id) => open(`${TREE}${id}`)} notice={notice} />}
+        : <Home folderId={folderId} onFolder={(id) => open(id ? `${FOLDER}${id}` : null)} health={health} settingsOpen={settingsOpen} onOpenSettings={setSettingsOpen} onOpen={open} onMap={(folder) => (folder ? toMap("folder", folder) : toMap())} onTree={(id) => open(`${TREE}${id}`)} cameFrom={cameFrom} notice={notice} />}
       {settingsOpen && <SettingsSheet health={health} onClose={() => setSettingsOpen(false)} />}
     </>
   );

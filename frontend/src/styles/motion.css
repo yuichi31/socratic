@@ -63,7 +63,7 @@ line.prof-ann-stroke { animation: draw 0.45s cubic-bezier(0.5, 0, 0.25, 1) backw
 /* --- Home --- */
 .topic-thumb > * { animation: develop var(--t-travel) var(--ease) backwards; }
 @keyframes develop { from { opacity: 0; transform: scale(1.025); } }
-.peek > :is(h2, dl) { animation: appear var(--t-enter) var(--ease) backwards; }
+.gallery-label > :is(h2, .gallery-facts) { animation: appear var(--t-enter) var(--ease) backwards; }
 
 /* --- Panels, dialogs, menus, notices: never blink out --- */
 .leaving * { animation: none !important; } /* only the whole of it moves */

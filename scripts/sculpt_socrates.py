@@ -4,7 +4,7 @@ import base64
 from pathlib import Path
 
 import numpy as np
-S, N = 112, 160  # as in frontend/src/sculpt/forms.ts
+S, N = 160, 192  # as in frontend/src/sculpt/forms.ts
 def smin(a,b,k): h=np.clip(.5+.5*(b-a)/k,0,1); return b*(1-h)+a*h-k*h*(1-h)
 def smax(a,b,k): return -smin(-a,-b,k)
 def ell(p,c,r):
@@ -29,10 +29,8 @@ def head(p):
     d=smin(d,ell(p,(.125,0,.72),(.225,.245,.20)),.10)
     d=smin(d,cap(m,(.335,0,.580),(.272,.195,.560),.040,.036),.045)
     d=smax(d,-ell(m,(.405,.122,.497),(.095,.082,.058)),.045)
-    d=smin(d,ell(m,(.283,.117,.495),(.062,.062,.050)),.012)
-    d=smin(d,cap(m,(.337,.064,.533),(.300,.180,.522),.015),.012)
-    d=smin(d,cap(m,(.330,.070,.455),(.296,.172,.462),.010),.014)
-    d=smin(d,ell(m,(.232,.175,.400),(.090,.074,.078)),.06)
+    d=smin(d,ell(m,(.268,.120,.492),(.066,.074,.060)),.020)          # the eye; its lids are drawn on it (drawn)
+    d=smin(d,ell(m,(.205,.165,.392),(.100,.088,.100)),.10)
     d=smin(d,cap(p,(.340,0,.560),(.408,0,.425),.032,.044),.030)
     d=smin(d,ell(p,(.425,0,.392),(.062,.064,.052)),.028)
     d=smin(d,ell(m,(.385,.062,.372),(.050,.036,.034)),.020)
@@ -42,7 +40,7 @@ def head(p):
     beard=smin(beard,cap(m,(.030,.225,.42),(.110,.205,.12),.060,.082),.06)
     beard=beard-locks(ang,z+.02,13,.118,.034)
     d=smin(d,beard,.022)
-    d=smin(d,cap(m,(.402,.014,.318),(.335,.135,.232),.040,.034)-.007*np.sin(52*ay+14*z),.016)
+    d=smin(d,cap(m,(.402,.014,.318),(.335,.135,.232),.042,.036)-.004*np.sin(40*ay+22*z),.018)
     d=smin(d,cap(m,(.335,.135,.232),(.285,.180,.150),.034,.018),.016)
     d=smin(d,ell(p,(.378,0,.236),(.042,.070,.027)),.010)
     d=smax(d,-cap(p,(.428,-.060,.268),(.428,.060,.268),.013),.012)
@@ -72,7 +70,7 @@ def body(p):
 def field(p):
     h=p.copy(); h[...,2]=p[...,2]/HEAD; b=p.copy(); b[...,2]=p[...,2]-LIFT
     return smin(head(h),body(b),.030)
-Z0,Z1=-1.112+LIFT,1.004*HEAD
+Z0,Z1=-1.112+LIFT,1.019*HEAD
 def slices(S=S,N=N):
     z=Z0+(Z1-Z0)*(np.arange(S)+.5)/S; th=2*np.pi*np.arange(N)/N
     R=np.linspace(0.0,.80,401)
@@ -87,9 +85,34 @@ def slices(S=S,N=N):
             if k+1<len(R): a,b=f[k,j],f[k+1,j]; out[i,j]=R[k]+(R[1]-R[0])*(-a)/(b-a)
             else: out[i,j]=R[k]
     return z,out
+def eased(r,round_=.021,up=.034):
+    """No wall steeper than a slice and a side can show: where the stone hangs over, the hollow under it is filled."""
+    for _ in range(24):
+        for axis,most in ((1,round_),(0,up)):
+            for way in (1,-1):
+                by=np.roll(r,way,axis)-most
+                if axis==0: by[0 if way==1 else -1]=0
+                r=np.where(r>0,np.maximum(r,by),r)
+    for axis in (1,0):
+        a,b=np.roll(r,1,axis),np.roll(r,-1,axis)
+        if axis==0: a[0]=r[0]; b[-1]=r[-1]
+        r=np.where(r>0,(a+2*r+b)/4,r)
+    return r
+def drawn(r,z,N=N):
+    """What is too fine to build: lids, pupils and the lines on the forehead, drawn into the skin."""
+    th=2*np.pi*np.arange(N)/N; y,x=r*np.sin(th),r*np.cos(th); h=(z/HEAD)[:,None]; ay=np.abs(y); front=np.where(x>.1,1.,0.)
+    bump=lambda at,wide: np.exp(-(at/wide)**2)
+    u=(ay-.120)/.072; k=np.cos(np.clip(u,-1,1)*np.pi/2); held=np.clip((1.12-np.abs(u))/.22,0,1)
+    over,under=h-(.494+.034*k**.8+.006*u),(.494-.020*k)-h
+    lids=.017*bump(over-.007,.0095)-.020*bump(over-.034,.013)*np.clip(1.1-np.abs(u),0,1)+.010*bump(under-.006,.009)-.007*bump(under-.026,.012)
+    pupil=-.015*np.exp(-(((ay-.116)/.0125)**2+((h-.503)/.0125)**2))
+    lines=-.0045*(bump(h-.655-.02*np.cos(9*y),.007)+bump(h-.700-.02*np.cos(8*y),.007))*np.clip((.20-ay)/.06,0,1)
+    between=-.008*bump(ay-.020,.008)*bump(h-.560,.030)
+    return r+front*(lids*held+pupil+lines+between)
 if __name__ == "__main__":
     half = (Z1 - Z0) / 2
-    r = slices()[1] / half
+    z, r = slices()
+    r = drawn(eased(r), z) / half
     most = float(np.ceil(r.max() * 1000) / 1000)
     whole = np.clip(np.round(r / most * 4095), 0, 4095).astype(np.uint16).reshape(-1, 2)
     three = np.stack([whole[:, 0] >> 4, ((whole[:, 0] & 15) << 4) | (whole[:, 1] >> 8), whole[:, 1] & 255], -1)

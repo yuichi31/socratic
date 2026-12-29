@@ -12,8 +12,8 @@
 /* Home: one sheet with the question and the list on the same two edges, and a smaller one with what the pointer is on */
 .home { height: 100dvh; display: flex; flex-direction: column; overflow: clip; }
 .home-main { flex: 1; min-height: 0; display: flex; align-items: flex-start; gap: var(--gap); padding: 0 var(--gap) var(--foot); }
-.home-left { flex: 1; min-width: 0; max-height: 100%; overflow-y: auto; padding: var(--pad); border-radius: var(--r-sheet); background: var(--page); box-shadow: 0 0 0 1px var(--edge); }
-.home-left h1 { padding: 0.5rem 0.75rem 0.75rem; font: 500 1.625rem/1.25 var(--sans); letter-spacing: -0.022em; text-wrap: balance; }
+.home-left { flex: 1.12 1 0; min-width: 0; max-height: 100%; overflow-y: auto; padding: var(--pad); border-radius: var(--r-sheet); background: var(--page); box-shadow: 0 0 0 1px var(--edge); }
+.home-left h1 { padding: 0.5rem 0.75rem 1rem; font: 500 2.75rem/1.04 var(--sans); letter-spacing: -0.042em; text-wrap: balance; }
 .home-left > :is(.key-notice, .error-text, .muted) { margin-top: 0.75rem; } .home-left > :is(.error-text, .muted) { padding: 0 0.75rem; }
 
 .ask { border-radius: var(--r-surface); background: var(--paper); box-shadow: 0 0 0 1px var(--edge), var(--rest); transition: box-shadow var(--t-small) var(--ease); }
@@ -64,13 +64,21 @@
 .contents-foot > .link { margin-right: 0.75rem; color: var(--ink-3); } .contents-foot > .link:hover { color: var(--ink); }
 .contents-empty { padding: 0.5rem 0.75rem; color: var(--ink-3); }
 
-.peek { flex: 0 0 clamp(18rem, 27vw, 30rem); max-height: 100%; overflow-y: auto; display: grid; align-content: start; gap: 0.75rem; padding: var(--pad); border-radius: var(--r-sheet); background: var(--page); box-shadow: 0 0 0 1px var(--edge); }
-.topic-thumb { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-control); background: var(--desk); box-shadow: 0 0 0 1px var(--edge); }
-.topic-thumb > * { position: absolute; inset: 0; width: 100%; height: 100%; } .topic-thumb img { object-fit: cover; } :root[data-theme="dark"] :is(.topic-thumb, .slide-thumb, .past-slide) img { filter: brightness(0.82); }
-.peek h2 { font: 550 1.0625rem/1.35 var(--sans); letter-spacing: -0.006em; overflow-wrap: anywhere; }
-.peek dl { font-size: 0.875rem; line-height: 1.7; }
-.peek dl > div { display: grid; grid-template-columns: 5.5rem 1fr; }
-.peek dt { color: var(--ink-3); } .peek dd { overflow-wrap: anywhere; }
+/* The other half: a sculpture as high as the screen, the sun behind it, and a label like the ones in a museum. It stands
+   on the desk itself, with nothing round it. */
+.gallery { position: relative; flex: 1 1 0; min-width: 0; align-self: stretch; container-type: size; }
+.sun { position: absolute; left: 60%; top: 50%; width: min(72cqw, 62cqh); aspect-ratio: 1; border-radius: 50%; background: var(--signal); translate: -50% calc(-50% + (0.42 - var(--up)) * 34cqh); transition: translate 1.4s var(--ease), scale 1.4s var(--ease); }
+.gallery-stone { position: absolute; inset: calc(-1 * var(--bar)) 0 0; }
+.sculpture { display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; } .sculpture:active { cursor: grabbing; }
+.gallery-label { position: absolute; left: var(--pad); bottom: var(--pad); display: grid; justify-items: start; width: 12rem; pointer-events: none; }
+.gallery-label > .btn { pointer-events: auto; margin-top: 0.75rem; }
+.gallery-label h2 { font: 550 1.125rem/1.3 var(--sans); letter-spacing: -0.014em; text-wrap: balance; overflow-wrap: anywhere; }
+.gallery-facts { color: var(--ink-2); font-size: 0.875rem; line-height: 1.5; }
+.gallery-known { display: flex; align-items: flex-start; font: 500 5.5rem/0.9 var(--sans); letter-spacing: -0.065em; margin-left: -0.05em; transition: opacity var(--t-enter) var(--ease); }
+.gallery-known small { font-size: 0.3em; line-height: 1.3; letter-spacing: 0; margin-left: 0.25rem; } .gallery-known.none { opacity: 0; }
+.rolling { display: inline-flex; overflow: clip; font-variant-numeric: tabular-nums; }
+.rolling > span { width: 1ch; height: 0.9em; margin-right: -0.065em; transition: width var(--t-travel) var(--ease); } .rolling > .none { width: 0; margin: 0; opacity: 0; }
+.rolling i { display: block; font-style: normal; translate: 0 calc(var(--digit) * -0.9em); transition: translate 1.1s var(--ease) calc(var(--place) * 70ms); } .rolling b { display: block; height: 0.9em; font-weight: inherit; }
 
 .folder-title { display: flex; align-items: center; justify-content: space-between; }
 .folder-title h1 { display: flex; align-items: center; gap: 0.5rem; min-width: 0; overflow-wrap: anywhere; } .folder-title h1 i { width: 1rem; height: 1rem; }
@@ -96,8 +104,8 @@
 
 .drop { position: fixed; inset: var(--gap); z-index: 90; display: grid; place-items: center; pointer-events: none; border-radius: var(--r-sheet); background: var(--signal); color: var(--on-signal); font: 500 1.625rem/1 var(--sans); letter-spacing: -0.015em; }
 
-@media (max-width: 1050px) { .peek { display: none; } }
-body:has(.sheet:not(.leaving)) .peek { display: none; }
+.home-main { container: home / inline-size; }
+@container home (max-width: 60rem) { .gallery { display: none; } }
 
 /* First visit: one choice, in the middle of the screen */
 .welcome { min-height: 100dvh; width: min(64rem, 100%); margin: 0 auto; padding: 2rem var(--pad); display: grid; align-content: center; justify-items: start; }

@@ -1,11 +1,12 @@
 // A sculpture on the screen: it turns to the pointer, can be spun by hand, and changes when it is given another form.
-// It is drawn only while something moves. What it does is in figure.ts, how it looks in paint.ts.
+// It is drawn only while something moves. What it does is in figure.ts, how it looks in marble.ts.
 
 import { useEffect, useRef } from "react";
 import { lessMotion } from "../ui/motion";
 import type { Radii } from "./forms";
 import { Figure } from "./figure";
-import { paint, stoneOf, type Stone } from "./paint";
+import { carveOut } from "./marble";
+import { stoneOf, type Stone } from "./paint";
 
 const TILT = 0.17;
 const GLANCE = 1.05; // the furthest it turns to look at the pointer
@@ -30,10 +31,12 @@ export interface SculptureProps {
   /** Half its height, in shares of the box's height, and where its middle is. */
   size?: number;
   middle?: [x: number, y: number];
+  /** How strongly the sun behind it catches its edges. */
+  sun?: number;
   className?: string;
 }
 
-export function Sculpture({ form, share = 1, looks = "round", yaw = 0.5, here = true, arrives = false, size = 0.46, middle = [0.5, 0.5], className = "" }: SculptureProps) {
+export function Sculpture({ form, share = 1, looks = "round", yaw = 0.5, here = true, arrives = false, size = 0.46, middle = [0.5, 0.5], sun = 0, className = "" }: SculptureProps) {
   const canvas = useRef<HTMLCanvasElement>(null), wake = useRef<() => void>(() => undefined);
   const figure = useRef<Figure | null>(null);
   if (!figure.current) {
@@ -43,8 +46,8 @@ export function Sculpture({ form, share = 1, looks = "round", yaw = 0.5, here = 
     figure.current.show(form, share, true);
     if (arrives && !lessMotion()) figure.current.arrive(here);
   }
-  const now = useRef({ looks, yaw, size, middle });
-  now.current = { looks, yaw, size, middle };
+  const now = useRef({ looks, size, middle, sun });
+  now.current = { looks, size, middle, sun };
 
   useEffect(() => {
     figure.current!.show(form, share, lessMotion());
@@ -66,7 +69,7 @@ export function Sculpture({ form, share = 1, looks = "round", yaw = 0.5, here = 
       if (el.width !== Math.round(w * ratio) || el.height !== Math.round(h * ratio)) { el.width = Math.round(w * ratio); el.height = Math.round(h * ratio); }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      paint(ctx, f.now, stone, { yaw: f.yaw, tilt: f.tilt, x: w * mx, y: h * my, k: h * s, turn: f.turn, lift: f.lift, solid: f.solid, at: f.at, step });
+      carveOut(ctx, el.width, el.height, ratio, f.now, stone, { yaw: f.yaw, tilt: f.tilt, x: w * mx, y: h * my, k: h * s, turn: f.turn, lift: f.lift, solid: f.solid, at: f.at, step, sun: now.current.sun });
     };
     const tick = (time: number) => {
       frame = 0;

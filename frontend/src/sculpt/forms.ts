@@ -7,7 +7,7 @@
 import { chance } from "../tree/grow";
 import { MOST, SOCRATES } from "./socrates";
 
-export const SLICES = 112, SIDES = 160;
+export const SLICES = 160, SIDES = 192;
 export type Radii = Float32Array<ArrayBufferLike>; // SLICES × SIDES, from the bottom up; side 0 looks out, and they go round to the right
 
 /** How high a slice lies, from -1 to 1. */
@@ -44,7 +44,7 @@ const signs = (points: P3[]): P3[] => {
 const unit = (p: P3): P3 => { const l = Math.hypot(...p); return [p[0] / l, p[1] / l, p[2] / l]; };
 const TETRA: P3[] = ([[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]] as P3[]).map(unit);
 const OCTA = signs([[1, 0, 0], [0, 1, 0], [0, 0, 1]]), CUBE = signs([[1, 1, 1]]);
-const ICOSA = signs([[0, 1, GOLD], [1, GOLD, 0], [GOLD, 0, 1]]);
+const ICOSA = signs([[0, GOLD, 1], [GOLD, 1, 0], [1, 0, GOLD]]); // turned so that its corners look where the faces of the next one do
 const DODECA = signs([[1, 1, 1], [0, 1 / GOLD, GOLD], [1 / GOLD, GOLD, 0], [GOLD, 0, 1 / GOLD]]);
 /** In the order of the Timaeus: fire, earth, air, water, and the one for the whole sky. Corners, and which way the faces look. */
 const SOLIDS: readonly [name: string, corners: P3[], faces: P3[]][] = [
@@ -58,8 +58,8 @@ function stood(p: P3, up: P3): P3 {
   return [along * uz - p[2] * flat, -p[0] * cy + p[1] * cx, along * flat + p[2] * uz];
 }
 
-export function solid(n: number, size = WIDEST): Radii {
-  const [, corners, faces] = SOLIDS[((n % SOLIDS.length) + SOLIDS.length) % SOLIDS.length], up = corners[0];
+function cut(n: number, size = WIDEST): Radii {
+  const [, corners, faces] = SOLIDS[n], up = corners[0];
   const standing = faces.map((f) => stood(f, up)), deep = Math.max(...corners.map((c) => c.reduce((sum, v, k) => sum + v * faces[0][k], 0)));
   const tops = corners.map((c) => stood(c, up)[2]), middle = (Math.max(...tops) + Math.min(...tops)) / 2;
   return form((z, angle) => {
@@ -78,8 +78,12 @@ export function solid(n: number, size = WIDEST): Radii {
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export const smooth = (t: number) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
+const EASED = 22; // how sharp a corner is: a dead sharp one would fall between two of the sides and show teeth
 /** A shape with `n` straight sides, as a share of the circle round it. */
-const straight = (n: number, a: number) => { const part = (2 * Math.PI) / n, at = ((a % part) + part) % part; return Math.cos(part / 2) / Math.cos(at - part / 2); };
+const straight = (n: number, a: number) => {
+  const part = (2 * Math.PI) / n, at = (((a % part) + part) % part) - part / 2, side = Math.cos(at), next = Math.max(0, Math.cos(part - Math.abs(at)));
+  return Math.cos(part / 2) / Math.pow(Math.pow(side, EASED) + Math.pow(next, EASED), 1 / EASED);
+};
 /** A curve through points spread evenly from bottom to top. */
 function curve(points: readonly number[], z: number): number {
   const at = ((z + 1) / 2) * (points.length - 1), i = Math.min(points.length - 2, Math.max(0, Math.floor(at))), t = at - i;
@@ -125,30 +129,39 @@ const MAKERS: readonly Maker[] = [
 ];
 
 const known = new Map<string, Radii>();
-export function formOf(title: string): Radii {
-  const key = title.trim().toLowerCase();
-  let made = known.get(key);
-  if (!made) known.set(key, (made = form(MAKERS[Math.floor(chance(key, 7) * MAKERS.length)]((n) => chance(key, 100 + n)))));
-  return made;
-}
+const once = (key: string, make: () => Radii) => { let made = known.get(key); if (!made) known.set(key, (made = make())); return made; };
+const nameOf = (title: string) => title.trim().toLowerCase();
+
+/** A topic's own form. */
+export const formOf = (title: string): Radii => once(nameOf(title), () => form(MAKERS[Math.floor(chance(nameOf(title), 7) * MAKERS.length)]((n) => chance(nameOf(title), 100 + n))));
+
+/** One of Plato's solids by number, or the one that belongs to a goal. */
+export const solid = (n: number): Radii => once(`:${n % SOLIDS.length}`, () => cut(n % SOLIDS.length));
+export const solidOf = (goal: string): Radii => solid(Math.floor(chance(nameOf(goal), 3) * SOLIDS.length));
 
 // --- Before it is a form it is a block ---
 
 const EDGE = 0.1; // how much of the height is being worked on at once
+const CHIPPED = 0.035, CHIP_HIGH = 9, CHIP_WIDE = 8; // how deep the chisel went, and how big its marks are
+const ROUND = SIDES / CHIP_WIDE;
+/** Soft bumps, the same all the way round. */
+function chips(y: number, x: number): number {
+  const i = Math.floor(y), j = Math.floor(x), v = smooth(y - i), u = smooth(x - j), at = (a: number, b: number) => chance(`chip${a}`, b % ROUND);
+  return mix(mix(at(i, j), at(i, j + 1), u), mix(at(i + 1, j), at(i + 1, j + 1), u), v);
+}
 
 /** The block a form is cut from: as big as it has to be, with the marks of the chisel. */
 export function blockOf(of: Radii): Radii {
-  let wide = 0, deep = 0, low = SLICES, high = 0;
+  let wide = 0, low = SLICES, high = 0;
   for (let i = 0; i < SLICES; i++) for (let j = 0; j < SIDES; j++) {
     const r = of[i * SIDES + j], a = (2 * Math.PI * j) / SIDES;
     if (r > 0.02) { low = Math.min(low, i); high = Math.max(high, i); }
-    wide = Math.max(wide, Math.abs(r * Math.sin(a)));
-    deep = Math.max(deep, Math.abs(r * Math.cos(a)));
+    wide = Math.max(wide, Math.abs(r * Math.sin(a)), Math.abs(r * Math.cos(a)));
   }
   const out = new Float32Array(SLICES * SIDES);
   for (let i = low; i <= high; i++) for (let j = 0; j < SIDES; j++) {
-    const a = (2 * Math.PI * j) / SIDES, r = Math.min(wide / Math.max(1e-6, Math.abs(Math.sin(a))), deep / Math.max(1e-6, Math.abs(Math.cos(a))));
-    out[i * SIDES + j] = r * (1.01 - 0.035 * chance(`${Math.floor(i / 5)}`, Math.floor((j + (Math.floor(i / 5) % 2) * 2) / 4)));
+    const a = (2 * Math.PI * j) / SIDES, r = (wide * Math.SQRT2) * straight(4, a + Math.PI / 4), edge = Math.min(1, Math.min(i - low, high - i) / 4);
+    out[i * SIDES + j] = r * (0.965 + 0.03 * edge + CHIPPED * (chips(i / CHIP_HIGH, j / CHIP_WIDE) - 0.5));
   }
   return out;
 }
