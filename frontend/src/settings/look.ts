@@ -3,7 +3,7 @@
 
 export const TONES = ["warm", "rose", "green", "cool", "neutral"] as const;
 export const CONTRASTS = ["soft", "normal", "high"] as const;
-export const LETTERS = ["sans", "mixed", "half", "mono"] as const;
+export const LETTERS = ["crisp", "soft", "mono"] as const;
 export const READING = ["sans", "serif", "legible"] as const;
 export const SIZES = ["s", "m", "l", "xl"] as const;
 export const SPACINGS = ["compact", "regular", "roomy"] as const;
@@ -38,7 +38,7 @@ export const SIGNALS = [
 ] as const;
 
 export const DEFAULT_LOOK: Look = {
-  theme: "system", black: false, signal: SIGNALS[0].value, tone: "warm", contrast: "normal", letters: "mixed", reading: "sans", textSize: "m",
+  theme: "system", black: false, signal: SIGNALS[0].value, tone: "warm", contrast: "normal", letters: "crisp", reading: "sans", textSize: "m",
   spacing: "regular", corners: "round", motion: "smooth", margin: true, status: false,
 };
 

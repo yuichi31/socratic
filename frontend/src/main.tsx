@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/recursive/full.css";
+import "@fontsource-variable/instrument-sans/wdth.css";
+import "@fontsource-variable/recursive/full.css"; // only fetched when the letters are soft or mono
 import "@fontsource-variable/schibsted-grotesk/index.css"; // the slides
 import "@fontsource-variable/literata/opsz.css";
 import "@fontsource-variable/literata/opsz-italic.css";

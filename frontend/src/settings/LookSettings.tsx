@@ -56,7 +56,7 @@ export function LookSettings({ Row }: { Row: RowOf }) {
       </Row>
       {pick("Paper", "tone", [["warm", "Oat"], ["rose", "Rose"], ["green", "Sage"], ["cool", "Mist"], ["neutral", "Grey"]])}
       {pick("Contrast", "contrast", [["soft", "Soft"], ["normal", "Normal"], ["high", "High"]])}
-      {pick("Letters", "letters", [["sans", "Sans"], ["mixed", "Mixed"], ["half", <span key="h" className="face-half">Half</span>], ["mono", <span key="m" className="face-mono">Mono</span>]])}
+      {pick("Letters", "letters", [["crisp", <span key="c" className="face-crisp">Crisp</span>], ["soft", <span key="s" className="face-soft">Soft</span>], ["mono", <span key="m" className="face-mono">Mono</span>]])}
       {pick("Lesson text", "reading", [["sans", "Same"], ["serif", <span key="s" className="face-serif">Book</span>], ["legible", <span key="l" className="face-legible">Legible</span>]])}
       {pick("Text size", "textSize", [["s", "S"], ["m", "M"], ["l", "L"], ["xl", "XL"]])}
       {pick("Spacing", "spacing", [["compact", "Compact"], ["regular", "Regular"], ["roomy", "Roomy"]])}

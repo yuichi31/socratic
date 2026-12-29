@@ -1,5 +1,5 @@
 /* The lecture in one file. Everything else about its looks is the app's. */
-@font-face { font-family: "Recursive Variable"; font-weight: 300 1000; src: url("@fontsource-variable/recursive/files/recursive-latin-mono-normal.woff2") format("woff2-variations"); }
+@font-face { font-family: "Instrument Sans Variable"; font-weight: 400 700; src: url("@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2") format("woff2-variations"); }
 .lesson-file { height: 100dvh; display: flex; flex-direction: column; }
 .lesson-file .study-head { padding-left: calc(var(--gap) + 0.5rem); } /* no way back here, so the title takes the edge */
 .offline-lesson { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(20rem, 1fr); gap: var(--gap); padding: 0 var(--gap); }

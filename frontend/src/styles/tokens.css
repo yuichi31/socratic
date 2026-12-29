@@ -45,16 +45,19 @@
 
   --folder-0: #6f9bd8; --folder-1: #dcb04f; --folder-2: #7fb48f; --folder-3: #dd8ba0; --folder-4: #a593d6; --folder-5: #d98767;
 
+  /* What the sculptures are cut from (sculpt/paint.ts) */
+  --stone-light: oklch(0.985 0.012 var(--paper-h)); --stone-dark: oklch(0.52 0.03 var(--paper-h)); --stone-shadow: color-mix(in oklab, var(--shade) 16%, transparent);
+
   /* Light from above, and never much of it. */
   --rest: 0 1px 2px color-mix(in oklab, var(--shade) 8%, transparent);
   --lift: 0 1px 2px color-mix(in oklab, var(--shade) 7%, transparent), 0 8px 20px -8px color-mix(in oklab, var(--shade) 14%, transparent);
   --float: 0 0 0 1px color-mix(in oklab, var(--shade) 7%, transparent), 0 4px 10px -3px color-mix(in oklab, var(--shade) 8%, transparent), 0 24px 48px -16px color-mix(in oklab, var(--shade) 22%, transparent);
   --slide-shadow: 0 1px 2px color-mix(in oklab, var(--shade) 6%, transparent), 0 14px 34px -16px color-mix(in oklab, var(--shade) 20%, transparent);
 
-  /* One typeface that goes from sans to mono, and from plain to softly drawn. --m is where it stands between the first
-     two: words at --m-words, figures at --m-figures. --soft is how round its strokes end, and goes with the corners. */
-  --face: "Recursive Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
-  --m-words: 0; --m-figures: 0.5; --m: var(--m-words); --soft: 0.5;
+  /* A crisp grotesque, tight when it is large. The other letters a student can pick are one typeface that goes from sans
+     to mono (--m) and from plain to softly drawn (--soft). */
+  --face: "Instrument Sans Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --m-words: 0; --m-figures: 0; --m: var(--m-words); --soft: 0;
   --sans: var(--face);
   --serif: var(--face);
   --mono: "Recursive Variable", ui-monospace, "Cascadia Code", Consolas, monospace;
@@ -106,6 +109,7 @@
   --wrong-wash: color-mix(in oklab, var(--wrong-fill) 16%, var(--page));
   --folder-0: #86abdf; --folder-1: #dcb768; --folder-2: #8fc09d; --folder-3: #e09caf; --folder-4: #b3a3de; --folder-5: #de9a7f;
   --shade: #000;
+  --stone-light: oklch(0.9 0.028 82); --stone-dark: oklch(0.2 0.012 60); --stone-shadow: rgba(0, 0, 0, 0.45);
   --rest: 0 1px 2px rgba(0, 0, 0, 0.3);
   --lift: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 24px -8px rgba(0, 0, 0, 0.45);
   --float: 0 0 0 1px color-mix(in oklab, var(--ink) 9%, transparent), 0 24px 56px -12px rgba(0, 0, 0, 0.65);
@@ -128,14 +132,14 @@
 :root[data-theme="dark"][data-contrast="high"] { --l-page: 0.17; --l-paper: 0.2; --l-desk: 0.12; --l-ink: 1; --l-ink-2: 0.9; --l-ink-3: 0.8; --l-rule: 0.42; --l-rule-2: 0.6; --l-edge: 0.6; }
 :root[data-theme="dark"][data-contrast="high"][data-black] { --l-desk: 0; --l-page: 0; --l-paper: 0.12; }
 
-:root[data-corners="soft"] { --r-tick: 3px; --r-control: 6px; --r-surface: 8px; --r-sheet: 9px; --soft: 0.2; }
-:root[data-corners="square"] { --r-tick: 0px; --r-control: 0px; --r-surface: 0px; --r-sheet: 0px; --soft: 0; }
+:root[data-corners="soft"] { --r-tick: 3px; --r-control: 6px; --r-surface: 8px; --r-sheet: 9px; }
+:root[data-corners="square"] { --r-tick: 0px; --r-control: 0px; --r-surface: 0px; --r-sheet: 0px; }
 
 :root[data-spacing="compact"] { --bar: 2.75rem; --control: 2rem; --row: 2.125rem; --pad: 0.75rem; --section: 1rem; --gap: 0.25rem; }
 :root[data-spacing="roomy"] { --bar: 3.5rem; --control: 2.5rem; --row: 3rem; --pad: 1.5rem; --section: 2rem; --gap: 0.75rem; --gutter: 3.5rem; }
 
-:root[data-letters="sans"] { --m-figures: 0; }
-:root[data-letters="half"] { --m-words: 0.5; }
+:root:is([data-letters="soft"], [data-letters="mono"]) { --face: "Recursive Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif; }
+:root[data-letters="soft"] { --soft: 0.5; --m-figures: 0.5; }
 :root[data-letters="mono"] { --m-words: 1; --m-figures: 1; }
 
 :root[data-reading="serif"] { --reading: "Literata Variable", Georgia, serif; }

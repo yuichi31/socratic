@@ -52,5 +52,5 @@
 .signals .own { background: var(--fill); cursor: pointer; } .signals .own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; } .signals .own:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 .face-serif { font-family: "Literata Variable", Georgia, serif; }
 .face-legible { font-family: "Atkinson Hyperlegible Next Variable", sans-serif; }
-.face-half { --m: 0.5; } .face-mono { --m: 1; }
+.face-crisp { font-family: "Instrument Sans Variable", sans-serif; } .face-soft, .face-mono { font-family: "Recursive Variable", sans-serif; } .face-soft { --soft: 0.5; } .face-mono { --m: 1; }
 @media (max-width: 420px) { .set-row.stacked { grid-template-columns: minmax(0, 1fr); gap: 0.25rem; padding-bottom: 0.5rem; } }
