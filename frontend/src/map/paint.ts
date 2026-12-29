@@ -9,12 +9,13 @@ import { wrap } from "../ui/wrap";
 import { Lens, mix, settle, smooth, type Seen } from "./view";
 
 export const FOLDER_COLORS = 6;
-type Name = "desk" | "grid" | "ink" | "ink2" | "ink3" | "rule" | "pen" | "right" | "partly" | "mark" | "onMark" | "paper" | "root";
+type Name = "desk" | "grid" | "ink" | "ink2" | "ink3" | "rule" | "pen" | "right" | "partly" | "mark" | "onMark" | "paper" | "root" | "type";
 interface Ground { land: [string, string, string]; edge: [string, string, string]; line: string; wash: string; shore: string; name: string }
 export interface Palette extends Record<Name, string> { plain: Ground; folders: Ground[]; dark: boolean }
 
 /** The colours of the page as the canvas needs them: worked out by the browser from the same tokens. */
 export function palette(on: HTMLElement): Palette {
+  wide.clear(); // the typeface may have changed with the look
   const probe = document.createElement("i");
   probe.hidden = true;
   on.append(probe);
@@ -29,6 +30,7 @@ export function palette(on: HTMLElement): Palette {
     };
   };
   const out: Palette = {
+    type: getComputedStyle(document.documentElement).getPropertyValue("--face") || "sans-serif",
     desk: ask("var(--desk)"), grid: ask("var(--rule)"), ink: ask("var(--ink)"), ink2: ask("var(--ink-2)"), ink3: ask("var(--ink-3)"), rule: ask("var(--rule-strong)"),
     pen: ask("var(--pen)"), right: ask("var(--right-fill)"), partly: ask("var(--partly-fill)"), mark: ask("var(--signal)"), onMark: ask("var(--on-signal)"),
     paper: ask("var(--paper)"), root: ask("var(--ink-3)"),
@@ -56,8 +58,6 @@ export interface Moment {
 }
 export interface Spot { key: string; x: number; y: number; r: number }
 
-const SANS = '"Recursive Variable", system-ui, sans-serif';
-export const NAME_FONT = `500 14px ${SANS}`;
 const PIN = 21; // how high a bead stands above the land
 const RISE_S = 0.45; // an island takes this long to come up
 const EACH_S = 0.05;
@@ -126,7 +126,7 @@ export function paint(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal
         const q = at.get(p.key)!, alpha = grown * (m.lit && !m.lit.has(p.key) && !m.lit.has(g.id) ? 0.34 : 1);
         standing.push({ far: q.far, draw: () => sprout(ctx, p, q, pal, alpha, m) });
         spots.push({ key: p.key, x: q.x, y: q.y, r: (p.goal ? 15 : 10) * q.s });
-        const said = p.goal ? { font: `650 ${size(q.s, 15, 21)}px ${SANS}`, high: 380 } : { font: `500 ${size(q.s, 12, 16)}px ${SANS}`, high: p.next ? 70 : 34 };
+        const said = p.goal ? { font: `650 ${size(q.s, 15, 21)}px ${pal.type}`, high: 380 } : { font: `500 ${size(q.s, 12, 16)}px ${pal.type}`, high: p.next ? 70 : 34 };
         names.push({ key: p.key, lines: p.lines, x: q.x, y: q.y, off: (p.goal ? 19 : 11) * q.s, side: p.goal ? "above" : "below", size: p.goal ? size(q.s, 15, 21) : size(q.s, 12, 16), ink: p.skill.tier === "new" && !p.goal ? pal.ink2 : pal.ink, alpha, halo: pal.desk, mark: p.next, ...said, high: said.high + rank(p.key, m) });
       }
     });
@@ -164,7 +164,7 @@ export function paint(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal
     } });
     spots.push({ key: b.id, x: at.x, y: at.y, r: BEAD * at.s });
     const home = land.isles[b.isles[0]], ground = home?.color == null ? pal.plain : pal.folders[home.color % FOLDER_COLORS];
-    names.push({ key: b.id, lines: b.lines, x: at.x, y: at.y, off: (BEAD + 3) * at.s, side: tilt > 0.5 ? "above" : "below", font: `${m.picked === b.id ? 700 : 500} ${size(at.s, 12, 17)}px ${SANS}`, size: size(at.s, 12, 17), ink: pal.ink,
+    names.push({ key: b.id, lines: b.lines, x: at.x, y: at.y, off: (BEAD + 3) * at.s, side: tilt > 0.5 ? "above" : "below", font: `${m.picked === b.id ? 700 : 500} ${size(at.s, 12, 17)}px ${pal.type}`, size: size(at.s, 12, 17), ink: pal.ink,
       alpha: alpha * smooth(Math.abs(tilt - 0.5) * 8 - 0.4), halo: ground.land[b.tier === "solid" ? 2 : b.tier === "growing" ? 1 : 0], high: (b.shared ? 60 : 20) + b.ink * 20 + rank(b.id, m) });
   }
   for (const s of standing.sort((a, b) => b.far - a.far)) s.draw();
@@ -176,7 +176,7 @@ export function paint(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal
     if (!rim) return;
     const seen = rim.map((p) => lens.at(p.x, p.y, 11 * up)), above = i.sign.side === "above" || up > 0.5, y = above ? Math.min(...seen.map((p) => p.y)) : Math.max(...seen.map((p) => p.y)), left = Math.min(...seen.map((p) => p.x)), right = Math.max(...seen.map((p) => p.x));
     const tall = size(lens.at(i.x, i.y).s, 13, 20), lit = !m.lit || m.lit.has(i.id) || i.beads.some((b) => m.lit!.has(b));
-    const face = `650 ${tall}px ${SANS}`;
+    const face = `650 ${tall}px ${pal.type}`;
     const lines = folded(ctx, i.title, face, (right - left) * TITLE_OVERHANG);
     names.push({ key: i.id, lines, shy: lines.length > 2, x: mix(left, right, up > 0.5 ? 0.5 : i.sign.along), y, off: 7, side: above ? "above" : "below", font: face, size: tall, ink: i.color === null ? pal.ink2 : pal.folders[i.color % FOLDER_COLORS].name, alpha: arrived(n) * (lit ? 1 : 0.35) * smooth(Math.abs(up - 0.5) * 8 - 0.4), halo: pal.desk, high: 400 + rank(i.id, m) });
   });
@@ -241,7 +241,7 @@ function sea(ctx: CanvasRenderingContext2D, s: Shelf, lens: Lens, pal: Palette, 
   ctx.setLineDash([]);
   ctx.globalAlpha = 1;
   const seen = s.rings.flat().map((p) => lens.at(p.x, p.y)), low = seen.reduce((a, b) => (b.y > a.y ? b : a), seen[0]);
-  names.push({ key: `folder ${s.id}`, lines: [s.name], x: low.x, y: low.y - 26, off: 0, side: "below", font: `650 ${size(low.s, 13, 19)}px ${SANS}`, size: size(low.s, 13, 19), ink: g.name, alpha: here, halo: g.wash, high: 420 });
+  names.push({ key: `folder ${s.id}`, lines: [s.name], x: low.x, y: low.y - 26, off: 0, side: "below", font: `650 ${size(low.s, 13, 19)}px ${pal.type}`, size: size(low.s, 13, 19), ink: g.name, alpha: here, halo: g.wash, high: 420 });
 }
 
 function isle(ctx: CanvasRenderingContext2D, i: Isle, lens: Lens, pal: Palette, here: number, up: number, quiet: boolean): void {

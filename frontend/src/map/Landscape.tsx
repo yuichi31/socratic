@@ -7,11 +7,13 @@ import { IconFreeze, IconTree } from "../components/Icons";
 import { useSettings } from "../settings/SettingsContext";
 import { Choice } from "../ui/controls";
 import { layOut } from "./land";
-import { NAME_FONT } from "./paint";
+import { face, ruler } from "../ui/face";
 import { Scene, type Stay } from "./scene";
 import { TIER } from "./Dot";
 
 let stay: Stay | null = null; // where the student was looking, for when they come back from a lesson
+
+const NAME_PX = 14;
 
 export function Landscape({ map, trees, folders, picked, lit, onPick, go }: {
   map: KnowledgeMapData; trees: readonly SkillTreeData[]; folders: readonly Folder[];
@@ -27,7 +29,7 @@ export function Landscape({ map, trees, folders, picked, lit, onPick, go }: {
   const [fonts, setFonts] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
-  useEffect(() => void document.fonts.load(NAME_FONT).finally(() => setFonts(true)), []);
+  useEffect(() => void document.fonts.load(face(500, NAME_PX)).finally(() => setFonts(true)), []);
 
   const heard = useRef({ onPick });
   heard.current = { onPick };
@@ -39,12 +41,8 @@ export function Landscape({ map, trees, folders, picked, lit, onPick, go }: {
     };
   }, []);
 
-  const land = useMemo(() => {
-    const pen = document.createElement("canvas").getContext("2d")!;
-    pen.font = NAME_FONT;
-    return layOut(map, trees, folders, (t) => pen.measureText(t).width);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- measured again once the fonts are there
-  }, [map, trees, folders, fonts]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- measured again once the fonts are there
+  const land = useMemo(() => layOut(map, trees, folders, ruler(500, NAME_PX)), [map, trees, folders, fonts]);
   useEffect(() => { if (fonts) scene.current?.setLand(land); }, [land, fonts]);
   useEffect(() => {
     scene.current?.set({ mode: look.view, frozen: look.frozen, trees: look.trees, picked, hover, focus, lit, bridges: map.links });

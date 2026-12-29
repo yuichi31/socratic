@@ -4,10 +4,12 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { SkillTreeData, TreeSkill } from "../api";
 import { TIER } from "../map/Dot";
+import { useSettings } from "../settings/SettingsContext";
+import { face, ruler } from "../ui/face";
 import { usePanZoom, type PanZoom } from "../ui/usePanZoom";
 import { grow, LINE, type Branch, type Bud } from "./grow";
 
-const FACE = '500 16px "Recursive Variable"';
+const NAME_PX = 16; // styles/tree.css
 const READABLE = 0.62; // screen pixels per unit below which names are too small: open closer to where the student is
 const GROWN_MS = 1600;
 
@@ -18,14 +20,11 @@ export const skillsHad = (tree: SkillTreeData) => tree.skills.filter(has).length
 
 export function usePlan(skills: readonly TreeSkill[]) {
   const [fonts, setFonts] = useState(false);
-  useEffect(() => void document.fonts.load(FACE).finally(() => setFonts(true)), []);
+  const { letters, reading } = useSettings().settings.look; // they decide how wide a name is
+  useEffect(() => void document.fonts.load(face(500, NAME_PX)).finally(() => setFonts(true)), []);
   const shape = skills.map((s) => `${s.id}:${s.name}:${s.needs.join()}`).join("|"); // what a skill is worth doesn't move it
-  return useMemo(() => {
-    const pen = document.createElement("canvas").getContext("2d")!;
-    pen.font = `${FACE}, sans-serif`;
-    return grow(skills, (t) => pen.measureText(t).width);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- measured again once the font is there
-  }, [shape, fonts]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- measured again once the font is there
+  return useMemo(() => grow(skills, ruler(500, NAME_PX)), [shape, fonts, letters, reading]);
 }
 
 export function Drawing({ tree, picked, asking, onPick }: { tree: SkillTreeData; picked: string | null; asking: string | null; onPick: (id: string | null) => void }) {

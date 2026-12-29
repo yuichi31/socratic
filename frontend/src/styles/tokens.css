@@ -10,11 +10,11 @@
 
 :root {
   /* Greys are made from a tone (hue and a little chroma) and a contrast. */
-  --tone-h: 255; --tone-c: 0;
+  --tone-h: 255; --tone-c: 0; --tone-paper: 0.5;
   --l-desk: 0.925; --l-page: 0.955; --l-paper: 0.985; --l-ink: 0.19; --l-ink-2: 0.4; --l-ink-3: 0.5; --l-rule: 0.83; --l-rule-2: 0.62; --l-edge: 0.35;
   --desk: oklch(var(--l-desk) var(--tone-c) var(--tone-h)); /* behind slides, maps and trees */
   --page: oklch(var(--l-page) var(--tone-c) var(--tone-h));
-  --paper: oklch(var(--l-paper) calc(var(--tone-c) * 0.5) var(--tone-h)); /* controls, sheets */
+  --paper: oklch(var(--l-paper) calc(var(--tone-c) * var(--tone-paper)) var(--tone-h)); /* controls, slides */
   --ink: oklch(var(--l-ink) calc(var(--tone-c) * 0.8) var(--tone-h));
   --ink-2: oklch(var(--l-ink-2) var(--tone-c) var(--tone-h));
   --ink-3: oklch(var(--l-ink-3) var(--tone-c) var(--tone-h));
@@ -87,7 +87,7 @@
 }
 
 :root[data-theme="dark"] {
-  --l-desk: 0.165; --l-page: 0.205; --l-paper: 0.24; --l-ink: 0.94; --l-ink-2: 0.77; --l-ink-3: 0.66; --l-rule: 0.32; --l-rule-2: 0.46; --l-edge: 0.56;
+  --tone-paper: 1; --l-desk: 0.165; --l-page: 0.205; --l-paper: 0.24; --l-ink: 0.94; --l-ink-2: 0.77; --l-ink-3: 0.66; --l-rule: 0.32; --l-rule-2: 0.46; --l-edge: 0.56;
   --signal-wash: color-mix(in oklab, var(--signal) 20%, var(--page));
   --right: #6fdca6; --partly: #f5c469; --wrong: #ff9d8f;
   --right-wash: color-mix(in oklab, var(--right-fill) 17%, var(--page));
@@ -100,7 +100,7 @@
 :root[data-theme="dark"][data-black] { --l-desk: 0; --l-page: 0; --l-paper: 0.14; --l-rule: 0.27; --l-rule-2: 0.42; }
 
 :root[data-tone="cool"] { --tone-h: 250; --tone-c: 0.013; }
-:root[data-tone="warm"] { --tone-h: 75; --tone-c: 0.013; }
+:root[data-tone="warm"] { --tone-h: 90; --tone-c: 0.014; }
 :root[data-tone="green"] { --tone-h: 150; --tone-c: 0.013; }
 :root[data-theme="dark"][data-tone]:not([data-tone="neutral"]) { --tone-c: 0.016; }
 

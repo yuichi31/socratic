@@ -69,7 +69,7 @@ export class Scene {
     this.watch = new ResizeObserver(() => this.resize());
     this.watch.observe(canvas.parentElement!);
     this.theme = new MutationObserver(() => { this.pal = palette(canvas.parentElement!); this.wake(); });
-    this.theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-black", "data-tone", "data-contrast", "data-calm", "style"] });
+    this.theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-black", "data-tone", "data-contrast", "data-reading", "data-letters", "data-calm", "style"] });
     const on = <K extends keyof HTMLElementEventMap>(type: K, fn: (e: HTMLElementEventMap[K]) => void, options?: AddEventListenerOptions) => {
       canvas.addEventListener(type, fn, options);
       return () => canvas.removeEventListener(type, fn, options);
