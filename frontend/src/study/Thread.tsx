@@ -1,5 +1,5 @@
-// The lesson thread. The tutor's words are set in the reading face, the student's in their ink colour; there
-// are no bubbles. The question that is open right now is the only highlighted thing on the page.
+// The lesson thread. Everything said is a row with its reference in the margin (refs.ts); the student's rows have a
+// ground of their own. The question that is open right now is the only thing on the signal colour.
 
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Assessment } from "../protocol";
@@ -12,7 +12,9 @@ import { countWords, delays, wordsShown } from "../text/words";
 import { Leaving } from "../ui/Leaving";
 import { Marker } from "../ui/Marker";
 import { useFollowEnd } from "../ui/motion";
+import { useSettings } from "../settings/SettingsContext";
 import { PupilSays } from "./Pupil";
+import { marginRefs } from "./refs";
 
 interface Props {
   entries: TranscriptEntry[];
@@ -27,6 +29,8 @@ interface Props {
   questionActions?: ReactNode;
   onGoToSlide: (index: number) => void;
   onPinDiagram?: (diagram: InlineDiagramPayload) => void;
+  /** Ask about something said earlier, by its reference. */
+  onAskAbout: (text: string) => void;
 }
 
 const OUTCOME: Record<Assessment, { label: string; className: string; mark: ReactNode }> = {
@@ -91,6 +95,7 @@ export function Thread(p: Props) {
   const pinned = useRef(true); // following the newest line; released when the student scrolls up
   const [away, setAway] = useState(false);
   const last = entries[entries.length - 1];
+  const { settings: { look } } = useSettings(), refs = look.margin ? marginRefs(entries) : null;
   const latestSlide = [...entries].reverse().find((e) => e.role === "slide")?.id;
 
   const { toEnd, byStudent } = useFollowEnd(scroller);
@@ -126,29 +131,40 @@ export function Thread(p: Props) {
     setAway(!pinned.current && gap > 240);
   };
 
+  const said = (e: TranscriptEntry): ReactNode => {
+    if (e.role === "slide") return p.renderSlide(e, e.id === latestSlide);
+    if (e.role === "aside") return <p className="say aside">{e.text}</p>;
+    if (e.role === "paper") return p.renderPaper(e);
+    if (e.pupil) return <PupilSays entry={e} />;
+    if (e.role === "check") return p.renderCheck(e);
+    if (e.role === "student") return <p className="say student" aria-label="You"><RichText text={e.text} /></p>;
+    if (e.diagram) {
+      return (
+        <InlineDiagramCard
+          title={e.diagram.title} caption={e.diagram.caption} format={e.diagram.format} source={e.diagram.source}
+          slideIndex={e.diagram.slideIndex} onGoToSlide={p.onGoToSlide} onPinToBoard={p.onPinDiagram ? () => p.onPinDiagram?.(e.diagram!) : undefined}
+        />
+      );
+    }
+    const open = e.id === p.openQuestionId;
+    return <TutorEntry entry={e} open={open} actions={open ? p.questionActions : undefined} />;
+  };
+
   return (
     <div className="thread-wrap">
       <div className="thread" ref={scroller} onScroll={onScroll} tabIndex={0} role="log" aria-label="Lesson">
-        <div className="thread-inner" ref={content}>
+        <div className={look.margin ? "thread-inner margin" : "thread-inner"} ref={content}>
           {p.opening}
           {entries.map((e) => {
-            if (e.role === "slide") return <div key={e.id}>{p.renderSlide(e, e.id === latestSlide)}</div>;
-            if (e.role === "aside") return <p key={e.id} className="say aside">{e.text}</p>;
-            if (e.role === "paper") return <div key={e.id} className="card-row">{p.renderPaper(e)}</div>;
-            if (e.pupil) return <PupilSays key={e.id} entry={e} />;
-            if (e.role === "check") return <div key={e.id} className="card-row">{p.renderCheck(e)}</div>;
-            if (e.role === "student") return <p key={e.id} className="say student" aria-label="You"><RichText text={e.text} /></p>;
-            if (e.diagram) {
-              return (
-                <InlineDiagramCard
-                  key={e.id} title={e.diagram.title} caption={e.diagram.caption} format={e.diagram.format} source={e.diagram.source}
-                  slideIndex={e.diagram.slideIndex} onGoToSlide={p.onGoToSlide}
-                  onPinToBoard={p.onPinDiagram ? () => p.onPinDiagram?.(e.diagram!) : undefined}
-                />
-              );
-            }
-            const open = e.id === p.openQuestionId;
-            return <TutorEntry key={e.id} entry={e} open={open} actions={open ? p.questionActions : undefined} />;
+            const ref = refs?.get(e.id);
+            return (
+              <div key={e.id} className={`entry ${e.pupil && e.role !== "paper" ? "pupil" : e.role}`} data-entry={e.id}>
+                {ref && (e.text && e.role !== "check" && e.role !== "paper"
+                  ? <button type="button" className="ref num" title="Ask about this" aria-label={`Ask about ${ref}`} onClick={() => p.onAskAbout(e.text)}>{ref}</button>
+                  : <span className="ref num" aria-hidden="true">{ref}</span>)}
+                {said(e)}
+              </div>
+            );
           })}
           {thinking && <p className="thinking" role="status" aria-label="The tutor is thinking"><i /><i /><i /></p>}
         </div>

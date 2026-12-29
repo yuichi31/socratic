@@ -1,19 +1,15 @@
-// The tree itself, drawn in ink. A branch grows once both of its ends are yours, leaves come when a skill is solid, and
-// the goal flowers when you get there. What changes, changes in that order: styles/tree.css has the timing.
+// The tree itself, drawn as a circuit. A wire carries current once both of its ends are yours, a cell fills with how well
+// you know a skill, and the goal lights up when you get there. Timing: styles/tree.css.
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { SkillTreeData, TreeSkill } from "../api";
 import { TIER } from "../map/Dot";
 import { usePanZoom, type PanZoom } from "../ui/usePanZoom";
-import { DOT, grow, LINE, type Branch, type Bud } from "./grow";
+import { grow, LINE, type Branch, type Bud } from "./grow";
 
-const FACE = '500 17px "Schibsted Grotesk Variable"';
+const FACE = '500 16px "Recursive Variable"';
 const READABLE = 0.62; // screen pixels per unit below which names are too small: open closer to where the student is
-const PETALS = 9;
-const LEAF = "M0 0C3-6.500 11-8.500 19-3.500 12.500 2.500 4.500 4 0 0Z";
-const VEIN = "M2.500-.500C7-2.600 11-3.300 15.500-3.200";
-const PETAL = "M0-15C-8.500-21-8-33 0-39 8-33 8.500-21 0-15Z";
-const GROWN_MS = 5200;
+const GROWN_MS = 1600;
 
 const has = (s: TreeSkill | undefined) => s?.tier === "growing" || s?.tier === "solid";
 
@@ -81,9 +77,9 @@ export function Drawing({ tree, picked, asking, onPick }: { tree: SkillTreeData;
         ref={svg} className={`tree ${stage}`} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="group" aria-label={`Skill tree: ${tree.title}`}
         {...view.handlers} onClick={() => view.clicked() && pick(null)}
       >
-        <defs><clipPath id="cup"><circle r={DOT} /></clipPath><clipPath id="cup-goal"><circle r={plan.buds.get(top.id)!.r} /></clipPath></defs>
-        <g transform={view.transform}>
-          <path className="soil" d={plan.ground} pathLength={1} />
+                <g transform={view.transform}>
+          {plan.levels.map((y, i) => <g key={i} className="level-line"><path d={`M${box.x + 12} ${y}H${box.x + box.w - 12}`} /><text x={box.x + 12} y={y - 6}>{i + 1}</text></g>)}
+          <path className="soil" d={plan.ground} />
           {plan.branches.map((b) => <Limb key={b.id} branch={b} from={b.from ? by.get(b.from) : undefined} to={by.get(b.to)} dim={near !== null && !(near.has(b.to) && (!b.from || near.has(b.from)))} />)}
           {tree.skills.map((s) => {
             const bud = plan.buds.get(s.id);
@@ -105,14 +101,9 @@ function Limb({ branch: b, from, to, dim }: { branch: Branch; from?: TreeSkill; 
   const stands = b.from === null || has(from);
   const state = stands && has(to) ? "grown" : stands ? "open" : "bare";
   return (
-    <g className={`limb ${state}${to?.tier === "solid" ? " leafy" : ""}${to?.fading ? " fading" : ""}${dim ? " dim" : ""}`} style={{ "--row": to?.level ?? 0 } as CSSProperties}>
+    <g className={`limb ${state}${to?.fading ? " fading" : ""}${dim ? " dim" : ""}`} style={{ "--row": to?.level ?? 0 } as CSSProperties}>
       <path className="way" d={b.line} />
-      <path className="wood" d={b.shape} />
-      {b.leaves.map((l, i) => (
-        <g key={i} transform={`translate(${l.x.toFixed(1)} ${l.y.toFixed(1)}) rotate(${l.turn.toFixed(0)}) scale(${l.size.toFixed(2)})`}>
-          <g className="leaf" style={{ "--n": i } as CSSProperties}><path d={LEAF} /><path className="vein" d={VEIN} /></g>
-        </g>
-      ))}
+      <path className="wood" d={b.line} pathLength={1} strokeWidth={b.width} />
     </g>
   );
 }
@@ -146,29 +137,26 @@ function Skill({ skill: s, bud: b, goal, next, asking, picked, dim, onPick, onHo
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(); } }}
     >
       <g className="skill-in">
-        {goal && <g className="flower">{Array.from({ length: PETALS }, (_, i) => <g key={i} transform={`rotate(${(360 / PETALS) * i})`}><path className="petal" style={{ "--n": i } as CSSProperties} d={PETAL} /></g>)}</g>}
+        {goal && <path className="target" d={target(b.r + 9)} />}
         <rect className="hit" x={goal ? -b.w / 2 : b.side > 0 ? -b.r - 4 : -b.r - b.w} y={y0 - 20} width={goal ? b.w : b.w + b.r * 2} height={goal ? -y0 + b.r + 20 : Math.max(b.r * 2 + 8, b.lines.length * line + 10)} />
         {!goal && <Highlight on={next} x={left} y={y0 - 16} w={wide} h={line} lines={b.lines.length} />}
-        <circle className="cup" r={b.r} />
-        <g clipPath={goal ? "url(#cup-goal)" : "url(#cup)"}><rect className="ink" x={-b.r} y={-b.r} width={b.r * 2} height={b.r * 2} style={{ transform: `translateY(${((1 - full) * b.r * 2).toFixed(1)}px)` }} /></g>
-        <circle className="rim" r={b.r} />
-        <path className="tick" pathLength={1} d="M-5.500 .500C-3.800 1.800-2.600 3.200-1.800 4.800 .300 .600 2.800-2.700 6-5" />
+        <rect className="cup" x={-b.r} y={-b.r} width={b.r * 2} height={b.r * 2} />
+        <rect className="ink" x={-b.r} y={-b.r} width={b.r * 2} height={b.r * 2} style={{ transform: `scaleY(${full.toFixed(3)})` }} />
+        <rect className="rim" x={-b.r} y={-b.r} width={b.r * 2} height={b.r * 2} />
+        <path className="tick" d="M-6 0L-2 4L6-4" />
         {b.lines.map((text, i) => <text key={i} x={x} y={y0 + i * line} textAnchor={goal ? "middle" : b.side > 0 ? "start" : "end"}>{text}</text>)}
       </g>
     </g>
   );
 }
 
-/** The highlighter, on what to do now. */
+/** The signal behind the name of what to do now. */
 function Highlight({ on, x, y, w, h, lines }: { on: boolean; x: number; y: number; w: number; h: number; lines: number }) {
-  return (
-    <g className={on ? "mark on" : "mark"} aria-hidden="true">
-      {Array.from({ length: lines }, (_, i) => (
-        <path key={i} style={{ "--n": i } as CSSProperties} d={`M${x + 2} ${y + i * h + 2}L${x + w - 3} ${y + i * h}C${x + w + 2} ${y + i * h + 7} ${x + w - 1} ${y + i * h + 13} ${x + w} ${y + i * h + h}L${x} ${y + i * h + h + 1.5}C${x + 2.500} ${y + i * h + 13} ${x - 2} ${y + i * h + 8} ${x + 2} ${y + i * h + 2}Z`} />
-      ))}
-    </g>
-  );
+  return on ? <rect className="mark" x={x} y={y} width={w} height={lines * h + 3} aria-hidden="true" /> : null;
 }
+
+/** The corners of a square: around the goal. */
+const target = (r: number, arm = 8) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => `M${x * r} ${y * (r - arm)}V${y * r}H${x * (r - arm)}`).join("");
 
 /** A small, still picture of a tree, for the list. */
 export function TreeThumb({ tree }: { tree: SkillTreeData }) {
@@ -177,7 +165,7 @@ export function TreeThumb({ tree }: { tree: SkillTreeData }) {
   return (
     <svg className="tree-thumb" viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} aria-hidden="true">
       {branches.map((b) => <path key={b.id} className={(b.from === null || has(by.get(b.from))) && has(by.get(b.to)) ? "wood" : "way"} d={b.line} />)}
-      {[...buds.values()].map((b) => <circle key={b.id} className={by.get(b.id)?.tier} cx={b.x} cy={b.y} r={b.r * 1.5} />)}
+      {[...buds.values()].map((b) => <rect key={b.id} className={by.get(b.id)?.tier} x={b.x - b.r * 1.4} y={b.y - b.r * 1.4} width={b.r * 2.8} height={b.r * 2.8} />)}
     </svg>
   );
 }

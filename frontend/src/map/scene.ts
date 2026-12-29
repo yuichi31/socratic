@@ -31,8 +31,7 @@ const LEAST_TILT = 0.12; // in 3D it never goes quite flat: that is what 2D is f
 const TURN = 0.0062, NOD = 0.0036; // per pixel dragged
 const FRICTION = 3.6;
 const PULL = { back: 62, drag: 8.5, along: 46, far: 14 };
-const SWAY = { by: 0.055, pace: 0.24, forS: 50 };
-const ARRIVAL_S = 5;
+const ARRIVAL_S = 3.5;
 const ROOM: readonly [number, number, number, number] = [44, 34, 74, 34];
 
 export class Scene {
@@ -50,7 +49,7 @@ export class Scene {
   private springs: { a: string; b: string; g: number }[] = [];
   private labels = new Map<string, number>();
   private spots: Spot[] = [];
-  private age = 0; private trees = 1; private sway = { phase: 0, by: 0 }; private lean = 0; private leaning = 0; private idle = 0;
+  private age = 0; private trees = 1;
   private frame = 0; private last = 0;
   private touched = false; // the student has moved the map: resizing leaves it where it is
   private opened = false;
@@ -70,7 +69,7 @@ export class Scene {
     this.watch = new ResizeObserver(() => this.resize());
     this.watch.observe(canvas.parentElement!);
     this.theme = new MutationObserver(() => { this.pal = palette(canvas.parentElement!); this.wake(); });
-    this.theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-ink", "data-calm"] });
+    this.theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-black", "data-tone", "data-contrast", "data-calm", "style"] });
     const on = <K extends keyof HTMLElementEventMap>(type: K, fn: (e: HTMLElementEventMap[K]) => void, options?: AddEventListenerOptions) => {
       canvas.addEventListener(type, fn, options);
       return () => canvas.removeEventListener(type, fn, options);
@@ -114,7 +113,6 @@ export class Scene {
     if (this.opened && was.mode !== next.mode) this.fold();
     if (!was.frozen && next.frozen) this.speed = { yaw: 0, tilt: 0, x: 0, y: 0 };
     if (was.trees !== next.trees && !this.touched) this.goTo(this.all(), FOLD_MS);
-    this.idle = 0;
     this.wake();
   }
 
@@ -221,8 +219,6 @@ export class Scene {
     const dt = Math.min(0.05, Math.max(0.001, (now - this.last) / 1000)), calm = lessMotion();
     this.last = now;
     this.age = calm ? 99 : this.age + dt;
-    this.idle += dt;
-    const before = this.look.yaw + this.sway.by;
 
     if (this.tween) {
       const t = Math.min(1, Math.max(0, (now - this.tween.start) / this.tween.ms)), s = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2, { from, to } = this.tween;
@@ -239,19 +235,10 @@ export class Scene {
     this.trees += calm ? trees - this.trees : (trees - this.trees) * (1 - Math.exp(-dt * 4));
     if (Math.abs(trees - this.trees) < 0.004) this.trees = trees;
 
-    // Left alone, it breathes a little, for a while.
-    const stirs = this.show.mode === "3d" && !this.show.frozen && !calm && !this.fingers.size && !this.tween && !gliding && !this.show.picked && !this.show.hover && this.idle < SWAY.forS;
-    if (stirs && this.age > ARRIVAL_S) this.sway.phase += dt * SWAY.pace * Math.min(1, this.idle);
-    this.sway.by = this.look.tilt > 0 ? SWAY.by * Math.sin(this.sway.phase) * Math.min(1, this.look.tilt * 2) : 0;
-
-    const turn = (this.look.yaw + this.sway.by - before) / dt, to = Math.max(-0.5, Math.min(0.5, -turn * 0.16));
-    this.leaning += ((to - this.lean) * 90 - this.leaning * 9) * dt;
-    this.lean += this.leaning * dt;
-
-    const lens = new Lens({ ...this.look, yaw: this.look.yaw + this.sway.by }, this.w, this.h, this.eye), { picked, hover, focus, lit, bridges } = this.show;
-    this.spots = paint(this.ctx, this.land, lens, this.pal, { age: this.age, pulled: this.pulled, lit, picked, hover, focus, lean: calm ? 0 : this.lean, trees: this.trees, labels: this.labels, dt: calm ? 9 : dt, bridges });
+    const lens = new Lens(this.look, this.w, this.h, this.eye), { picked, hover, focus, lit, bridges } = this.show;
+    this.spots = paint(this.ctx, this.land, lens, this.pal, { age: this.age, pulled: this.pulled, lit, picked, hover, focus, trees: this.trees, labels: this.labels, dt: calm ? 9 : dt, bridges });
     const naming = [...this.labels.values()].some((a) => a > 0 && a < 1);
-    if (this.tween || gliding || jelly || naming || stirs || this.age < ARRIVAL_S || this.trees !== trees || this.fingers.size || Math.abs(this.lean) + Math.abs(this.leaning) > 0.003) this.frame = requestAnimationFrame((t) => this.draw(t));
+    if (this.tween || gliding || jelly || naming || this.age < ARRIVAL_S || this.trees !== trees || this.fingers.size) this.frame = requestAnimationFrame((t) => this.draw(t));
   }
 
   /** Beads hang on springs: to their own place, and along the strings to each other. */
@@ -309,7 +296,6 @@ export class Scene {
   private down(e: PointerEvent): void {
     this.canvas.focus({ preventScroll: true });
     this.fingers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
-    this.idle = 0;
     if (this.fingers.size === 1) {
       this.travelled = 0;
       const key = this.hit(e.offsetX, e.offsetY, e.pointerType !== "mouse");

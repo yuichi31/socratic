@@ -1,10 +1,11 @@
-// Where everything in a skill tree goes. It grows from the ground up: what needs nothing stands on the ground, each
-// skill above what it needs, and the goal at the top. No randomness: the same tree always grows the same way.
+// Where everything in a skill tree goes. It is drawn like a circuit, from the ground up: what needs nothing stands on
+// the ground, each skill a level above what it needs, and the goal at the top. The same tree always looks the same.
 //
 // 1. Rows by level, with a waypoint on every row a long branch passes, so it finds its own lane.
 // 2. The order within a row: each skill near what it is connected to, whichever try crosses least.
 // 3. Places: as close to their neighbours as the labels allow (solved exactly, row by row).
-// 4. Branches: a line of points with a thickness, thicker the more grows out of them, as real ones are.
+// 4. Wires: straight up from a skill, along a track of its own between two levels, and straight up to what it feeds.
+//    The more depends on a skill, the thicker its wires.
 
 import type { TreeSkill } from "../api";
 import { wrap } from "../ui/wrap";
@@ -18,18 +19,15 @@ export interface Bud extends Point {
   w: number;
   r: number;
 }
-export interface Leaf extends Point { turn: number; size: number }
 export interface Branch {
   id: string;
   /** Skill ids; `from` null is the ground. */
   from: string | null;
   to: string;
-  /** The middle, and the outline around it. */
   line: string;
-  shape: string;
-  leaves: Leaf[];
+  width: number;
 }
-export interface Grown { buds: Map<string, Bud>; branches: Branch[]; ground: string; box: { x: number; y: number; w: number; h: number } }
+export interface Grown { buds: Map<string, Bud>; branches: Branch[]; ground: string; levels: number[]; box: { x: number; y: number; w: number; h: number } }
 
 export const DOT = 13, GOAL_DOT = 21, LINE = 20;
 const ROW = 132, STEM = 58;
@@ -39,9 +37,11 @@ const LABEL_GAP = 11;
 const LABEL_CHARS = 15;
 const SWEEPS = 12, SETTLES = 40;
 const MARGIN = 26;
-const STEPS = 26; // points along each stretch of a branch
+const TRACKS = [40, 94] as const; // between two levels, clear of the names on both: where wires may run sideways
+const TRACK_GAP = 9;
+const CUT = 5; // corners are cut, as on a circuit board
 
-/** A number in [0, 1) that belongs to a name: the small irregularities of something that grew. */
+/** A number in [0, 1) that belongs to a name: for small differences that stay the same. */
 export function chance(name: string, n = 0): number {
   let h = 2166136261 ^ n;
   for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
@@ -141,10 +141,10 @@ export function grow(skills: readonly TreeSkill[], measure: (text: string) => nu
     }
   }
 
-  const y = (n: Node) => -n.row * ROW - (n.row === top ? 14 : 0) + (n.row > 0 && n.row < top ? Math.round((chance(n.id) - 0.5) * 34) : 0);
+  const y = (n: Node) => -n.row * ROW - (n.row === top ? 14 : 0);
   for (const n of of.values()) Object.assign(buds.get(n.id)!, { x: Math.round(n.x), y: y(n) });
 
-  // How much grows out of a skill decides how thick it is there.
+  // How much rests on a skill decides how thick its wires are.
   const above = new Map<string, Set<string>>();
   for (const s of [...skills].reverse()) {
     const mine = above.get(s.id) ?? new Set<string>();
@@ -155,18 +155,28 @@ export function grow(skills: readonly TreeSkill[], measure: (text: string) => nu
       above.set(need, theirs);
     }
   }
-  const girth = (id: string) => 2.2 + 1.75 * Math.sqrt(above.get(id)?.size ?? 0);
+  const width = (id: string) => Math.round((1.5 + 0.55 * Math.sqrt(above.get(id)?.size ?? 0)) * 10) / 10;
 
+  // One track per skill between two levels, whatever of it goes on there, so no two skills share a line.
+  const source = new Map<Node, string>([...way.values()].flatMap((path) => path.slice(0, -1).map((n) => [n, path[0].id] as const)));
+  const track = (n: Node): number => {
+    const all = [...new Set(rows[n.row].filter((m) => m.up.length).map((m) => source.get(m) ?? m.id))], at = all.indexOf(source.get(n) ?? n.id);
+    return TRACKS[0] + at * Math.min(TRACK_GAP, (TRACKS[1] - TRACKS[0]) / Math.max(1, all.length - 1));
+  };
   const branches: Branch[] = [];
   for (const [key, path] of way) {
     const [from, to] = [path[0], path[path.length - 1]].map((n) => buds.get(n.id)!);
-    const share = Math.max(1, above.get(from.id) ? skills.filter((s) => s.needs.includes(from.id)).length : 1);
-    const stops: Point[] = [{ x: from.x, y: from.y - from.r * 0.7 }, ...path.slice(1, -1).map((n) => ({ x: n.x, y: y(n) })), { x: to.x, y: to.y + to.r * 0.7 }];
-    branches.push({ id: key, from: from.id, to: to.id, ...limb(key, stops, Math.max(2, girth(from.id) / Math.sqrt(share) + 0.8), Math.max(1.6, girth(to.id) * 0.62)) });
+    const turns: Point[] = [{ x: from.x, y: from.y - from.r }];
+    path.slice(1).forEach((n, i) => {
+      const was = path[i], x0 = i ? was.x : from.x, x1 = n.skill ? to.x : n.x, across = y(was) - track(was);
+      turns.push({ x: x0, y: across }, { x: x1, y: across });
+    });
+    turns.push({ x: to.x, y: to.y + to.r });
+    branches.push({ id: key, from: from.id, to: to.id, line: wire(turns), width: width(from.id) });
   }
   for (const n of rows[0].filter((m) => m.skill)) {
-    const b = buds.get(n.id)!, lean = (chance(n.id, 7) - 0.5) * 26;
-    branches.unshift({ id: `ground ${n.id}`, from: null, to: n.id, ...limb(`ground ${n.id}`, [{ x: b.x + lean, y: STEM + 2 }, { x: b.x, y: b.y + b.r * 0.7 }], girth(n.id) * 1.9, girth(n.id), false) });
+    const b = buds.get(n.id)!;
+    branches.unshift({ id: `ground ${n.id}`, from: null, to: n.id, line: wire([{ x: b.x, y: STEM }, { x: b.x, y: b.y + b.r }]), width: width(n.id) });
   }
 
   const sides = [...buds.values()].map((b) => (b.y === Math.min(...[...buds.values()].map((o) => o.y)) ? [b.x - b.w / 2, b.x + b.w / 2] : b.side < 0 ? [b.x - b.r - b.w, b.x + b.r] : [b.x - b.r, b.x + b.r + b.w]));
@@ -174,47 +184,20 @@ export function grow(skills: readonly TreeSkill[], measure: (text: string) => nu
   const x0 = Math.min(...[...sides, ...lanes].map((s) => s[0])) - MARGIN, x1 = Math.max(...[...sides, ...lanes].map((s) => s[1])) + MARGIN;
   const goal = [...buds.values()].reduce((a, b) => (b.y < a.y ? b : a));
   const y0 = goal.y - goal.r * 2.1 - goal.lines.length * LINE * 1.25 - MARGIN;
-  return { buds, branches, ground: soil(x0 + 12, x1 - 12), box: { x: x0, y: y0, w: x1 - x0, h: STEM + 26 - y0 } };
+  return { buds, branches, ground: `M${f(x0 + 12)} ${STEM}H${f(x1 - 12)}`, levels: rows.map((row) => y(row[0])), box: { x: x0, y: y0, w: x1 - x0, h: STEM + 26 - y0 } };
 }
 
 const f = (n: number) => n.toFixed(1);
 
-/** A branch through some points, straight up at each of them, thinning from `w0` to `w1`. */
-function limb(name: string, stops: readonly Point[], w0: number, w1: number, leafy = true): Pick<Branch, "line" | "shape" | "leaves"> {
-  const pts: (Point & { nx: number; ny: number })[] = [];
-  let line = `M${f(stops[0].x)} ${f(stops[0].y)}`, length = 0;
-  for (let i = 1; i < stops.length; i++) {
-    const a = stops[i - 1], d = stops[i], reach = (a.y - d.y) * 0.5, sway = (chance(name, i) - 0.5) * 14;
-    const b = { x: a.x + sway, y: a.y - reach }, c = { x: d.x - sway * 0.6, y: d.y + reach };
-    line += `C${f(b.x)} ${f(b.y)} ${f(c.x)} ${f(c.y)} ${f(d.x)} ${f(d.y)}`;
-    for (let k = i === 1 ? 0 : 1; k <= STEPS; k++) {
-      const t = k / STEPS, u = 1 - t;
-      const x = u ** 3 * a.x + 3 * u * u * t * b.x + 3 * u * t * t * c.x + t ** 3 * d.x, py = u ** 3 * a.y + 3 * u * u * t * b.y + 3 * u * t * t * c.y + t ** 3 * d.y;
-      const dx = 3 * u * u * (b.x - a.x) + 6 * u * t * (c.x - b.x) + 3 * t * t * (d.x - c.x), dy = 3 * u * u * (b.y - a.y) + 6 * u * t * (c.y - b.y) + 3 * t * t * (d.y - c.y);
-      const n = Math.hypot(dx, dy) || 1, was = pts[pts.length - 1];
-      if (was) length += Math.hypot(x - was.x, py - was.y);
-      pts.push({ x, y: py, nx: -dy / n, ny: dx / n });
-    }
+/** Straight stretches with the corners cut. */
+function wire(turns: readonly Point[]): string {
+  const at = turns.filter((p, i) => !i || Math.abs(p.x - turns[i - 1].x) > 0.5 || Math.abs(p.y - turns[i - 1].y) > 0.5);
+  let line = `M${f(at[0].x)} ${f(at[0].y)}`;
+  for (let i = 1; i < at.length - 1; i++) {
+    const [a, b, c] = [at[i - 1], at[i], at[i + 1]];
+    const toward = (p: Point) => { const d = Math.hypot(p.x - b.x, p.y - b.y), cut = Math.min(CUT, d / 2) / d; return `${f(b.x + (p.x - b.x) * cut)} ${f(b.y + (p.y - b.y) * cut)}`; };
+    line += `L${toward(a)}L${toward(c)}`;
   }
-  const wide = (i: number) => (w0 + (w1 - w0) * (i / (pts.length - 1)) ** (leafy ? 0.8 : 0.42)) / 2;
-  const edge = (s: 1 | -1) => pts.map((p, i) => `${f(p.x + s * p.nx * wide(i))} ${f(p.y + s * p.ny * wide(i))}`);
-  const leaves: Leaf[] = [];
-  const count = leafy ? Math.min(7, Math.max(3, Math.round(length / 42))) : 0;
-  for (let i = 0; i < count; i++) {
-    const at = Math.round((0.17 + (0.64 * (i + 0.3 + chance(name, 20 + i) * 0.5)) / count) * (pts.length - 1)), p = pts[at], s = (i + (chance(name, 3) > 0.5 ? 1 : 0)) % 2 ? 1 : -1;
-    leaves.push({ x: p.x + s * p.nx * wide(at), y: p.y + s * p.ny * wide(at), size: 0.95 + chance(name, 40 + i) * 0.55,
-                  turn: (Math.atan2(s * p.ny, s * p.nx) * 180) / Math.PI - s * (22 + chance(name, 30 + i) * 26) });
-  }
-  return { line, shape: `M${edge(1).join("L")}L${edge(-1).reverse().join("L")}Z`, leaves };
-}
-
-/** The ground: one line of a pen, not quite straight. */
-function soil(x0: number, x1: number): string {
-  const steps = Math.max(4, Math.round((x1 - x0) / 120));
-  let d = `M${f(x0)} ${f(STEM + 3)}`;
-  for (let i = 1; i <= steps; i++) {
-    const x = x0 + ((x1 - x0) * i) / steps, w = (x1 - x0) / steps;
-    d += `S${f(x - w * 0.45)} ${f(STEM + (chance("soil", i) - 0.5) * 7)} ${f(x)} ${f(STEM + (chance("soil", i + 50) - 0.5) * 5)}`;
-  }
-  return d;
+  const end = at[at.length - 1];
+  return `${line}L${f(end.x)} ${f(end.y)}`;
 }

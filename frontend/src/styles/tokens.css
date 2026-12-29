@@ -1,119 +1,139 @@
-/* Design tokens. Two inks on paper: the tutor's words are set in a book face, the student's in their own
-   ink colour. One highlighter, used for a single thing: the question that is open right now. */
+/* Design tokens for the utilitarian look.
+ *
+ * One line is the unit (--line): every row, bar and gap is a line or a simple part of one. Things are separated by
+ * hairlines, not by cards and shadows. There is one signal colour, and it is only ever a fill or a mark with dark
+ * text on it, never the colour of words. That is what lets the student pick any colour, in light and in dark.
+ *
+ * What the student can change arrives as data attributes on :root (settings/look.ts):
+ *   theme, black, tone, contrast, corners, spacing, letters, reading, size, motion; the signal arrives as --signal.
+ */
 
 :root {
-  --desk: color-mix(in oklab, var(--pen) 4.5%, #eceef1); /* behind slides: takes a little of the student's ink */
-  --page: color-mix(in oklab, var(--pen) 2%, #f6f7f9); /* app background */
-  --paper: #ffffff; /* reading surfaces, sheets, controls */
-  --ink: #15181e;
-  --ink-2: #4c5361;
-  --ink-3: #687080;
-  --rule: #dcdfe6;
-  --rule-strong: #b9bfcb;
-  --hover: rgba(21, 24, 30, 0.055);
-  --press: rgba(21, 24, 30, 0.1);
+  /* Greys are made from a tone (hue and a little chroma) and a contrast. */
+  --tone-h: 255; --tone-c: 0;
+  --l-desk: 0.925; --l-page: 0.955; --l-paper: 0.985; --l-ink: 0.19; --l-ink-2: 0.4; --l-ink-3: 0.5; --l-rule: 0.83; --l-rule-2: 0.62; --l-edge: 0.35;
+  --desk: oklch(var(--l-desk) var(--tone-c) var(--tone-h)); /* behind slides, maps and trees */
+  --page: oklch(var(--l-page) var(--tone-c) var(--tone-h));
+  --paper: oklch(var(--l-paper) calc(var(--tone-c) * 0.5) var(--tone-h)); /* controls, sheets */
+  --ink: oklch(var(--l-ink) calc(var(--tone-c) * 0.8) var(--tone-h));
+  --ink-2: oklch(var(--l-ink-2) var(--tone-c) var(--tone-h));
+  --ink-3: oklch(var(--l-ink-3) var(--tone-c) var(--tone-h));
+  --rule: oklch(var(--l-rule) var(--tone-c) var(--tone-h)); /* between rows */
+  --rule-strong: oklch(var(--l-rule-2) var(--tone-c) var(--tone-h)); /* round controls */
+  --edge: oklch(var(--l-edge) var(--tone-c) var(--tone-h)); /* between the parts of a screen, and round what wants an answer */
+  --hover: color-mix(in oklab, var(--ink) 7%, transparent);
+  --press: color-mix(in oklab, var(--ink) 13%, transparent);
+  --shade: #000;
 
-  --pen: #2a45cc;
-  --pen-wash: #e8ecfc;
-  --on-pen: #ffffff;
+  --signal: #ffb224;
+  --on-signal: #0c0d0f;
+  --signal-wash: color-mix(in oklab, var(--signal) 26%, var(--page));
+  --focus: var(--ink);
 
-  --mark: #ffe45c;
-  --on-mark: #15181e;
-  --marker-ink: var(--mark);
+  /* What things are called elsewhere in the app. */
+  --pen: var(--ink);
+  --pen-wash: var(--signal-wash);
+  --on-pen: var(--page);
+  --mark: var(--signal);
+  --on-mark: var(--on-signal);
+  --marker-ink: var(--signal);
 
-  --right: #17704a;
-  --right-wash: #e3f3ea;
-  --partly: #8a5a00;
-  --partly-wash: #fbf0d6;
-  --wrong: #b3302a;
-  --wrong-wash: #fbe9e7;
+  --right: #0a6b43; --right-fill: #5fd39a; --right-wash: color-mix(in oklab, var(--right-fill) 24%, var(--page));
+  --partly: #7d4f00; --partly-fill: #f3b54a; --partly-wash: color-mix(in oklab, var(--partly-fill) 26%, var(--page));
+  --wrong: #a92018; --wrong-fill: #ff8a7a; --wrong-wash: color-mix(in oklab, var(--wrong-fill) 24%, var(--page));
 
-  /* Folders. Paper colours, not inks: the inks already say how well something is known. */
-  --folder-0: #4d78d6; --folder-1: #c98b2f; --folder-2: #4f9a77; --folder-3: #c2618f; --folder-4: #7d64c4; --folder-5: #bb5f45;
+  --folder-0: #3f7fe0; --folder-1: #d89a1e; --folder-2: #2fa06b; --folder-3: #d6578f; --folder-4: #8a63d8; --folder-5: #d2623a;
 
-  /* Light falls from above: a hard edge where things touch, a wide soft one where they float. */
-  --shade: color-mix(in oklab, var(--pen) 35%, #0c0e14);
-  --rest: 0 0 0 1px color-mix(in oklab, var(--shade) 9%, transparent), 0 1px 1px color-mix(in oklab, var(--shade) 5%, transparent);
-  --lift: 0 0 0 1px color-mix(in oklab, var(--shade) 10%, transparent), 0 2px 4px color-mix(in oklab, var(--shade) 5%, transparent), 0 10px 24px -6px color-mix(in oklab, var(--shade) 16%, transparent);
-  --float: 0 0 0 1px color-mix(in oklab, var(--shade) 9%, transparent), 0 2px 6px color-mix(in oklab, var(--shade) 6%, transparent), 0 24px 56px -12px color-mix(in oklab, var(--shade) 28%, transparent);
-  --slide-shadow: 0 0 0 1px color-mix(in oklab, var(--shade) 7%, transparent), 0 2px 3px color-mix(in oklab, var(--shade) 7%, transparent), 0 12px 22px -8px color-mix(in oklab, var(--shade) 16%, transparent), 0 36px 60px -24px color-mix(in oklab, var(--shade) 26%, transparent);
+  /* Nothing hovers: what is on top of something else has an edge and covers it. */
+  --rest: 0 0 0 1px var(--rule-strong);
+  --lift: 0 0 0 1px var(--edge);
+  --float: 0 0 0 1px var(--edge), 0 12px 32px -12px color-mix(in oklab, var(--shade) 30%, transparent);
+  --slide-shadow: 0 0 0 1px var(--rule-strong);
 
-  --sans: "Schibsted Grotesk Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
-  /* Three voices: the tutor (serif), the student (sans, in ink), and stage directions (serif italic). */
-  --serif: "Literata Variable", Georgia, "Times New Roman", serif;
-  --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
-  --reading: var(--serif);
-  --reading-size: 1.0938rem;
-  --aside: italic 400 0.9375em/1.4 var(--serif);
+  /* One typeface that goes from sans to mono. --m is where it stands: words at --m-words, figures at --m-figures. */
+  --face: "Recursive Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --m-words: 0; --m-figures: 1; --m: var(--m-words);
+  --sans: var(--face);
+  --serif: var(--face);
+  --mono: "Recursive Variable", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --reading: var(--face);
+  --reading-size: 1rem;
+  --aside: 400 0.875em/1.45 var(--sans);
 
-  --r-control: 8px;
-  --r-surface: 16px;
+  /* Spacing */
+  --line: 1.5rem;
+  --bar: 2.5rem;
+  --row: 2.25rem;
+  --pad: 1rem;
+  --gutter: 3.5rem;
 
-  /* Motion. Unhurried: things ease in over most of a second and settle, and only a touch answers at once. */
-  --ease: cubic-bezier(0.22, 1, 0.36, 1); /* arriving */
-  --ease-travel: cubic-bezier(0.62, 0.02, 0.12, 1); /* going from one place to another */
-  --ease-leave: cubic-bezier(0.4, 0, 0.7, 0.2);
-  --spring: linear(0, 0.012, 0.05 3%, 0.2 7%, 0.72 18%, 0.92 24%, 1.035 32%, 1.06 38%, 1.05 45%, 1.012 60%, 0.997 72%, 1);
-  --t-touch: 0.24s;
-  --t-small: 0.42s;
-  --t-enter: 0.7s;
-  --t-travel: 0.85s;
-  --t-leave: 0.32s;
+  --r-control: 0px;
+  --r-surface: 0px;
+  --r-tick: 0px;
+
+  /* Motion. Quick: a change is shown, not performed. */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-travel: cubic-bezier(0.5, 0, 0.1, 1);
+  --ease-leave: cubic-bezier(0.4, 0, 0.8, 0.4);
+  --spring: var(--ease);
+  --t-touch: 0.06s;
+  --t-small: 0.12s;
+  --t-enter: 0.18s;
+  --t-travel: 0.28s;
+  --t-leave: 0.12s;
+  --reach: 0.35rem; /* how far things move when they arrive */
 
   color-scheme: light;
 }
 
-:root[data-ink="green"] { --pen: #1a6848; --pen-wash: #e2f1ea; }
-:root[data-ink="plum"] { --pen: #8a2f73; --pen-wash: #f8e8f4; }
-:root[data-ink="graphite"] { --pen: #353c4a; --pen-wash: #e6e8ed; }
-
 :root[data-theme="dark"] {
-  --shade: #04050a;
-  --desk: color-mix(in oklab, var(--pen) 4%, #0f1116);
-  --page: color-mix(in oklab, var(--pen) 2%, #14171c);
-  --paper: #1c2028;
-  --ink: #e9ebf1;
-  --ink-2: #b2b8c6;
-  --ink-3: #8d95a6;
-  --rule: #2f3541;
-  --rule-strong: #4c5464;
-  --hover: rgba(233, 235, 241, 0.07);
-  --press: rgba(233, 235, 241, 0.13);
-
-  --pen: #a7b6ff;
-  --pen-wash: #262d4a;
-  --on-pen: #12151c;
-
-  --mark: #f0d44e;
-  --marker-ink: color-mix(in oklab, var(--mark) 30%, transparent); /* light text stays readable on it */
-  --on-mark: #15181e;
-
-  --right: #7dd3a8;
-  --right-wash: #1b3328;
-  --partly: #e8bf6a;
-  --partly-wash: #37301c;
-  --wrong: #ff9d94;
-  --wrong-wash: #3d2423;
-
-  --folder-0: #7ea0f0; --folder-1: #dba95a; --folder-2: #74bd9b; --folder-3: #df8db3; --folder-4: #a490e6; --folder-5: #dd8a71;
-
-  --rest: 0 0 0 1px var(--rule);
-  --lift: 0 0 0 1px var(--rule-strong), 0 10px 24px -6px rgba(0, 0, 0, 0.6);
-  --float: 0 0 0 1px var(--rule), 0 2px 6px rgba(0, 0, 0, 0.4), 0 28px 60px -12px rgba(0, 0, 0, 0.75);
-  --slide-shadow: 0 2px 4px rgba(0, 0, 0, 0.5), 0 30px 60px -20px rgba(0, 0, 0, 0.7);
+  --l-desk: 0.165; --l-page: 0.205; --l-paper: 0.24; --l-ink: 0.94; --l-ink-2: 0.77; --l-ink-3: 0.66; --l-rule: 0.32; --l-rule-2: 0.46; --l-edge: 0.56;
+  --signal-wash: color-mix(in oklab, var(--signal) 20%, var(--page));
+  --right: #6fdca6; --partly: #f5c469; --wrong: #ff9d8f;
+  --right-wash: color-mix(in oklab, var(--right-fill) 17%, var(--page));
+  --partly-wash: color-mix(in oklab, var(--partly-fill) 17%, var(--page));
+  --wrong-wash: color-mix(in oklab, var(--wrong-fill) 18%, var(--page));
+  --folder-0: #74a5f5; --folder-1: #e9b44c; --folder-2: #5cc391; --folder-3: #ee86b2; --folder-4: #ab8df0; --folder-5: #ee8c68;
+  --float: 0 0 0 1px var(--edge), 0 16px 40px -8px rgba(0, 0, 0, 0.7);
   color-scheme: dark;
 }
+:root[data-theme="dark"][data-black] { --l-desk: 0; --l-page: 0; --l-paper: 0.14; --l-rule: 0.27; --l-rule-2: 0.42; }
 
-:root[data-theme="dark"][data-ink="green"] { --pen: #86d4ae; --pen-wash: #1d352b; }
-:root[data-theme="dark"][data-ink="plum"] { --pen: #eaa6db; --pen-wash: #3d2438; }
-:root[data-theme="dark"][data-ink="graphite"] { --pen: #c3cad9; --pen-wash: #2b313d; }
+:root[data-tone="cool"] { --tone-h: 250; --tone-c: 0.013; }
+:root[data-tone="warm"] { --tone-h: 75; --tone-c: 0.013; }
+:root[data-tone="green"] { --tone-h: 150; --tone-c: 0.013; }
+:root[data-theme="dark"][data-tone]:not([data-tone="neutral"]) { --tone-c: 0.016; }
 
-:root[data-reading="sans"], :root[data-reading="legible"] { --aside: 400 0.9375em/1.4 var(--sans); }
-:root[data-reading="sans"] { --reading: var(--sans); }
-:root[data-reading="legible"] {
-  --reading: "Atkinson Hyperlegible Next Variable", var(--sans);
-  --sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+:root[data-contrast="soft"] { --l-ink: 0.3; --l-ink-2: 0.44; --l-ink-3: 0.515; --l-rule: 0.87; --l-rule-2: 0.7; --l-edge: 0.6; }
+:root[data-contrast="high"] { --l-page: 1; --l-paper: 1; --l-desk: 0.95; --l-ink: 0; --l-ink-2: 0.3; --l-ink-3: 0.38; --l-rule: 0.6; --l-rule-2: 0.3; --l-edge: 0; }
+:root[data-theme="dark"][data-contrast="soft"] { --l-ink: 0.86; --l-ink-2: 0.73; --l-ink-3: 0.65; --l-rule: 0.285; --l-rule-2: 0.38; --l-edge: 0.44; }
+:root[data-theme="dark"][data-contrast="high"] { --l-page: 0.16; --l-paper: 0.19; --l-desk: 0.12; --l-ink: 1; --l-ink-2: 0.88; --l-ink-3: 0.79; --l-rule: 0.45; --l-rule-2: 0.68; --l-edge: 0.9; }
+:root[data-theme="dark"][data-contrast="high"][data-black] { --l-desk: 0; --l-page: 0; --l-paper: 0.12; }
+
+:root[data-corners="soft"] { --r-control: 4px; --r-surface: 6px; --r-tick: 2px; }
+:root[data-corners="round"] { --r-control: 9px; --r-surface: 14px; --r-tick: 4px; }
+
+:root[data-spacing="compact"] { --line: 1.25rem; --bar: 2.125rem; --row: 1.875rem; --pad: 0.75rem; }
+:root[data-spacing="roomy"] { --line: 1.75rem; --bar: 3rem; --row: 2.75rem; --pad: 1.375rem; --gutter: 4rem; }
+
+:root[data-letters="sans"] { --m-figures: 0; }
+:root[data-letters="half"] { --m-words: 0.5; }
+:root[data-letters="mono"] { --m-words: 1; }
+
+:root[data-reading="serif"] { --reading: "Literata Variable", Georgia, serif; }
+:root[data-reading="legible"] { --reading: "Atkinson Hyperlegible Next Variable", var(--face); --face: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif; }
+:root[data-size="s"] { --reading-size: 0.9375rem; }
+:root[data-size="l"] { --reading-size: 1.125rem; }
+:root[data-size="xl"] { --reading-size: 1.3125rem; }
+
+:root[data-motion="slow"] {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-travel: cubic-bezier(0.62, 0.02, 0.12, 1);
+  --t-touch: 0.16s; --t-small: 0.32s; --t-enter: 0.55s; --t-travel: 0.75s; --t-leave: 0.28s; --reach: 0.9rem;
 }
-:root[data-size="s"] { --reading-size: 1rem; }
-:root[data-size="l"] { --reading-size: 1.2188rem; }
-:root[data-size="xl"] { --reading-size: 1.4063rem; }
+
+/* Fingers need more room than a pointer. */
+@media (pointer: coarse) {
+  :root { --bar: 3rem; --row: 2.75rem; }
+  :root[data-spacing="compact"] { --bar: 2.75rem; --row: 2.5rem; }
+  :root[data-spacing="roomy"] { --bar: 3.25rem; --row: 3rem; }
+}

@@ -1,14 +1,15 @@
 // Everything the student has met, on one map: topics as islands, their ideas as beads that fill up as they are mastered,
 // and the skill trees that grow out of them. Beside it one panel at a time, for whatever was touched.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Folder, type Health, type Knowledge, type KnowledgeMapData, type MapConcept, type MapLink, type SkillTreeData } from "../api";
-import { IconArrowLeft, IconArrowUpRight, IconPlus, IconSearch, IconX } from "../components/Icons";
+import { IconArrowUpRight, IconPlus, IconSearch, IconX } from "../components/Icons";
 import { NewTopic, type Start } from "../home/Begin";
 import { useSettings } from "../settings/SettingsContext";
 import { ago, plural, topicTitle } from "../study/text";
 import { skillsHad } from "../tree/Drawing";
 import { SkillActions, SkillPanel, type Arrival, type SkillAct } from "../tree/SkillPanel";
+import { StatusBar, useKeys } from "../ui/StatusBar";
 import { Dot, TIER } from "./Dot";
 import { Landscape } from "./Landscape";
 
@@ -80,10 +81,13 @@ export function KnowledgeMap({ at, health, onLeave, onLook, onOpen, onTree, onSt
     setPicked(key);
     if (key) setGo((g) => ({ key, n: (g?.n ?? 0) + 1 }));
   }, []);
+  const back = () => (picked ? setPicked(null) : only ? setOnly(null) : onLeave());
+  const searchBox = useRef<HTMLInputElement>(null), find = () => searchBox.current?.focus();
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !asking && (picked ? setPicked(null) : only ? setOnly(null) : onLeave());
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !asking && back();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- what `back` depends on
   }, [picked, only, asking, onLeave]);
 
   // Arriving from a lesson, a tree or a folder: straight to what was asked for, once it is there.
@@ -134,15 +138,16 @@ export function KnowledgeMap({ at, health, onLeave, onLook, onOpen, onTree, onSt
     canAsk, open: onOpen, learn: (s) => onStart({ kind: "lecture", topic: { prompt: "", notes: "", title: s.name, skill: { tree_id: of.tree_id, skill_id: s.id } } }), test: (s) => onTree(of.tree_id, s.id, "test"), practise: () => onTree(of.tree_id, undefined, "practise"),
     pick: (id) => pick(`${of.tree_id}/${id}`), idea: pick, changed: (t) => setTrees((all) => all?.map((x) => (x.tree_id === t.tree_id ? t : x)) ?? null),
   });
+  useKeys({ "/": find, n: () => canAsk && onNew() });
   const empty = map !== null && map.concepts.length === 0 && shown.length === 0;
   return (
     <div className="map-screen">
       <header className="study-head">
-        <button type="button" className="icon-btn" aria-label="Back to your topics" title="Back" onClick={onLeave}><IconArrowLeft size={18} /></button>
+        <nav className="crumbs" aria-label="Where you are"><span><button type="button" aria-label="Socratic: back to your topics" title="Back to your topics" onClick={onLeave}>Socratic</button></span></nav>
         <h1 className="map-title">What you know</h1>
         {looking && <span className="study-status"><span className="spinner" /><span>Looking for connections</span></span>}
         <span className="spacer" />
-        {map && !empty && <label className="search"><IconSearch size={16} /><input type="search" value={query} placeholder="Find an idea" aria-label="Find an idea" onChange={(e) => setQuery(e.target.value)} /></label>}
+        {map && !empty && <label className="search"><IconSearch size={16} /><input ref={searchBox} type="search" value={query} placeholder="Find an idea" aria-label="Find an idea" onChange={(e) => setQuery(e.target.value)} /></label>}
         {canAsk && <button type="button" className="btn" aria-label="New" onClick={() => onNew()}><IconPlus size={16} /> <span className="roomy">New</span></button>}
       </header>
       <main>
@@ -163,6 +168,9 @@ export function KnowledgeMap({ at, health, onLeave, onLook, onOpen, onTree, onSt
             </>
           )}
       </main>
+      <StatusBar keys={[map !== null && !empty && { keys: "/", label: "Find", run: find }, canAsk && { keys: "N", label: "New", run: () => onNew() }, { keys: "Esc", label: picked || only ? "Back to all of it" : "Your topics", run: back }]}>
+        {map ? `${plural(map.concepts.length, "idea")} in ${plural(map.topics.length, "topic")}` : "Reading your topics"}
+      </StatusBar>
       {asking && <NewTopic about={asking.about} folders={folders} folderId={only} onStart={onStart} onClose={() => setAsking(null)} />}
     </div>
   );

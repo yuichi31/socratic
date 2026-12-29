@@ -27,7 +27,7 @@ export function Landscape({ map, trees, folders, picked, lit, onPick, go }: {
   const [fonts, setFonts] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
-  useEffect(() => void Promise.all([document.fonts.load(NAME_FONT), document.fonts.load('italic 520 20px "Literata Variable"')]).finally(() => setFonts(true)), []);
+  useEffect(() => void document.fonts.load(NAME_FONT).finally(() => setFonts(true)), []);
 
   const heard = useRef({ onPick });
   heard.current = { onPick };

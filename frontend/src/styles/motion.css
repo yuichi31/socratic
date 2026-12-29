@@ -1,153 +1,98 @@
-/* How things arrive, leave and travel. Loaded last. Timings and curves are in tokens.css; the parts CSS
-   can't do alone (one-shot screen changes, copies that leave, gliding scroll) are in ui/motion.ts. */
+/* How things arrive, leave and travel. Loaded last. Timings and curves are in tokens.css; the parts CSS can't do
+   alone (one-shot screen changes, copies that leave, gliding scroll) are in ui/motion.ts. Short on purpose: motion
+   says where something came from, and is over before it is in the way. */
 
 @keyframes appear { from { opacity: 0; } }
 @keyframes vanish { to { opacity: 0; } }
-@keyframes rise { from { opacity: 0; transform: translateY(1.1rem); } }
-@keyframes settle { from { opacity: 0; transform: translateY(1.4rem) scale(0.975); } }
-@keyframes sink { to { opacity: 0; transform: translateY(0.6rem) scale(0.985); } }
+@keyframes rise { from { opacity: 0; transform: translateY(var(--reach)); } }
 @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes sweep { from { clip-path: inset(-10% 100% -10% -2%); } to { clip-path: inset(-10% -2% -10% -2%); } }
-@keyframes spin { to { transform: rotate(1turn); } }
-@keyframes breathe { 50% { opacity: 0.3; transform: scale(0.82); } }
+@keyframes sweep { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes fill { from { transform: translateY(100%); } 70%, to { transform: none; } }
+@keyframes step-on { 0%, 30% { opacity: 1; } 34%, 100% { opacity: 0.15; } }
 
-/* --- Words, marker, pen --- */
-.ink-in { animation: appear 0.6s cubic-bezier(0.3, 0, 0.3, 1) backwards; }
-.stroke { animation: sweep var(--for) cubic-bezier(0.45, 0.05, 0.4, 1) var(--at) backwards; }
+/* --- Words, the signal, marks --- */
+.ink-in { animation: appear 0.16s linear backwards; }
+.stroke { animation: sweep 0.16s linear var(--at) backwards; }
 .marker.drawn .stroke { animation: none; }
-.marker { transition: opacity 0.85s ease; }
+.marker { transition: opacity var(--t-small); }
 .marker.dry { opacity: 0; }
-.pen-mark path, .pen-ring path { stroke-dasharray: 1; animation: draw 0.5s cubic-bezier(0.5, 0, 0.3, 1) backwards; }
-.pen-ring path { animation-duration: 0.6s; }
-.outcome .pen-mark path { animation-delay: 0.35s; animation-duration: 0.6s; }
+.pen-mark path { stroke-dasharray: 1; animation: draw 0.2s linear backwards; }
 
 /* --- The thread --- */
-.say.student { animation: rise var(--t-enter) var(--ease) backwards; }
-.thinking { animation: appear var(--t-enter) 0.25s backwards; }
-.thinking i { animation: breathe 1.7s ease-in-out infinite; }
-.thinking i:nth-child(2) { animation-delay: 0.22s; } .thinking i:nth-child(3) { animation-delay: 0.44s; }
-.question-actions { animation: rise var(--t-enter) var(--ease) 0.9s backwards; }
-.begin > *, .caption > .starters, .thread-slide > .starters { animation: rise var(--t-enter) var(--ease) 0.15s backwards; }
-.begin > * + * { animation-delay: 0.3s; }
+.entry { animation: appear var(--t-enter) backwards; }
+.thinking { animation: appear var(--t-enter) 0.1s backwards; }
+.question-actions { animation: appear var(--t-enter) 0.35s backwards; }
 .cap-question { animation: appear var(--t-small); }
-.slide-marker { animation: appear var(--t-enter); }
-.diagram, .past-slide { animation: rise var(--t-enter) var(--ease) backwards; }
 
 /* --- Quiz cards --- */
-.quiz { animation: settle 0.9s var(--ease) 0.2s backwards; }
-.quiz-prompt { animation: appear var(--t-enter) 0.25s backwards; }
-.quiz:not(.done) .quiz-option { animation: rise var(--t-enter) var(--ease) backwards; }
-.quiz:not(.done) .quiz-option:nth-child(1) { animation-delay: 0.42s; } .quiz:not(.done) .quiz-option:nth-child(2) { animation-delay: 0.5s; }
-.quiz:not(.done) .quiz-option:nth-child(3) { animation-delay: 0.58s; } .quiz:not(.done) .quiz-option:nth-child(n + 4) { animation-delay: 0.66s; }
-.quiz-why { animation: appear var(--t-enter) 0.45s backwards; }
-.quiz-verdict { animation: rise var(--t-enter) var(--ease) 0.55s backwards; }
-.quiz-option.wrong .pen-mark path { animation-delay: 0.1s; } .quiz-option.right .pen-mark path { animation-delay: 0.4s; }
+.quiz { animation: rise var(--t-enter) var(--ease) backwards; }
+.quiz-why, .quiz-verdict { animation: appear var(--t-enter) 0.1s backwards; }
 
-/* --- Slides: the new one is drawn over the old one, in the direction of travel --- */
+/* --- Slides: the new one wipes over the old one, in the direction of travel --- */
 .slide-img { position: relative; z-index: 1; }
-.live-slide.leaving { z-index: 1; animation: hold 0.95s forwards; }
-.live-slide.forward:not(.leaving) { animation: drawn-on 0.95s cubic-bezier(0.4, 0.05, 0.2, 1); }
-.live-slide.back:not(.leaving) { animation: drawn-back 0.95s cubic-bezier(0.4, 0.05, 0.2, 1); }
-.slide-img.leaving { position: absolute; inset: 0; z-index: 0; animation: hold 0.95s forwards; }
-.slide-img.forward:not(.leaving) { animation: drawn-on 0.95s cubic-bezier(0.4, 0.05, 0.2, 1); }
-.slide-img.back:not(.leaving) { animation: drawn-back 0.95s cubic-bezier(0.4, 0.05, 0.2, 1); }
+.live-slide.leaving { z-index: 1; animation: hold var(--t-travel) forwards; }
+.live-slide.forward:not(.leaving), .slide-img.forward:not(.leaving) { animation: wipe-on var(--t-travel) var(--ease-travel); }
+.live-slide.back:not(.leaving), .slide-img.back:not(.leaving) { animation: wipe-back var(--t-travel) var(--ease-travel); }
+.slide-img.leaving { position: absolute; inset: 0; z-index: 0; animation: hold var(--t-travel) forwards; }
 @keyframes hold { to { opacity: 0.99; } }
-@keyframes drawn-on {
-  from { mask: linear-gradient(100deg, #000 40%, transparent 60%) 100% 0 / 300% 100%; }
-  to { mask: linear-gradient(100deg, #000 40%, transparent 60%) 0% 0 / 300% 100%; }
-}
-@keyframes drawn-back {
-  from { mask: linear-gradient(260deg, #000 40%, transparent 60%) 0% 0 / 300% 100%; }
-  to { mask: linear-gradient(260deg, #000 40%, transparent 60%) 100% 0 / 300% 100%; }
-}
-.prof-ann-stroke { stroke-dasharray: 1; animation: draw 0.95s cubic-bezier(0.5, 0, 0.25, 1) 0.15s backwards; }
-line.prof-ann-stroke { animation: draw 0.7s cubic-bezier(0.5, 0, 0.25, 1) 0.15s backwards, arrowhead 0.85s; }
+@keyframes wipe-on { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
+@keyframes wipe-back { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+.prof-ann-stroke { stroke-dasharray: 1; animation: draw 0.4s cubic-bezier(0.5, 0, 0.25, 1) backwards; }
+line.prof-ann-stroke { animation: draw 0.3s cubic-bezier(0.5, 0, 0.25, 1) backwards, arrowhead 0.35s; }
 @keyframes arrowhead { 0%, 88% { marker-end: none; } }
-.prof-ann-highlight { transform-box: fill-box; transform-origin: left; animation: stretch 0.9s cubic-bezier(0.5, 0, 0.25, 1) 0.15s backwards; }
+.prof-ann-highlight { transform-box: fill-box; transform-origin: left; animation: stretch 0.3s linear backwards; }
 @keyframes stretch { from { transform: scaleX(0); } }
-.prof-ann-spotlight { animation: glow 2.6s ease-in-out infinite; }
-@keyframes glow { 50% { opacity: 0.35; } }
-.prof-ann-label { animation: label 0.6s var(--ease) 0.7s backwards; }
-@keyframes label { from { opacity: 0; translate: 0 0.5rem; } }
+.prof-ann-spotlight { animation: glow 1.6s steps(2, jump-none) infinite; }
+@keyframes glow { 50% { opacity: 0.45; } }
+.prof-ann-label { animation: appear 0.2s 0.25s backwards; }
 
-/* --- Panels, dialogs, menus, notices: arrive slowly, leave quicker, never blink out --- */
+/* --- Panels, dialogs, menus, notices: never blink out --- */
 .leaving * { animation: none; } /* only the whole of it moves */
 .sheet { animation: sheet-in var(--t-travel) var(--ease); }
-.sheet.leaving { animation: sheet-out 0.5s cubic-bezier(0.5, 0, 0.75, 0.3) forwards; }
-@keyframes sheet-in { from { transform: translateX(calc(100% + 2rem)); } }
-@keyframes sheet-out { to { transform: translateX(calc(100% + 2rem)); } }
+.sheet.leaving { animation: sheet-out var(--t-enter) var(--ease-leave) forwards; }
+@keyframes sheet-in { from { transform: translateX(100%); } }
+@keyframes sheet-out { to { transform: translateX(100%); } }
 .sheet.taking-over { animation: none; }
-.sheet:not(.leaving) .sheet-body { animation: rise var(--t-enter) var(--ease) 0.16s backwards; }
-.sheet.taking-over .sheet-body, .sheet.taking-over .sheet-head h2 { animation: rise var(--t-enter) var(--ease) backwards; }
+.sheet.taking-over .sheet-body { animation: appear var(--t-enter) backwards; }
 .scrim { animation: appear var(--t-small); }
-.scrim > * { animation: settle var(--t-enter) var(--ease) backwards; }
+.scrim > * { animation: rise var(--t-enter) var(--ease) backwards; }
 .scrim.leaving { animation: vanish var(--t-leave) ease-in forwards; pointer-events: none; }
-.scrim.leaving > * { animation: sink var(--t-leave) ease-in forwards; }
-.menu { animation: unfold var(--t-small) var(--ease); }
-.menu.down.start { transform-origin: top left; } .menu.down.end { transform-origin: top right; }
-.menu.up.start { transform-origin: bottom left; } .menu.up.end { transform-origin: bottom right; }
-.menu.leaving { animation: fold 0.2s ease-in forwards; }
-@keyframes unfold { from { opacity: 0; transform: scale(0.94) translateY(-0.4rem); } }
-@keyframes fold { to { opacity: 0; transform: scale(0.97); } }
-.study-chapter { animation: appear 0.8s; }
-.to-end, .stage-note { animation: settle var(--t-enter) var(--ease); }
+.menu { animation: appear var(--t-touch); }
+.menu.leaving { animation: vanish var(--t-touch) forwards; }
+.to-end, .stage-note, .key-notice, .review-back, .study-chapter { animation: appear var(--t-enter); }
 .toast { animation: lower var(--t-enter) var(--ease); }
-@keyframes lower { from { opacity: 0; transform: translateY(-1.4rem) scale(0.975); } }
-.toast.leaving { animation: lift-off var(--t-leave) ease-in forwards; }
-@keyframes lift-off { to { opacity: 0; transform: translateY(-0.8rem) scale(0.985); } }
-.to-end.leaving, .stage-note.leaving { animation: sink var(--t-leave) ease-in forwards; }
-.key-notice { animation: appear var(--t-enter); }
-.review-back { animation: rise var(--t-enter) var(--ease); }
+@keyframes lower { from { opacity: 0; transform: translateY(calc(var(--reach) * -1)); } }
+.toast.leaving, .to-end.leaving, .stage-note.leaving { animation: vanish var(--t-leave) ease-in forwards; }
 details::details-content { block-size: 0; opacity: 0; overflow: clip; transition: block-size var(--t-enter) var(--ease), opacity var(--t-small), content-visibility var(--t-enter) allow-discrete; }
 details[open]::details-content { block-size: auto; opacity: 1; }
 
-/* --- Home, first visit, opening questions --- */
-.home-main > * { animation: rise 0.95s var(--ease) backwards; }
-.home-main > :nth-child(2) { animation-delay: 0.1s; } .home-main > :nth-child(n + 3) { animation-delay: 0.2s; }
-.welcome > * { animation: rise 0.95s var(--ease) backwards; }
-.welcome > :nth-child(2) { animation-delay: 0.1s; } .welcome > :nth-child(4) { animation-delay: 0.85s; }
-.welcome > .welcome-grid { animation: none; }
-.welcome-card { animation: settle 1s var(--ease) calc(0.28s + var(--n) * 0.09s) backwards; }
-.welcome-card .sk-mark { animation: sweep 0.6s cubic-bezier(0.45, 0.05, 0.4, 1) calc(0.95s + var(--n) * 0.12s) backwards; }
-.welcome-card:hover .sk-mark { animation: sweep-again 0.7s cubic-bezier(0.45, 0.05, 0.4, 1); }
-@keyframes sweep-again { from { clip-path: inset(-10% 100% -10% -2%); } to { clip-path: inset(-10% -2% -10% -2%); } }
-.intake-stage > * { animation: rise 0.9s var(--ease) 0.1s backwards; }
-.intake-stage > :nth-child(3) { animation-delay: 0.5s; } .intake-stage > :nth-child(n + 4) { animation-delay: 0.6s; }
-.intake-stage > .intake-choices { animation: none; }
-.intake-choices button { animation: rise 0.8s var(--ease) calc(0.45s + var(--n) * 0.08s) backwards; }
-.plan-chapters li { animation: rise 0.8s var(--ease) backwards; }
-.plan-chapters li:nth-child(2) { animation-delay: 0.1s; } .plan-chapters li:nth-child(3) { animation-delay: 0.2s; } .plan-chapters li:nth-child(n + 4) { animation-delay: 0.3s; }
-.go.ready { animation: arrive 0.9s var(--spring); }
-.go.ready i { animation: wipe 0.9s cubic-bezier(0.45, 0.05, 0.3, 1); }
-@keyframes arrive { from { transform: scale(0.96); } }
+/* --- Opening questions --- */
+.intake-stage > * { animation: appear var(--t-enter) backwards; }
+.intake-stage > :nth-child(n + 2) { animation-delay: 0.2s; }
+.go.ready i { animation: wipe 0.3s var(--ease-travel); }
 @keyframes wipe { from { transform: scaleX(0); } }
-.drop { animation: settle var(--t-small) var(--ease); }
+.map-side { animation: appear var(--t-enter); }
+.drop { animation: appear var(--t-touch); }
 
 /* --- One shot: screens and layouts (ui/motion.ts moveTo) --- */
 ::view-transition { pointer-events: none; }
 ::view-transition-group(*) { animation-duration: var(--t-travel); animation-timing-function: var(--ease-travel); }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.55s; animation-timing-function: ease; }
-/* Two screens of type don't mix: the old one clears before the new one is fully there. */
-:root:is([data-move="home"], [data-move="lesson"])::view-transition-old(root) { animation-duration: 0.38s; }
-:root:is([data-move="home"], [data-move="lesson"])::view-transition-new(root) { animation: appear 0.6s 0.2s both; }
-:root[data-move="look"]::view-transition-old(root), :root[data-move="look"]::view-transition-new(root) { animation-duration: 0.8s; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--t-enter); animation-timing-function: linear; }
 :root[data-move="layout"] .slide-frame, :root[data-move="lesson"] .slide-frame, :root[data-move="home"] .slide-frame,
 .topic-thumb[data-carried] { view-transition-name: slide; }
 :root[data-move="layout"] .composer { view-transition-name: composer; }
 :root[data-move="layout"] .study-head { view-transition-name: head; }
-:root[data-move="layout"] .sheet, :root[data-move="look"] .sheet { view-transition-name: sheet; }
-:root[data-move="look"] .sheet { view-transition-name: none; }
+:root[data-move="layout"] .sheet { view-transition-name: sheet; }
 ::view-transition-group(slide) { z-index: 2; } ::view-transition-group(composer) { z-index: 3; }
 ::view-transition-group(head) { z-index: 4; } ::view-transition-group(sheet) { z-index: 5; }
 /* The message box only changes width: its text shouldn't stretch or double. */
 ::view-transition-old(composer) { display: none; } ::view-transition-new(composer) { animation: none; width: 100%; height: 100%; object-fit: none; object-position: left; }
 ::view-transition-old(slide), ::view-transition-new(slide) { height: 100%; width: 100%; object-fit: cover; }
 :root[data-move="step"] .intake-stage, :root[data-move="step"] .home-main { view-transition-name: stage; }
-:root[data-move="step"]::view-transition-old(stage) { animation: step-out 0.4s ease-in both; }
-:root[data-move="step"]::view-transition-new(stage) { animation: appear 0.4s 0.28s both; }
-@keyframes step-out { to { opacity: 0; transform: translateY(-1.6rem); } }
+:root[data-move="step"]::view-transition-old(stage) { animation: vanish var(--t-leave) both; }
+:root[data-move="step"]::view-transition-new(stage) { animation: appear var(--t-enter) var(--t-leave) both; }
 /* What travels is already there: it doesn't also make an entrance. */
-:root[data-move="layout"] :is(.say, .quiz, .quiz *, .question-actions, .begin > *, .slide-img, .slide-marker, .diagram, .past-slide, .prof-ann-stroke, .prof-ann-highlight, .prof-ann-label, .starters, .thinking, .pen-mark path, .pen-ring path),
+:root[data-move="layout"] :is(.entry, .quiz, .quiz *, .question-actions, .slide-img, .prof-ann-stroke, .prof-ann-highlight, .prof-ann-label, .thinking, .pen-mark path),
 :root[data-move="lesson"] .slide-img, :root[data-move="look"] * { animation-duration: 1ms !important; animation-delay: 0s !important; }
 
 /* --- Less motion, by the student's setting or their system's --- */

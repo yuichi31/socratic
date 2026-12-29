@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { moveTo } from "../ui/motion";
+import { wear } from "./look";
 import { DEFAULTS, load, merge, save, type Settings, type SettingsPatch } from "./schema";
 
 interface SettingsApi {
@@ -50,7 +51,7 @@ function writeStore(settings: Settings) {
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings>(readStore);
   const systemDark = useSystemDark();
-  const { theme, ink, reading, textSize, calm } = settings.look;
+  const { look } = settings, { theme } = look;
   const dark = theme === "dark" || (theme === "system" && systemDark);
 
   // A new layout or theme is shown as one move; every other setting just changes.
@@ -62,20 +63,15 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     const change = () => setSettings(next);
     if (was.onboarded !== next.onboarded) moveTo("home", change);
     else if (was.layout !== next.layout) moveTo("layout", change);
-    else if (was.look.theme !== next.look.theme || was.look.ink !== next.look.ink) moveTo("look", change);
+    else if (was.look.theme !== next.look.theme || was.look.black !== next.look.black) moveTo("look", change);
     else change();
   }, []);
   const replace = apply;
   const update = useCallback((patch: SettingsPatch) => apply(merge(latest.current, patch)), [apply]);
 
   useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.dataset.theme = dark ? "dark" : "light";
-    root.dataset.ink = ink;
-    root.dataset.reading = reading;
-    root.dataset.size = textSize;
-    root.toggleAttribute("data-calm", calm);
-  }, [dark, ink, reading, textSize, calm]);
+    wear(document.documentElement, look, dark);
+  }, [dark, look]);
 
   const value = useMemo(() => ({ settings, update, replace, dark }), [settings, update, replace, dark]);
   return <Context.Provider value={value}>{children}</Context.Provider>;

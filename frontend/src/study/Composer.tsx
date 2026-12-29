@@ -1,6 +1,6 @@
 // Where the student answers: type, hold to talk, or talk hands-free, whichever the settings allow.
 
-import { useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import type { MicState, PttState } from "../session/useTutorSession";
 import type { VoiceInput } from "../settings/schema";
 import { IconArrowUp, IconMic, IconMicOff, IconStop, SoundWave } from "../components/Icons";
@@ -17,6 +17,8 @@ interface Props {
   /** The pupil the student is teaching. */
   pupil?: string;
   textRef: RefObject<HTMLTextAreaElement>;
+  /** Words to start the message with; a new object each time it is asked for. */
+  quote?: { text: string } | null;
   onToggleMic: () => void;
   onStartPtt: () => void;
   onStopPtt: () => void;
@@ -57,6 +59,13 @@ export function Composer(p: Props) {
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   }, [text, p.textRef]);
+
+  const { quote, textRef } = p;
+  useEffect(() => {
+    if (!quote) return;
+    setText((was) => quote.text + was);
+    textRef.current?.focus();
+  }, [quote, textRef]);
 
   const send = () => {
     const clean = text.trim();

@@ -3,7 +3,7 @@
 
 import { useEffect, useRef } from "react";
 import type { ItemGrade, ItemSubmission, PublicItem } from "../api";
-import { PenMark, PenRing } from "../components/PenMarks";
+import { PenMark } from "../components/PenMarks";
 import { RichText } from "../text/RichText";
 import { isTyping } from "../ui/controls";
 
@@ -67,7 +67,6 @@ export function QuizItem({ item, answer, onAnswer, grade, open, keys = false, on
               >
                 <span className="quiz-mark" aria-hidden="true">
                   {right ? <PenMark kind="tick" size={22} /> : wrong ? <PenMark kind="cross" size={20} /> : i + 1}
-                  {chosen === i && !right && !wrong && <PenRing />}
                 </span>
                 <span>
                   <RichText text={option} />

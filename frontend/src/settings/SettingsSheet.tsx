@@ -13,8 +13,9 @@ import {
   ABOUT_MAX, activePreset, applyPreset, DEFAULTS, merge, PRESETS, RATE_MAX, RATE_MIN, VOICES, type Settings,
 } from "./schema";
 import { LayoutSketch } from "./LayoutSketch";
+import { LookSettings } from "./LookSettings";
 
-const SECTIONS = ["Style", "Tutor", "Quizzes", "Voice", "Tools", "Look"] as const;
+const SECTIONS = ["Look", "Style", "Tutor", "Quizzes", "Voice", "Tools"] as const;
 
 function Row({ label, hint, children, stacked = false }: {
   label: string; hint?: string; children: (id: string) => ReactNode; stacked?: boolean;
@@ -67,6 +68,8 @@ export function SettingsSheet({ health, onClose }: { health: Health | null; onCl
           </button>
         ))}
       </nav>
+
+      {section("Look", <LookSettings Row={Row} />)}
 
       {section("Style", (
         <>
@@ -209,44 +212,6 @@ export function SettingsSheet({ health, onClose }: { health: Health | null; onCl
           {tool("diagrams", "The tutor draws diagrams")}
           {tool("factChecks", "Check slide claims on the web")}
           {tool("cost", "Show cost and response time")}
-        </>
-      ))}
-
-      {section("Look", (
-        <>
-          <Row label="Theme" stacked>
-            {() => (
-              <Choice fill label="Theme" value={s.look.theme} onChange={(theme) => update({ look: { theme } })}
-                options={[{ id: "system", label: "Match device" }, { id: "light", label: "Light" }, { id: "dark", label: "Dark" }]} />
-            )}
-          </Row>
-          <Row label="Your ink" hint="The colour of your words">
-            {(id) => (
-              <div className="inks" role="radiogroup" aria-labelledby={id}>
-                {(["blue", "green", "plum", "graphite"] as const).map((ink) => (
-                  <button key={ink} type="button" role="radio" aria-checked={s.look.ink === ink} aria-label={ink} title={ink}
-                    className={`ink ${ink}`} onClick={() => update({ look: { ink } })} />
-                ))}
-              </div>
-            )}
-          </Row>
-          <Row label="Reading face" stacked>
-            {() => (
-              <Choice fill label="Reading face" value={s.look.reading} onChange={(reading) => update({ look: { reading } })}
-                options={[
-                  { id: "serif", label: <span className="face-serif">Book</span> },
-                  { id: "sans", label: <span className="face-sans">Plain</span> },
-                  { id: "legible", label: <span className="face-legible">Extra legible</span> },
-                ]} />
-            )}
-          </Row>
-          <Row label="Text size" stacked>
-            {() => (
-              <Choice fill label="Text size" value={s.look.textSize} onChange={(textSize) => update({ look: { textSize } })}
-                options={[{ id: "s", label: "Small" }, { id: "m", label: "Medium" }, { id: "l", label: "Large" }, { id: "xl", label: "Largest" }]} />
-            )}
-          </Row>
-          {toggle("Reduce motion", undefined, s.look.calm, (calm) => update({ look: { calm } }))}
         </>
       ))}
 

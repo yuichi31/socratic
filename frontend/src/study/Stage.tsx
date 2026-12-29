@@ -149,8 +149,10 @@ function SlidePicture({ imgRef, behind, direction, src, alt, onRatio }: {
   return <img ref={imgRef} className={`slide-img ${direction}${behind ? " behind" : ""}`} src={src} alt={alt} onLoad={(e) => measure(e.currentTarget)} />;
 }
 
-/** Chapters as segments, filled up to the current slide. Each one goes to its first slide. */
-export function ChapterBar({ chapters, index, total, onGo }: {
+const MOST_NUMBERS = 30; // more slides than this and the cells are too narrow for numbers
+
+/** Every slide as a cell, in groups of one chapter. The arrow keys move along it, as everywhere in a lesson. */
+export function SlideStrip({ chapters, index, total, onGo }: {
   chapters: Chapter[]; index: number; total: number; onGo: (slide: number) => void;
 }) {
   if (total <= 1) return null;
@@ -158,20 +160,16 @@ export function ChapterBar({ chapters, index, total, onGo }: {
     ? chapters.map((c) => ({ title: c.title, first: c.slide_range[0], last: c.slide_range[1] }))
     : [{ title: "Slides", first: 0, last: total - 1 }];
   return (
-    <nav className="chapter-bar" aria-label="Chapters">
-      {spans.map((c) => {
-        const size = c.last - c.first + 1;
-        const done = Math.max(0, Math.min(size, index - c.first + 1));
-        const here = index >= c.first && index <= c.last;
-        return (
-          <button
-            key={c.first} type="button" style={{ flex: size }} title={`${c.title}, slides ${c.first + 1} to ${c.last + 1}`}
-            aria-label={c.title} aria-current={here ? "step" : undefined} onClick={() => onGo(c.first)}
-          >
-            <i style={{ width: `${(done / size) * 100}%` }} />
-          </button>
-        );
-      })}
+    <nav className={total > MOST_NUMBERS ? "slide-strip tight" : "slide-strip"} aria-label="Slides">
+      {spans.map((c) => (
+        <span key={c.first} role="group" aria-label={c.title} title={c.title} style={{ flex: c.last - c.first + 1 }}>
+          {Array.from({ length: c.last - c.first + 1 }, (_, n) => c.first + n).map((i) => (
+            <button key={i} type="button" className="num" tabIndex={i === index ? 0 : -1} aria-label={`Slide ${i + 1}`} aria-current={i === index ? "step" : undefined} onClick={() => onGo(i)}>
+              <span aria-hidden="true">{i + 1}</span>
+            </button>
+          ))}
+        </span>
+      ))}
     </nav>
   );
 }

@@ -24,6 +24,7 @@ import { useTutorSession } from "../session/useTutorSession";
 import { useSettings } from "../settings/SettingsContext";
 import { Dialog, Sheet } from "../ui/controls";
 import { Leaving } from "../ui/Leaving";
+import { StatusBar } from "../ui/StatusBar";
 import { Caption } from "./Caption";
 import { CommandPalette } from "./CommandPalette";
 import { PUPIL, shortcutKeys, studyCommands, type Modal, type Panel } from "./commands";
@@ -32,11 +33,12 @@ import { Divider, useSplit } from "./Divider";
 import { OutlinePanel } from "./OutlinePanel";
 import { askAbout, PupilBar, PupilQuiz } from "./Pupil";
 import { QuestionActions } from "./QuestionActions";
+import { askAboutLine } from "./refs";
 import { QuizCard } from "./QuizCard";
 import { AllSlidesDialog, DownloadDialog, SlideRequestDialog } from "./SlideDialogs";
 import { SlideMenu } from "./SlideMenu";
 import { SlideNotes } from "./SlideNotes";
-import { ChapterBar, slideSrc, SlideControls, Stage } from "./Stage";
+import { SlideStrip, slideSrc, SlideControls, Stage } from "./Stage";
 import { StudyHeader } from "./StudyHeader";
 import { chapterAt, slideHeadline, topicTitle } from "./text";
 import { Thread } from "./Thread";
@@ -50,6 +52,7 @@ import { WrapUp } from "./WrapUp";
 const NotesPanel = lazy(() => import("./NotesPanel").then((m) => ({ default: m.NotesPanel }))); // Markdown is only needed here
 
 const NOTICE_MS = 10_000;
+const HINTS = ["hint", "explain", "quiz", "type", "outline"]; // the commands worth a place on the status bar, four at most
 
 interface Props {
   projectId: string;
@@ -84,6 +87,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
   const [versions, setVersions] = useState<Record<number, number>>({}); // redrawn slides
   const [openExtraId, setOpenExtraId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [quote, setQuote] = useState<{ text: string } | null>(null); // from the margin into the message box
   const [dueCards, setDueCards] = useState(0);
   const startedAt = useRef(Date.now());
   const visited = useRef(new Set<number>());
@@ -319,6 +323,8 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
     blocked: boardOpen,
   });
 
+  const hints = HINTS.flatMap((id) => commands.filter((c) => c.id === id && c.keys).map((c) => ({ keys: c.keys!, label: c.label, run: c.run }))).slice(0, 4);
+
   // --- pieces the layouts share --------------------------------------------------------------------------
 
   const controls = (side: "up" | "down") => (
@@ -393,13 +399,14 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
     <Thread
       entries={transcript} openQuestionId={question?.id ?? null} thinking={view.thinking} opening={opening} questionActions={questionActions}
       renderSlide={threadSlide} renderCheck={card} renderPaper={pupilQuiz} onGoToSlide={goToSlide}
+      onAskAbout={(text) => setQuote({ text: askAboutLine(text) })}
       onPinDiagram={tools.sketchpad ? (d) => void session.showDiagram(d.format, d.source, d.title, d.caption) : undefined}
     />
   );
   const composer = (
     <Composer
       input={voice.input} mic={view.mic} ptt={session.ptt} pttHint={session.pttHint} speaking={session.speaking}
-      disabled={!view.connected || view.pupil?.quiz === true} answering={question !== null} pupil={view.pupil?.name} textRef={textRef}
+      disabled={!view.connected || view.pupil?.quiz === true} answering={question !== null} pupil={view.pupil?.name} textRef={textRef} quote={quote}
       onToggleMic={() => void session.toggleMic()} onStartPtt={() => void session.startPushToTalk()} onStopPtt={() => void session.stopPushToTalk()}
       onCancelPtt={session.cancelPushToTalk} onStopSpeaking={session.stopSpeaking} onSend={(t) => void session.sendText(t)}
     />
@@ -447,7 +454,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
           <>
             <section className="slide-side" aria-label="Slide">
               {stage}
-              <ChapterBar chapters={chapters} index={slideIndex} total={totalSlides} onGo={goToSlide} />
+              <SlideStrip chapters={chapters} index={slideIndex} total={totalSlides} onGo={goToSlide} />
               {controls("up")}
               {tools.notes && tools.notesUnderSlide && !covered && (
                 <SlideNotes slideIndex={slideIndex} bullets={slideNotes[String(slideIndex)] ?? []} onSave={saveNotes} onEditing={setWritingNotes} />
@@ -464,7 +471,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
               {stage}
               {captionCheck && <div className="slide-card">{captionCheck.role === "paper" ? pupilQuiz(captionCheck) : card(captionCheck)}</div>}
             </div>
-            <ChapterBar chapters={chapters} index={slideIndex} total={totalSlides} onGo={goToSlide} />
+            <SlideStrip chapters={chapters} index={slideIndex} total={totalSlides} onGo={goToSlide} />
             {!openCheck && <Caption entries={transcript} openQuestionId={question?.id ?? null} thinking={view.thinking} idle={starters} actions={questionActions} />}
             {pupilBar}
             <div className="slides-foot">{controls("up")}{composer}</div>
@@ -474,7 +481,9 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
           <WhiteboardDrawer open={boardOpen} onClose={closeBoard} onSend={(png) => session.sendWhiteboard(png)} pending={view.pendingDiagrams} onPlaced={session.diagramsPlaced} />
         )}
       </main>
-
+      <StatusBar keys={[...hints, { keys: "?", label: "All commands", run: () => setModal("palette") }]}>
+        {!view.connected ? (view.lost ? "Offline" : "Connecting") : view.pupil ? `Teaching ${view.pupil.name}` : <>Slide <span className="num">{slideIndex + 1}</span> of <span className="num">{totalSlides}</span>{chapter && `, ${chapter.title}`}</>}
+      </StatusBar>
 
       {panel === "outline" && project && !settingsOpen && (
         <Sheet title="Outline" onClose={() => setPanel(null)}>
@@ -504,7 +513,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
             <NotesPanel
               projectId={projectId} slideIndex={slideIndex} slideNotes={slideNotes} notes={project.notes_markdown ?? ""} citations={project.citations ?? []}
               diagrams={project.diagrams ?? []} auto={tools.autoNotes} onSaveSlide={saveNotes} onEditing={setWritingNotes} onGoToSlide={goToSlide}
-              onPinDiagram={tools.sketchpad ? (d) => void session.showDiagram(d.format, d.source, d.title, d.caption) : undefined}
+      onPinDiagram={tools.sketchpad ? (d) => void session.showDiagram(d.format, d.source, d.title, d.caption) : undefined}
             />
           </Suspense>
         </Sheet>

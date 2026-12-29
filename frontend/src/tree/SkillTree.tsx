@@ -3,13 +3,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Folder, type GoalAhead, type Health, type Placement, type SkillTreeData } from "../api";
-import { IconArrowLeft, IconCheck, IconChevronDown, IconFolder, IconMap, IconMore, IconPencil, IconPlus, IconTrash } from "../components/Icons";
+import { IconCheck, IconChevronDown, IconFolder, IconMap, IconMore, IconPencil, IconPlus, IconTrash } from "../components/Icons";
 import { NewTopic, type Start } from "../home/Begin";
 import { MoveTo } from "../home/folders";
 import { Dot, TIER } from "../map/Dot";
 import { QuizItem } from "../study/QuizItem";
 import { plural } from "../study/text";
 import { Dialog, Menu } from "../ui/controls";
+import { StatusBar, useKeys } from "../ui/StatusBar";
 import { Drawing, skillsHad } from "./Drawing";
 import { has, lessons, NameIt, SkillActions, SkillPanel, type Arrival, type SkillAct } from "./SkillPanel";
 import { Practice, SkillTest } from "./SkillTest";
@@ -126,10 +127,12 @@ export function SkillTree({ treeId, at, health, onLeave, onLook, onOpen, onStart
   };
   const busy = panel.kind === "place" || panel.kind === "test" || panel.kind === "practise";
   const folder = folders.find((f) => f.items.includes(treeId));
+  const practice = canAsk && tree !== null && skillsHad(tree) > 0;
+  useKeys(busy || dialog ? {} : { p: () => practice && act.practise(), n: () => canAsk && setDialog("new"), m: () => onMap() });
   return (
     <div className="map-screen tree-screen">
       <header className="study-head">
-        <button type="button" className="icon-btn" aria-label="Back to your topics" title="Back" onClick={onLeave}><IconArrowLeft size={18} /></button>
+        <nav className="crumbs" aria-label="Where you are"><span><button type="button" aria-label="Socratic: back to your topics" title="Back to your topics" onClick={onLeave}>Socratic</button></span></nav>
         <h1 className="map-title">
           {others.length === 0 ? tree?.title ?? "" : (
             <Menu label="Your skill trees" icon={<span>{tree?.title ?? ""}</span>} text={<IconChevronDown size={15} />} align="start" className="title-menu">
@@ -167,6 +170,9 @@ export function SkillTree({ treeId, at, health, onLeave, onLook, onOpen, onStart
           </>
         )}
       </main>
+      <StatusBar keys={busy ? [] : [practice && { keys: "P", label: "Practise", run: act.practise }, canAsk && { keys: "N", label: "New", run: () => setDialog("new") }, { keys: "M", label: "On the map", run: () => onMap() }, { keys: "Esc", label: panel.kind === "skill" ? "All of the tree" : "Your topics", run: panel.kind === "skill" ? home : onLeave }]}>
+        {tree && `${skillsHad(tree)} of ${plural(tree.skills.length, "skill")}`}
+      </StatusBar>
       {dialog === "new" && <NewTopic folders={folders} folderId={folder?.folder_id} tree={tree ?? undefined} onStart={onStart} onAdd={(name) => void add(name)} onClose={() => setDialog(null)} />}
       {dialog === "rename" && tree && <NameIt title="Rename this tree" name={tree.title} onClose={() => setDialog(null)} onSave={(title) => void api.renameTree(treeId, title).then(setTree).catch((e) => setError(message(e)))} />}
       {dialog === "move" && tree && <MoveTo itemId={treeId} title={tree.title} folders={folders} onFolders={setFolders} onClose={() => setDialog(null)} />}

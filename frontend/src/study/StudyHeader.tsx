@@ -2,7 +2,7 @@
 
 import { StatsBadge } from "../components/SessionMeters";
 import {
-  IconArrowLeft, IconBook, IconCards, IconChevronDown, IconDownload, IconFileText, IconPencil, IconSettings, IconWhiteboard,
+  IconBook, IconCards, IconChevronDown, IconDownload, IconFileText, IconPencil, IconSettings, IconWhiteboard,
 } from "../components/Icons";
 import type { SessionStats } from "../protocol";
 import type { Settings, StudyLayout } from "../settings/schema";
@@ -35,11 +35,14 @@ interface Props {
   onSettings: () => void;
 }
 
+/** What the path at the left says for where a lesson was opened from (App.tsx). */
+const PLACES: Record<string, string> = { "the map": "Map", "the folder": "Folder", "the tree": "Skill tree" };
+
 export function StudyHeader(p: Props) {
   return (
     <header className="study-head">
-      <button type="button" className="icon-btn" aria-label={`Back to ${p.backTo}`} title={`Back to ${p.backTo}`} onClick={p.onBack}><IconArrowLeft size={18} /></button>
-      <div className="study-title">
+      <div className="crumbs study-title">
+        <span><button type="button" aria-label={`${PLACES[p.backTo] ?? "Socratic"}: back to ${p.backTo}`} title={`Back to ${p.backTo}`} onClick={p.onBack}>{PLACES[p.backTo] ?? "Socratic"}</button></span>
         <Menu label="This topic" icon={<h1>{p.title}</h1>} text={<IconChevronDown size={14} />} align="start" className="title-btn">
           {(close) => (
             <>

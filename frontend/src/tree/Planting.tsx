@@ -1,6 +1,6 @@
 // The wait while a tree is planned.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { api } from "../api";
 import { IconArrowLeft } from "../components/Icons";
 
@@ -39,11 +39,10 @@ export function Planting({ goal, folderId = null, onBack, onReady }: { goal: str
             </>
           ) : (
             <>
-              <svg className="seedling" viewBox="0 0 120 96" aria-hidden="true">
-                <path d="M8 90c30-3 74 2 104-1" />
-                <path className="stem" pathLength={1} d="M60 89C58 68 64 54 60 30" />
-                <g transform="translate(60 52)"><path className="leaflet" d="M0 0C6-14 24-18 38-10 28 4 12 8 0 0Z" /></g>
-                <g transform="translate(60.500 40) scale(-1 1)"><path className="leaflet two" d="M0 0C6-14 22-18 34-11 25 3 11 7 0 0Z" /></g>
+              <svg className="seedling" viewBox="0 0 120 84" aria-hidden="true">
+                <path d="M4 80H116" />
+                <path className="stem" pathLength={1} d="M24 80V66M24 54V44H60V34M96 80V66M96 54V44H60M60 80V66M60 54V34" />
+                {[[24, 60], [60, 60], [96, 60], [60, 28]].map(([x, y], i) => <rect key={i} style={{ "--n": i } as CSSProperties} x={x - 6} y={y - 6} width={12} height={12} />)}
               </svg>
               <h1 className="plan-line" role="status">Working out what this rests on.</h1>
             </>

@@ -4,26 +4,26 @@
 import type { CSSProperties } from "react";
 import type { PupilPaper } from "../protocol";
 import type { TranscriptEntry } from "../session/transcript";
-import { PenMark, PenRing } from "../components/PenMarks";
+import { PenMark } from "../components/PenMarks";
 import { InkText, RichText } from "../text/RichText";
 
 const MARK = { correct: "tick", partial: "nearly", incorrect: "cross" } as const;
 const MARK_SAYS = { correct: "Right", partial: "Partly right", incorrect: "Wrong" } as const;
 const FACES = {
-  puzzled: { mouth: "M16.500 28.600c1.800-1.400 4.300-1.500 6.600-.300", brows: "M12.300 17.200c1.300-1.200 2.800-1.300 4-.700M23.400 15.200c1.500-.900 3.100-.600 4.300.600" },
-  glad: { mouth: "M13.800 25.500c1.900 4.600 9.900 5 12.300.200", brows: "M12.200 16.600c1.200-1.100 2.800-1.200 4.100-.300M23.700 16.300c1.300-.900 2.900-.800 4 .300" },
-  writing: { mouth: "M17.200 27.800c1.700.500 3.500.500 5.200 0", brows: "M12.300 17.300c1.300-.600 2.700-.600 4 0M23.600 17.300c1.300-.600 2.700-.600 4 0" },
+  puzzled: { mouth: "M16 28H22", brows: "M11 17H16M24 14.500H29" },
+  glad: { mouth: "M14 26V29H26V26", brows: "M11 15.500H16M24 15.500H29" },
+  writing: { mouth: "M17 28H23", brows: "M11 17H16M24 17H29" },
 };
 
-/** A pupil, in a few strokes of a pencil. */
-export function PupilFace({ mood = "puzzled", size = 34 }: { mood?: keyof typeof FACES; size?: number }) {
+/** A pupil, in a few straight lines. */
+export function PupilFace({ mood = "puzzled", size = 30 }: { mood?: keyof typeof FACES; size?: number }) {
   const face = FACES[mood];
   return (
-    <svg className={`pupil-face ${mood}`} viewBox="0 0 40 40" width={size} height={size} aria-hidden="true">
-      <path className="skin" d="M20.300 6.900c8.600-.200 14.200 6 13.900 14.100-.300 8.200-6 14-14.300 13.900C11.500 34.800 5.900 29 6 20.900 6.100 13 11.700 7.100 20.300 6.900Z" />
-      <path d="M12.500 9.900c-.900-3 .800-6 3.500-6.300 2.200-.200 3.300 1.500 2.500 3.300M18.700 6.700c.300-3.500 3.300-5.400 5.900-4.300 2.100.900 2.200 3.200.500 4.300M25.400 7.600c1.600-2.300 4.600-2.500 6-.600 1.200 1.700.200 3.600-1.600 3.700" />
+    <svg className={`pupil-face ${mood}`} viewBox="4 1 32 36" width={size} height={size} aria-hidden="true">
+      <path className="skin" d="M6 9H34V35H6Z" />
+      <path d="M14 9V4M20 9V2M26 9V4" />
       <path d={face.brows} />
-      <g className="eyes"><circle cx="14.700" cy="21" r="1.500" /><circle cx="25.300" cy="21" r="1.500" /></g>
+      <g className="eyes"><rect x="12" y="20" width="3" height="3" /><rect x="25" y="20" width="3" height="3" /></g>
       <path d={face.mouth} />
     </svg>
   );
@@ -69,7 +69,7 @@ export function PupilQuiz({ name, paper, latest, onAgain, onAsk }: {
           <h2>{name}'s quiz</h2>
           <p>{paper.concept}, taught by you</p>
         </div>
-        <span className="pupil-score" aria-hidden="true" >{right}/{all}<PenRing /></span>
+        <span className="pupil-score" aria-hidden="true">{right}/{all}</span>
       </header>
       <ol>
         {paper.answers.map((a, i) => (

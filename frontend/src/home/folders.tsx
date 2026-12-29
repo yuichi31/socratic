@@ -1,51 +1,25 @@
-// Folders on screen: the row of them, moving things in, and having loose topics sorted.
+// Folders: a place to drop things, moving things in, and having loose topics sorted. Their lines in the list are in Contents.tsx.
 
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { api, type Folder, type Pile, type ProjectSummary } from "../api";
+import { api, type Folder, type Pile } from "../api";
 import { IconFolder, IconPlus, IconX } from "../components/Icons";
-import { hasThumbnail } from "../progressive";
 import { Dialog } from "../ui/controls";
 
 export const DRAGGED = "application/x-socratic-item";
-const SHEETS = 3; // papers that stick out of a folder
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-export function FolderRow({ folders, projects, onOpen, onDropped, onNew }: {
-  folders: readonly Folder[]; projects: readonly ProjectSummary[];
-  onOpen: (id: string) => void; onDropped: (itemId: string, folderId: string) => void; onNew: (itemId?: string) => void;
-}) {
-  return (
-    <ul className="folders">
-      {folders.map((f) => <FolderTile key={f.folder_id} folder={f} papers={f.items.map((id) => projects.find((p) => p.project_id === id))} onOpen={() => onOpen(f.folder_id)} onDropped={(id) => onDropped(id, f.folder_id)} />)}
-      <li><DropZone className="folder-new" label="New folder" onClick={() => onNew()} onDropped={onNew}><IconPlus size={18} /> New folder</DropZone></li>
-    </ul>
-  );
-}
-
-function FolderTile({ folder: f, papers, onOpen, onDropped }: { folder: Folder; papers: (ProjectSummary | undefined)[]; onOpen: () => void; onDropped: (itemId: string) => void }) {
-  return (
-    <li>
-      <DropZone className={`folder f${f.color}`} label={`${f.name}, ${f.items.length}`} onClick={onOpen} onDropped={onDropped}>
-        <span className="folder-back" aria-hidden="true" />
-        {papers.slice(0, SHEETS).map((p, i) => <span key={i} className="folder-sheet" aria-hidden="true">{p && hasThumbnail(p) && <img src={api.slideUrl(p.project_id, p.last_slide_index)} alt="" loading="lazy" draggable={false} />}</span>)}
-        <span className="folder-front"><strong>{f.name}</strong><span>{f.items.length}</span></span>
-      </DropZone>
-    </li>
-  );
-}
-
-/** A button that topics can be dropped on. */
-function DropZone({ className, label, onClick, onDropped, children }: { className: string; label: string; onClick: () => void; onDropped: (itemId: string) => void; children: ReactNode }) {
+/** A place that topics can be dropped on. */
+export function DropZone({ className, onDropped, children }: { className: string; onDropped: (itemId: string) => void; children: ReactNode }) {
   const [over, setOver] = useState(0); // children fire enter and leave too, so they are counted
   const mine = (e: DragEvent) => e.dataTransfer.types.includes(DRAGGED);
   return (
-    <button
-      type="button" className={`${className}${over > 0 ? " over" : ""}`} aria-label={label} onClick={onClick}
+    <div
+      className={`${className}${over > 0 ? " over" : ""}`}
       onDragEnter={(e) => mine(e) && setOver((n) => n + 1)} onDragLeave={(e) => mine(e) && setOver((n) => n - 1)} onDragOver={(e) => { if (mine(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }}
       onDrop={(e) => { if (!mine(e)) return; e.preventDefault(); e.stopPropagation(); setOver(0); onDropped(e.dataTransfer.getData(DRAGGED)); }}
     >
       {children}
-    </button>
+    </div>
   );
 }
 

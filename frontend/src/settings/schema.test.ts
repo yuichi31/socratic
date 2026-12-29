@@ -53,7 +53,7 @@ describe("settings", () => {
     for (const preset of PRESETS) expect(activePreset(applyPreset(DEFAULTS, preset))).toBe(preset.id);
     const chat = applyPreset(DEFAULTS, PRESETS[1]);
     expect(activePreset(merge(chat, { quizzes: { every: 5 } }))).toBeNull();
-    expect(activePreset(merge(chat, { look: { ink: "plum" } }))).toBe("chat"); // looks aren't part of a preset
+    expect(activePreset(merge(chat, { look: { signal: "#4fd8eb" } }))).toBe("chat"); // looks aren't part of a preset
   });
 
   it("starts on the Seminar preset", () => {

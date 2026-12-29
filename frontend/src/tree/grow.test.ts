@@ -60,12 +60,26 @@ describe("a tree", () => {
     });
   });
 
-  it("is thicker where more grows out of it", () => {
+  it("has thicker wires where more depends on them", () => {
     const { branches } = grow(GPT, measure);
-    const foot = (id: string) => {
-      const pts = branches.find((b) => b.id === `ground ${id}`)!.shape.slice(1, -1).split("L").map((p) => p.split(" ").map(Number));
-      return Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]);
-    };
-    expect(foot("Softmax")).toBeGreaterThan(foot("Slopes")); // it carries attention and the loss
+    const width = (id: string) => branches.find((b) => b.id === `ground ${id}`)!.width;
+    expect(width("Softmax")).toBeGreaterThan(width("Slopes")); // it carries attention and the loss
+  });
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])("runs wires of different skills on different tracks, clear of the names (%i)", (seed) => {
+    const { buds, branches, levels } = grow(seed ? random(seed) : GPT, measure);
+    const tracks = new Map<number, string>();
+    for (const b of branches) {
+      const points = b.line.slice(1).split("L").map((p) => p.split(" ").map(Number));
+      points.slice(1).forEach(([x, y], i) => {
+        const [x0, y0] = points[i];
+        if (Math.abs(y - y0) > 0.01 || Math.abs(x - x0) < 0.01) return; // not sideways
+        expect(tracks.get(y) ?? b.from).toBe(b.from);
+        tracks.set(y, b.from!);
+        for (const l of levels) expect(Math.abs(l - y)).toBeGreaterThan((3 * LINE) / 2);
+      });
+      const [end] = points.slice(-1);
+      expect(end[0]).toBeCloseTo(buds.get(b.to)!.x, 0);
+    }
   });
 });

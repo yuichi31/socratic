@@ -8,11 +8,12 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script>
       window.EXCALIDRAW_ASSET_PATH = "/excalidraw/";
-      // The saved theme, before the first paint, so a dark screen never flashes white.
+      // The saved theme, before the first paint, so a dark screen never flashes white. (The rest: src/settings/look.ts)
       try {
-        var look = (JSON.parse(localStorage.getItem("socratic:settings") || "{}").look || {}).theme;
-        var dark = look === "dark" || (look !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        var look = JSON.parse(localStorage.getItem("socratic:settings") || "{}").look || {};
+        var dark = look.theme === "dark" || (look.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document.documentElement.toggleAttribute("data-black", look.black === true);
       } catch (e) {}
     </script>
   </head>

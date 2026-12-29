@@ -8,6 +8,7 @@
 
 import type { LectureLength, Depth } from "../api";
 import type { ServerPreferences } from "../protocol";
+import { cleanLook, DEFAULT_LOOK, type Look } from "./look";
 
 export type StudyLayout = "split" | "chat" | "slides";
 export type QuizPlace = "chat" | "chapter" | "off";
@@ -71,13 +72,7 @@ export interface Settings {
     cost: boolean;
   };
 
-  look: {
-    theme: "system" | "light" | "dark";
-    ink: "blue" | "green" | "plum" | "graphite";
-    reading: "serif" | "sans" | "legible";
-    textSize: "s" | "m" | "l" | "xl";
-    calm: boolean; // no animation
-  };
+  look: Look;
 
   lecture: { length: LectureLength; depth: Depth };
 
@@ -96,7 +91,7 @@ export const DEFAULTS: Settings = {
     outline: true, notes: true, autoNotes: true, notesUnderSlide: false, sketchpad: true, markup: true,
     tutorMarks: true, diagrams: true, factChecks: true, reviewCards: true, skillTrees: true, pupil: true, cost: false,
   },
-  look: { theme: "system", ink: "blue", reading: "serif", textSize: "m", calm: false },
+  look: DEFAULT_LOOK,
   lecture: { length: "medium", depth: "intuition" },
   map: { view: "3d", frozen: false, yaw: -0.38, tilt: 0.8, trees: true },
 };
@@ -272,13 +267,7 @@ export function sanitize(raw: unknown): Settings {
       advance: bool(voice?.advance, d.voice.advance),
     },
     tools: cleanTools,
-    look: {
-      theme: oneOf(look?.theme, ["system", "light", "dark"] as const, d.look.theme),
-      ink: oneOf(look?.ink, ["blue", "green", "plum", "graphite"] as const, d.look.ink),
-      reading: oneOf(look?.reading, ["serif", "sans", "legible"] as const, d.look.reading),
-      textSize: oneOf(look?.textSize, ["s", "m", "l", "xl"] as const, d.look.textSize),
-      calm: bool(look?.calm, d.look.calm),
-    },
+    look: cleanLook(look),
     lecture: {
       length: oneOf(lecture?.length, ["short", "medium", "long"] as const, d.lecture.length),
       depth: oneOf(lecture?.depth, ["intuition", "implementation", "math"] as const, d.lecture.depth),

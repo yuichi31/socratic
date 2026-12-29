@@ -1,121 +1,104 @@
-/* The skill tree: ink on paper, growing upwards. States are classes; everything between them is a transition, so the
-   tree grows the same way on arrival and when a skill is earned. --at is when a part may start. */
-.tree-screen { --wood: color-mix(in oklab, var(--ink) 84%, var(--pen)); --grow: cubic-bezier(0.45, 0.05, 0.25, 1); }
-svg.tree { --at: 0s; background: radial-gradient(ellipse 60% 55% at 50% 100%, color-mix(in oklab, var(--pen) 5%, var(--paper)), var(--paper) 78%); }
-svg.tree.rising .limb, svg.tree.rising .skill { --at: calc(0.35s + var(--row) * 0.42s); }
+/* The skill tree, drawn as a circuit that grows upwards. States are classes; everything between them is a transition,
+   so it comes on the same way on arrival and when a skill is earned. --at is when a part may start. */
+svg.tree { --at: 0s; background: var(--desk); }
+svg.tree.rising :is(.limb, .skill) { --at: calc(var(--row) * 0.07s); }
 
-.soil { fill: none; stroke: var(--wood); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1; transition: stroke-dashoffset 1.2s var(--grow); }
-.seed .soil { stroke-dashoffset: 1; }
+.level-line path { stroke: var(--rule); stroke-width: 1; } .level-line text { font: 500 12px/1 var(--sans); --m: var(--m-figures); fill: var(--ink-3); }
+.soil { fill: none; stroke: var(--ink); stroke-width: 3; }
 
 .limb { transition: opacity var(--t-small); }
-.limb.dim { opacity: 0.25; }
-.way { fill: none; stroke: var(--rule-strong); stroke-width: 1.75; stroke-linecap: round; stroke-dasharray: 1 7; transition: opacity 1.2s var(--at), stroke 1.2s var(--at); }
-.limb.open .way { stroke: var(--pen); stroke-dasharray: 7 6; }
-.grown .way { opacity: 0; }
-.seed .way { opacity: 0; }
-.wood { fill: var(--wood); clip-path: inset(100% -20px -4px -20px); transition: clip-path 1.25s var(--grow) var(--at); }
-.grown .wood { clip-path: inset(-4px -20px -4px -20px); }
-.seed .wood { clip-path: inset(100% -20px -4px -20px); }
-.leaf { transform: scale(0) rotate(-40deg); transition: transform 0.9s var(--spring) calc(var(--at) + 1.5s + var(--n) * 0.13s); }
-.leafy.grown .leaf { transform: none; }
-.seed .leaf { transform: scale(0) rotate(-40deg); }
-.leaf path { fill: color-mix(in oklab, var(--right) 88%, var(--paper)); }
-.leaf .vein { fill: none; stroke: var(--paper); stroke-width: 0.9; opacity: 0.6; }
+.limb.dim { opacity: 0.2; }
+.way { fill: none; stroke: var(--rule-strong); stroke-width: 1.5; }
+.limb.open .way { stroke: var(--ink); stroke-dasharray: 5 4; }
+.wood { fill: none; stroke: var(--ink); stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset 0.3s linear var(--at), opacity 1ms var(--at); }
+.grown .wood { stroke-dashoffset: 0; opacity: 1; }
+.seed .wood { stroke-dashoffset: 1; opacity: 0; }
+.limb.fading .wood { stroke: var(--partly-fill); }
 
 .skill { cursor: pointer; outline: none; transition: opacity var(--t-small); }
-.skill.dim { opacity: 0.3; }
-.skill-in { transition: opacity 0.8s calc(var(--at) + 0.35s), transform 1s var(--ease) calc(var(--at) + 0.35s); }
-.seed .skill-in { opacity: 0; transform: translateY(14px); }
+.skill.dim { opacity: 0.25; }
+.skill-in { transition: opacity 0.15s var(--at); }
+.seed .skill-in { opacity: 0; }
 .skill .hit { fill: transparent; }
+.skill :is(.cup, .rim, .ink) { rx: var(--r-tick); }
 .skill .cup { fill: var(--paper); }
-.skill .ink { transition: transform 1.6s var(--ease-travel) calc(var(--at) + 0.7s), fill 0.8s; }
-.seed .skill .ink { transform: translateY(100%) !important; }
-.skill .rim { fill: none; stroke: var(--ink-3); stroke-width: 2; transition: stroke 0.8s, stroke-width var(--t-small); }
-.skill.new:not(.later) .rim { stroke: var(--pen); }
-.skill.later .rim { stroke: var(--rule-strong); stroke-dasharray: 3 4.200; }
-.skill.solid .rim, .skill.growing .rim, .skill.shaky .rim { stroke-dasharray: none; }
-.skill.solid .rim, .skill.solid .ink { stroke: var(--right); } .skill.growing .rim { stroke: var(--pen); } .skill.shaky .rim { stroke: var(--partly); }
-.skill .ink { fill: var(--pen); } .skill.solid .ink { fill: var(--right); stroke: none; } .skill.shaky .ink { fill: var(--partly); }
-.skill .tick { fill: none; stroke: var(--paper); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset 0.5s var(--grow) calc(var(--at) + 1.9s), opacity 0.05s calc(var(--at) + 1.9s); }
-.skill.solid .tick { stroke-dashoffset: 0; opacity: 1; }
-.seed .skill .tick { stroke-dashoffset: 1; opacity: 0; }
-.skill text { font: 500 17px/1 var(--sans); fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; transition: fill 0.8s; }
-.skill.next text { stroke: none; } :root:not([data-theme="dark"]) .skill.next text { fill: var(--on-mark); }
+.skill .ink { transform-box: fill-box; transform-origin: 50% 100%; fill: var(--ink); transition: transform 0.35s var(--ease) calc(var(--at) + 0.1s), fill 0.2s; }
+.seed .skill .ink { transform: scaleY(0) !important; }
+.skill .rim { fill: none; stroke: var(--ink); stroke-width: 1.75; }
+.skill.later .rim { stroke: var(--rule-strong); }
+.skill.solid .ink { fill: var(--right-fill); } .skill.shaky .ink { fill: var(--partly-fill); }
+.skill .tick { fill: none; stroke: #06140d; stroke-width: 2.4; opacity: 0; transition: opacity 0.1s calc(var(--at) + 0.4s); }
+.skill.solid .tick { opacity: 1; } .seed .skill .tick { opacity: 0; }
+.skill.goal .tick { transform: scale(1.5); }
+.skill text { font: 500 16px/1 var(--sans); fill: var(--ink); paint-order: stroke; stroke: var(--desk); stroke-width: 6px; stroke-linejoin: round; }
+.skill.next text { stroke: none; fill: var(--on-signal); font-weight: 600; }
 .skill.later.new text { fill: var(--ink-3); }
-.skill.goal text { font: 480 26px/1 var(--serif); letter-spacing: -0.02em; } .skill.goal.later text { fill: var(--ink); }
-.skill:hover .rim, .skill:focus-visible .rim, .skill.picked .rim { stroke-width: 4.5; }
+.skill.goal text { font: 650 21px/1 var(--sans); letter-spacing: -0.01em; } .skill.goal.later text { fill: var(--ink); }
+.skill:hover .rim, .skill:focus-visible .rim, .skill.picked .rim { stroke-width: 4; stroke: var(--ink); }
 .skill:focus-visible text { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
-.skill.picked text { font-weight: 700; } .skill.goal.picked text { font-weight: 560; }
-.skill.asking .rim { stroke: var(--pen); stroke-dasharray: none; stroke-width: 4; animation: s-asking 1.8s ease-in-out infinite; }
-@keyframes s-asking { 50% { stroke-width: 9; stroke-opacity: 0.35; } }
-.mark path { fill: var(--marker-ink); clip-path: inset(-3px 100% -3px -3px); transition: clip-path 0.4s; }
-.mark.on path { clip-path: inset(-3px); transition: clip-path 0.75s cubic-bezier(0.45, 0.05, 0.4, 1) calc(var(--at) + 2.1s + var(--n) * 0.35s); }
-.seed .mark.on path { clip-path: inset(-3px 100% -3px -3px); }
+.skill.picked text { font-weight: 700; }
+.skill.asking .cup { fill: var(--signal); animation: s-asking 1s steps(2, jump-none) infinite; }
+@keyframes s-asking { 50% { fill-opacity: 0.35; } }
+.mark { fill: var(--signal); transition: opacity 0.1s calc(var(--at) + 0.3s); } .seed .mark { opacity: 0; }
 
-/* Closed until you get there. */
-.petal { fill: var(--paper); stroke: var(--rule-strong); stroke-width: 1.5; stroke-dasharray: 1 5; stroke-linecap: round; transform: scale(0.82); transition: transform 1.3s var(--spring) calc(var(--at) + 1.8s + var(--n) * 0.09s), fill 0.7s calc(var(--at) + 1.8s + var(--n) * 0.09s), stroke 0.7s calc(var(--at) + 1.8s + var(--n) * 0.09s); }
-.skill.goal.solid .petal { transform: none; fill: var(--mark); stroke: color-mix(in oklab, var(--mark) 70%, #7a4b00); stroke-dasharray: none; }
-.seed .petal { transform: scale(0) !important; }
-
-.leafy.fading .leaf path { fill: color-mix(in oklab, var(--folder-1) 82%, var(--paper)); }
-.leafy.fading .leaf:nth-of-type(3n) { transform: translateY(26px) rotate(70deg); opacity: 0.7; }
+/* Round the goal: four corners, filled in when you get there. */
+.target { fill: none; stroke: var(--ink-3); stroke-width: 1.75; }
+.skill.goal.solid .target { stroke: var(--ink); fill: var(--signal); stroke-width: 2.5; }
 
 .tree-screen .map-side { flex-basis: 24rem; }
 .tree-screen .map-side section h2 .link { font: inherit; }
 .tree-screen .map-key b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .tree-screen .map-side section > .muted, .tree-gist { margin: 0.25rem 0 0.9rem; line-height: 1.5; }
 .tree-screen .map-key { margin-top: 2.2rem; padding-top: 1.1rem; border-top: 1px solid var(--rule); }
-.tree-gist { font: 400 1.0938rem/1.5 var(--reading); margin-top: 0.6rem; }
+.tree-gist { font-size: 0.9375rem; line-height: 1.5; margin-top: 0.6rem; }
 .tree-gist-small { margin: 0.2rem 0 0.8rem; }
-.tree-fading { margin: -0.4rem 0 1.1rem; padding-left: 0.8rem; border-left: 3px solid var(--partly); }
+.tree-fading { margin: -0.4rem 0 1.1rem; padding-left: 0.8rem; border-left: 3px solid var(--partly-fill); }
 .tree-way ol { margin: 0.6rem 0 1rem; display: grid; gap: 0.15rem; counter-reset: way; }
 .tree-way li { counter-increment: way; position: relative; display: flex; align-items: center; min-height: 1.75rem; padding-left: 1.9rem; }
-.tree-way li::before { content: counter(way); position: absolute; left: 0; width: 1.25rem; height: 1.25rem; border-radius: 50%; border: 1.5px solid var(--rule-strong); font: 600 0.75rem/1.1rem var(--sans); text-align: center; color: var(--ink-2); background: var(--paper); }
-.tree-way li:not(:last-child)::after { content: ""; position: absolute; left: 0.6rem; top: 1.5rem; bottom: -0.35rem; border-left: 1.5px dotted var(--rule-strong); }
-.tree-way li:last-child::before { background: var(--mark); border-color: color-mix(in oklab, var(--mark) 60%, var(--ink)); color: var(--on-mark); }
+.tree-way li::before { content: counter(way); position: absolute; left: 0; width: 1.25rem; height: 1.25rem; border: 1px solid var(--rule-strong); font: 500 0.75rem/1.125rem var(--sans); --m: var(--m-figures); text-align: center; color: var(--ink-2); background: var(--paper); }
+.tree-way li:not(:last-child)::after { content: ""; position: absolute; left: 0.6rem; top: 1.5rem; bottom: -0.35rem; border-left: 1px solid var(--rule-strong); }
+.tree-way li:last-child::before { background: var(--signal); border-color: var(--edge); color: var(--on-signal); }
 .tree-way strong { font-weight: 600; } .tree-way .row-actions + .row-actions { margin-top: 0.5rem; }
 .tree-ideas { display: grid; gap: 0.1rem; margin-top: 0.35rem; }
 .tree-ideas li > * { display: flex; align-items: center; gap: 0.55rem; min-height: 1.9rem; width: 100%; text-align: left; }
 .tree-ideas li > span { color: var(--ink-2); }
 .tree-ideas button span { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; transition: color var(--t-touch), text-decoration-color var(--t-touch); }
-.tree-ideas button:hover span { color: var(--pen); text-decoration-color: currentColor; }
+.tree-ideas button:hover span { text-decoration-color: currentColor; }
 .map-sum + .tree-ideas { margin: 0.8rem 0 1.1rem; }
 .tree-left { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; margin-top: 0.3rem; }
 .tree-adding { display: flex; align-items: center; gap: 0.5rem; margin-top: 1rem; color: var(--ink-2); }
-.tree-add { display: flex; align-items: center; gap: 0.5rem; margin-top: 1.8rem; border-bottom: 1.5px solid var(--rule-strong); color: var(--ink-3); transition: border-color var(--t-small); }
-.tree-add:focus-within { border-color: var(--pen); color: var(--pen); }
-.tree-add input { flex: 1; min-width: 0; min-height: 2.6rem; border: 0; background: none; outline: none; color: var(--ink); }
-.tree-add .btn { margin-bottom: 0.4rem; }
+.tree-add { display: flex; align-items: center; gap: 0.5rem; margin-top: 1.5rem; padding-left: 0.6rem; border: 1px solid var(--rule-strong); border-radius: var(--r-control); background: var(--paper); color: var(--ink-3); }
+.tree-add:focus-within { border-color: var(--ink); box-shadow: inset 0.25rem 0 0 var(--signal); color: var(--ink); }
+.tree-add input { flex: 1; min-width: 0; min-height: 2.25rem; border: 0; background: none; outline: none; color: var(--ink); }
+.tree-add .btn { margin-right: 0.25rem; min-height: 1.75rem; }
 .tree-onwards .map-list { margin-bottom: 0.4rem; } .tree-onwards > .btn { margin-top: 0.6rem; } .tree-onwards .tree-add { margin-top: 0.8rem; }
 .tree-change .tree-onwards { margin-top: 0; } .tree-change .tree-onwards h2 { display: none; }
-.title-menu { display: flex; align-items: center; gap: 0.35rem; font: inherit; letter-spacing: inherit; padding: 0.2rem 0.4rem; margin-left: -0.4rem; border-radius: var(--r-control); text-align: left; } .title-menu:hover { background: var(--hover); }
-.map-title .menu { font: 400 0.9375rem/1.4 var(--sans); letter-spacing: 0; min-width: 16rem; } .map-title .menu-item .muted { margin-left: auto; }
+.title-menu { display: flex; align-items: center; gap: 0.35rem; min-height: 1.75rem; padding: 0 0.4rem; margin-left: -0.4rem; border-radius: var(--r-control); text-align: left; } .title-menu:hover { background: var(--hover); }
+.map-title .menu { font: 400 0.875rem/1.4 var(--sans); min-width: 16rem; } .map-title .menu-item .muted { margin-left: auto; }
 .tree-change { margin-top: 1.2rem; }
 .tree-more { margin-top: 1.2rem; }
 .tree-change > form { display: grid; justify-items: start; gap: 0.6rem; padding-top: 0.3rem; }
-.tree-quiz { display: grid; justify-items: stretch; gap: 0.9rem; font: 400 0.9688rem/1.45 var(--sans); animation: rise var(--t-enter) var(--ease) backwards; }
+.tree-quiz { display: grid; justify-items: stretch; gap: 0.6rem; font: 400 0.9375rem/1.45 var(--sans); }
+.tree-quiz .quiz-options { border: 1px solid var(--edge); background: var(--paper); }
 .tree-quiz > .link { justify-self: start; }
 .tree-quiz.graded { margin-top: 1.6rem; padding-top: 1.4rem; border-top: 1px solid var(--rule); }
-.tree-quiz.graded .quiz-option:not(.right, .wrong) { opacity: 0.6; }
+.tree-quiz.graded .quiz-option:not(.right, .wrong) { color: var(--ink-3); }
 .tree-screen .map-side > .map-sum + .row-actions, .tree-screen .map-side > .map-sum + .muted + .row-actions { margin-top: 1rem; }
 .tree-screen .map-sum + .muted { margin-top: 0.4rem; }
 .tree-screen .map-about + .muted, .tree-screen .map-about + .tree-quiz, .tree-screen .map-about + .map-sum { margin-top: 1rem; }
 
-/* In the list */
-.tree-thumb { width: 100%; height: 100%; padding: 4px; background: var(--paper); }
-.tree-thumb path { fill: none; stroke: var(--rule-strong); stroke-width: 7; } .tree-thumb .wood { stroke: var(--ink); stroke-width: 13; clip-path: none; }
-.tree-thumb circle { fill: var(--rule-strong); } .tree-thumb .solid { fill: var(--right); } .tree-thumb .growing { fill: var(--pen); } .tree-thumb .shaky { fill: var(--partly); }
+/* A small, still one */
+.tree-thumb { width: 100%; height: 100%; padding: 0.5rem; }
+.tree-thumb path { fill: none; stroke: var(--rule-strong); stroke-width: 3; opacity: 1; } .tree-thumb .wood { stroke: var(--ink); stroke-width: 5; stroke-dasharray: none; }
+.tree-thumb rect { fill: var(--paper); stroke: var(--ink-3); stroke-width: 3; } .tree-thumb .solid { fill: var(--right-fill); stroke: var(--ink); } .tree-thumb .growing { fill: var(--ink-2); } .tree-thumb .shaky { fill: var(--partly-fill); }
 
-/* While it is being planned: a seedling that keeps trying. */
+/* While it is being planned: the first wires, over and over. */
 .seedling { width: 9rem; height: auto; overflow: visible; }
-.seedling path { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; }
-.seedling .stem { stroke-dasharray: 1; animation: s-stem 5s var(--grow) infinite; }
-.seedling .leaflet { fill: var(--right); stroke: none; transform: scale(0); animation: s-leaflet 5s var(--ease) infinite; }
-.seedling .leaflet.two { animation-delay: 0.35s; }
-@keyframes s-stem { 0% { stroke-dashoffset: 1; } 45%, 90% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
-@keyframes s-leaflet { 0%, 30% { transform: scale(0) rotate(-30deg); } 55%, 88% { transform: none; opacity: 1; } 96%, 100% { transform: none; opacity: 0; } }
-:root[data-calm] .seedling .leaflet { transform: none; }
-@media (prefers-reduced-motion: reduce) { .seedling .leaflet { transform: none; } }
+.seedling path { fill: none; stroke: var(--ink); stroke-width: 2; }
+.seedling rect { fill: var(--paper); stroke: var(--ink); stroke-width: 2; animation: s-cell 2.4s calc(var(--n) * 0.18s) steps(1) infinite; }
+.seedling .stem { stroke-dasharray: 1; animation: s-stem 2.4s linear infinite; }
+@keyframes s-stem { 0% { stroke-dashoffset: 1; } 45%, 100% { stroke-dashoffset: 0; } }
+@keyframes s-cell { 40%, 90% { fill: var(--signal); } }
 
 @media (max-width: 760px) {
   .tree-screen .map-side { flex-basis: 46%; }
