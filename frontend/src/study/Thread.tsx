@@ -95,7 +95,7 @@ export function Thread(p: Props) {
   const pinned = useRef(true); // following the newest line; released when the student scrolls up
   const [away, setAway] = useState(false);
   const last = entries[entries.length - 1];
-  const { settings: { look } } = useSettings(), refs = look.margin ? marginRefs(entries) : null;
+  const { settings: { look } } = useSettings(), refs = look.numbers ? marginRefs(entries) : null;
   const latestSlide = [...entries].reverse().find((e) => e.role === "slide")?.id;
 
   const { toEnd, byStudent } = useFollowEnd(scroller);
@@ -153,7 +153,7 @@ export function Thread(p: Props) {
   return (
     <div className="thread-wrap">
       <div className="thread" ref={scroller} onScroll={onScroll} tabIndex={0} role="log" aria-label="Lesson">
-        <div className={look.margin ? "thread-inner margin" : "thread-inner"} ref={content}>
+        <div className={look.numbers ? "thread-inner margin" : "thread-inner"} ref={content}>
           {p.opening}
           {entries.map((e) => {
             const ref = refs?.get(e.id);

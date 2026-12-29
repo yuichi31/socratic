@@ -90,6 +90,9 @@ export function frameTook(ms: number): void {
   if (++frames > PATIENCE && pace > TOO_SLOW_MS) made = null;
 }
 
+/** Whether the graphics card does it. What it drew looks a little different, so a change means drawing all of it again. */
+export const byCard = (): boolean => Boolean(made);
+
 /** Draws a sculpture on a canvas of `width` × `height` pixels, `ratio` of them to a CSS pixel. */
 export function carveOut(ctx: CanvasRenderingContext2D, width: number, height: number, ratio: number, r: Radii, stone: Stone, p: Pose, corners?: Corners): void {
   if (made === undefined) made = make();

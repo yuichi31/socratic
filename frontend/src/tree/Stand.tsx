@@ -3,13 +3,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SkillTreeData } from "../api";
-import { Dot } from "../map/Dot";
+import { Dot } from "../ui/Dot";
 import { reading, TreeTools, usePlan } from "./Drawing";
 import { stand } from "./grove";
 import { TreeScene, type Name } from "./scene";
 
-const BACK = 260; // how far behind the middle a name has faded as much as it will
-const FAINTEST = 0.34, CROWDED = 0.45;
+const GONE = 0.35; // that far round the hill a name has gone
+const CROWDED = 0.45; // pixels per unit: any smaller and only what matters now is named
 
 export function Stand({ tree, picked, asking, onPick }: { tree: SkillTreeData; picked: string | null; asking: string | null; onPick: (id: string | null) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null), scene = useRef<TreeScene | null>(null), names = useRef(new Map<string, HTMLButtonElement>());
@@ -20,13 +20,13 @@ export function Stand({ tree, picked, asking, onPick }: { tree: SkillTreeData; p
 
   useEffect(() => {
     const place = (at: Name[], k: number) => {
-      const faintest = k < CROWDED ? 0 : FAINTEST; // small: only the names in front
       for (const n of at) {
         const el = names.current.get(n.id);
         if (!el) continue;
-        const behind = Math.max(0, Math.min(1, (n.far + 40) / BACK));
         el.style.transform = `translate(${n.x.toFixed(1)}px, ${n.y.toFixed(1)}px) translate(-50%, ${el.dataset.goal === undefined ? "0" : "-100%"})`;
-        el.style.opacity = String(n.here * (1 - behind * (1 - faintest)));
+        const shown = n.here * (k < CROWDED && !el.matches(".next, [data-goal], [aria-pressed=true]") ? 0 : Math.max(0, 1 - n.behind / GONE));
+        el.style.opacity = String(shown);
+        el.style.pointerEvents = shown < 0.1 ? "none" : "";
         el.style.zIndex = String(Math.round(1000 - n.far));
       }
     };

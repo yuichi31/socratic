@@ -30,7 +30,8 @@ import { CommandPalette } from "./CommandPalette";
 import { PUPIL, shortcutKeys, studyCommands, type Modal, type Panel } from "./commands";
 import { Composer } from "./Composer";
 import { Divider, useSplit } from "./Divider";
-import { knownOf, LessonStone } from "./LessonStone";
+import { knownOf } from "./known";
+import { LessonStone } from "./LessonStone";
 import { OutlinePanel } from "./OutlinePanel";
 import { askAbout, PupilBar, PupilQuiz } from "./Pupil";
 import { QuestionActions } from "./QuestionActions";
@@ -334,8 +335,9 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
   // --- pieces the layouts share --------------------------------------------------------------------------
 
   const strip = <SlideStrip chapters={spansOf(chapters)} index={slideIndex} total={totalSlides} onGo={goToSlide} />;
+  const nobodySpoke = !transcript.some((e) => e.role !== "slide") && !view.thinking; // how to begin is offered where they will talk
   const controls = (side: "up" | "down") => (
-    <SlideControls index={slideIndex} total={totalSlides} strip={side === "up" && strip} onGo={goToSlide} canExplain={canAsk && !pending && view.connected && !view.pupil}
+    <SlideControls index={slideIndex} total={totalSlides} strip={side === "up" && strip} onGo={goToSlide} explain={!nobodySpoke} canExplain={canAsk && !pending && view.connected && !view.pupil}
       onExplain={session.narrateCurrentSlide} onFinish={() => void finish()}>
       <SlideMenu
         side={side} canAsk={canAsk} canDraw={tools.markup && layout !== "chat"} htmlUrl={slideMeta?.has_html ? api.slideHtmlUrl(projectId, slideIndex) : null}
@@ -367,7 +369,6 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
       <button type="button" className="btn" disabled={!view.connected || pending} onClick={quizMe}>Ask me something first</button>
     </div>
   );
-  const nobodySpoke = !transcript.some((e) => e.role !== "slide") && !view.thinking;
   const opening = (
     <>
       {project?.rolling_summary && (

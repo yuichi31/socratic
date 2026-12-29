@@ -6,7 +6,7 @@ import { api, type Folder, type GoalAhead, type Health, type Placement, type Ski
 import { IconCheck, IconChevronDown, IconFolder, IconMap, IconMore, IconPencil, IconPlus, IconTrash } from "../components/Icons";
 import { NewTopic, type Start } from "../home/Begin";
 import { MoveTo } from "../home/folders";
-import { Dot, TIER } from "../map/Dot";
+import { Dot, TIER } from "../ui/Dot";
 import { useSettings } from "../settings/SettingsContext";
 import { QuizItem } from "../study/QuizItem";
 import { plural } from "../study/text";

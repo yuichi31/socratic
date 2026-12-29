@@ -25,7 +25,7 @@ export function LookSettings({ Row }: { Row: RowOf }) {
       {() => <Choice fill label={label} value={look[key] as Look[K] & (string | number)} onChange={(v) => set({ [key]: v } as unknown as Partial<Look>)} options={options.map(([id, says]) => ({ id, label: says }))} />}
     </Row>
   );
-  const toggle = (label: string, hint: string | undefined, key: "black" | "margin" | "status" | "sculptures" | "opening") => (
+  const toggle = (label: string, hint: string | undefined, key: "black" | "numbers" | "status" | "sculptures" | "opening") => (
     <Row label={label} hint={hint}>{(id) => <Switch labelledBy={id} checked={look[key]} onChange={(v) => set({ [key]: v })} />}</Row>
   );
 
@@ -65,7 +65,7 @@ export function LookSettings({ Row }: { Row: RowOf }) {
       {pick("Spacing", "spacing", [["compact", "Compact"], ["regular", "Regular"], ["roomy", "Roomy"]])}
       {pick("Corners", "corners", [["round", "Round"], ["soft", "Soft"], ["square", "Square"]])}
       {pick("Motion", "motion", [["off", "Off"], ["quick", "Quick"], ["smooth", "Smooth"]])}
-      {toggle("Numbers in the margin", "3a is the first thing said on slide 3. Press one to ask about it.", "margin")}
+      {toggle("Numbers in the margin", "3a is the first thing said on slide 3. Press one to ask about it.", "numbers")}
       {toggle("Status bar", "Where you are, and the keys that work", "status")}
     </>
   );

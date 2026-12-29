@@ -35,7 +35,7 @@
 .slide-pic:has(.live-slide) { background: var(--paper); }
 .live-slide { position: absolute; inset: 0; z-index: 2; overflow: clip; background: var(--paper); }
 .s-live { width: 1600px; height: 900px; transform-origin: 0 0; }
-.knobs { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 1.5rem; min-height: 2.5rem; padding: 0.25rem 0; }
+.knobs { font: 400 0.875rem/1.4 var(--sans); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 1.5rem; min-height: 2.5rem; padding: 0.25rem 0; }
 .stage:has(.knobs) .slide-frame { width: min(100cqw, calc((100cqh - 2.5rem) * var(--ratio, 1.7778))); }
 .knob { display: inline-flex; align-items: center; gap: 0.75rem; font-size: 0.875rem; font-weight: 500; }
 .knob input { width: clamp(6rem, 18cqw, 13rem); }
@@ -85,7 +85,7 @@
 /* Chat layout: one column. */
 .layout-chat .quiz { max-width: none; }
 .layout-chat .thread-inner, .layout-chat .pupil-bar { width: min(50rem, 100%); margin-inline: auto; }
-.layout-chat .composer { width: min(50rem, 100% - 2 * var(--gap)); margin-inline: auto; }
+.layout-chat .composer { width: min(48rem, 100% - 2 * var(--gap)); margin-inline: auto; }
 .thread-slide { display: grid; }
 .thread-slide .stage { container-type: inline-size; display: block; }
 .thread-slide .slide-frame, .thread-slide .stage:has(.extras, .knobs) .slide-frame { width: 100%; }

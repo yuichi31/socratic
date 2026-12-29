@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import {
-  DEPTHS, type Chapter, type ConceptMastery, type CourseBrief, type Depth, type Misconception, type ProjectDetail,
+  DEPTHS, type Chapter, type ConceptMastery, type CourseBrief, type Depth, type MapConcept, type Misconception, type ProjectDetail,
   type PublicAssignment,
 } from "../api";
+import { Choice } from "../ui/controls";
+import { Dot, TIER } from "../ui/Dot";
 import { plural } from "./text";
 
 interface Props {
@@ -25,16 +27,15 @@ interface Props {
   onResolve: (misconceptionId: string, resolved: boolean) => Promise<void> | void;
 }
 
-type Level = "untested" | "shaky" | "growing" | "solid";
-const LEVEL_WORD: Record<Level, string> = { untested: "not asked yet", shaky: "shaky", growing: "getting there", solid: "solid" };
+type Level = MapConcept["tier"];
 
 export function conceptLevel(c: Pick<ConceptMastery, "score" | "attempts">): Level {
-  if (c.attempts === 0 && c.score === 0) return "untested";
+  if (c.attempts === 0 && c.score === 0) return "new";
   if (c.score >= 80) return "solid";
   return c.score >= 50 ? "growing" : "shaky";
 }
 
-const DEPTH_WORD: Record<Depth, string> = { intuition: "Ideas", implementation: "How it's built", math: "The maths" };
+const DEPTH_WORD: Record<Depth, string> = { intuition: "The idea", implementation: "How it's built", math: "The maths" };
 
 export function OutlinePanel(p: Props) {
   const { project, assignments, busy } = p;
@@ -52,7 +53,7 @@ export function OutlinePanel(p: Props) {
   const count = (level: Level) => concepts.filter((c) => conceptLevel(c) === level).length;
   const gaps = (project.misconceptions ?? []).filter((m) => m.status === "open");
   const fixed = (project.misconceptions ?? []).length - gaps.length;
-  const asked = concepts.length - count("untested");
+  const asked = concepts.length - count("new");
 
   return (
     <>
@@ -63,7 +64,7 @@ export function OutlinePanel(p: Props) {
             : `${count("solid")} of ${concepts.length} ideas solid${count("shaky") ? `, ${count("shaky")} shaky` : ""}.`}
         </p>
         <div className="standing-bar" aria-hidden="true">
-          {(["solid", "growing", "shaky", "untested"] as const).map((level) => count(level) > 0 && <i key={level} className={level} style={{ flex: count(level) }} />)}
+          {(["solid", "growing", "shaky", "new"] as const).map((level) => count(level) > 0 && <i key={level} className={level} style={{ flex: count(level) }} />)}
         </div>
       </div>
 
@@ -166,9 +167,9 @@ function ChapterItem({ chapter, attempts, slideIndex, busy, canAsk, onGoToSlide,
                 <li key={c.concept_id}>
                   <button type="button" className="idea" disabled={!canAsk} title="Ask me about this"
                     onClick={() => onAsk(`Quiz me on "${c.name}" from "${chapter.title}".`, first)}>
-                    <i className={level} aria-hidden="true" />
+                    <Dot tier={level} score={c.attempts ? c.score : 0} />
                     {c.name}
-                    <span className="muted small">{LEVEL_WORD[level]}</span>
+                    <span className="muted small">{TIER[level]}</span>
                   </button>
                 </li>
               );
@@ -181,12 +182,8 @@ function ChapterItem({ chapter, attempts, slideIndex, busy, canAsk, onGoToSlide,
             </button>
             {attempts.map((a) => <Attempt key={a.assignment_id} a={a} onOpen={onOpenAssignment} />)}
           </div>
-          <label className="depth-row small muted">
-            Teach it through
-            <select className="field" value={chapter.depth} onChange={(e) => onSetDepth(chapter.chapter_id, e.target.value as Depth)}>
-              {DEPTHS.map((d) => <option key={d} value={d}>{DEPTH_WORD[d].toLowerCase()}</option>)}
-            </select>
-          </label>
+          <Choice label={`Teach “${chapter.title}” through`} fill value={chapter.depth} onChange={(d) => onSetDepth(chapter.chapter_id, d)}
+            options={DEPTHS.map((d) => ({ id: d, label: DEPTH_WORD[d] }))} />
         </div>
       )}
     </li>

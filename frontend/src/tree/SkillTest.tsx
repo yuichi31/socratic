@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type ItemSubmission, type PublicAssignment, type SkillTreeData, type TreeSkill } from "../api";
 import { IconX } from "../components/Icons";
-import { Dot } from "../map/Dot";
+import { Dot } from "../ui/Dot";
 import { answered, QuizItem } from "../study/QuizItem";
 import { list } from "../study/text";
 

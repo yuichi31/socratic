@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { SkillTreeData, TreeSkill } from "../api";
-import { TIER } from "../map/Dot";
+import { TIER } from "../ui/Dot";
 import { useSettings } from "../settings/SettingsContext";
 import { face, ruler } from "../ui/face";
 import { Choice } from "../ui/controls";

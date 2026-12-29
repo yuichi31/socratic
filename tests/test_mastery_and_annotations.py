@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from backend.api.app import create_app
 from backend.curriculum.progress import (
+    known_share,
     record_concept_evidence,
     record_misconception,
     resolve_misconception,
@@ -17,7 +18,7 @@ from backend.llm.providers import MockProvider
 from backend.llm.providers.mock import reply, tool_call
 from backend.llm.router import ModelRouter
 from backend.services import Services
-from backend.state.models import ProjectState, SyllabusNode
+from backend.state.models import ConceptMastery, ProjectState, SyllabusNode
 from backend.workers.scribe import merge_diagram_note
 from tests.fakes import FakeSTT, FakeTTS, upload_project
 
@@ -60,6 +61,21 @@ def test_concept_scoring_readiness_and_misconception_resolution():
     status = update_mastery(project, "ch_1", 0.85)
     assert status == "mastered"
     assert project.syllabus[0].mastery_score >= 85
+
+
+def test_an_idea_nobody_asked_about_is_not_known():
+    def chapter(cid, *scores, **more):
+        ideas = [ConceptMastery(concept_id=f"{cid}{i}", name=f"idea {i}", score=s, attempts=int(s > 0)) for i, s in enumerate(scores)]
+        return SyllabusNode(chapter_id=cid, title=cid, slide_range=(0, 1), concepts=ideas, **more)
+
+    def known(*chapters):
+        return known_share(ProjectState(user_id="local", project_id="p", title="T", total_slides=4, syllabus=list(chapters)))
+
+    assert known() == 0
+    # one good answer in a chapter of four: a quarter of it, whatever the chapter's own score says
+    assert known(chapter("a", 100, 0, 0, 0, mastery_status="in_progress", mastery_score=100)) == 25
+    assert known(chapter("a", 100, 100), chapter("b", 0, 0)) == 50
+    assert known(chapter("a", 90, 0, mastery_status="mastered", mastery_score=88)) == 88  # a passed test counts as it is
 
 
 def test_resolve_misconception_endpoint_and_live_slide_annotation_ws(settings):

@@ -47,7 +47,8 @@
 
   /* What the sculptures are cut from (sculpt/paint.ts) */
   --stone-light: oklch(0.985 0.012 82); --stone-dark: oklch(0.52 0.03 82); --stone-shadow: color-mix(in oklab, var(--shade) 16%, transparent); --stone-grain: 0.16;
-  --limb: var(--ink-2); /* what holds a skill tree together */
+  --limb: var(--ink-2); /* the trails up a skill tree */
+  --terrace: color-mix(in oklab, var(--shade) 5%, var(--desk)); --terrace-dark: color-mix(in oklab, var(--shade) 17%, var(--desk)); --terrace-rim: #fff; /* its walls, in the light and out of it, and their edge */
 
   /* Light from above, and never much of it. */
   --rest: 0 1px 2px color-mix(in oklab, var(--shade) 8%, transparent);
@@ -111,6 +112,7 @@
   --folder-0: #86abdf; --folder-1: #dcb768; --folder-2: #8fc09d; --folder-3: #e09caf; --folder-4: #b3a3de; --folder-5: #de9a7f;
   --shade: #000;
   --limb: color-mix(in oklab, var(--signal) 72%, var(--desk));
+  --terrace: color-mix(in oklab, var(--ink) 13%, var(--page)); --terrace-dark: color-mix(in oklab, #000 45%, var(--page)); --terrace-rim: color-mix(in oklab, var(--ink) 24%, var(--page));
   --stone-light: oklch(0.93 0.02 82); --stone-dark: oklch(0.3 0.016 70); --stone-shadow: rgba(0, 0, 0, 0.45);
   --rest: 0 1px 2px rgba(0, 0, 0, 0.3);
   --lift: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 24px -8px rgba(0, 0, 0, 0.45);

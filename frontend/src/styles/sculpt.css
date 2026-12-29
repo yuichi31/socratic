@@ -10,7 +10,7 @@
 .rolling i { display: block; font-style: normal; translate: 0 calc(var(--digit) * -0.9em); transition: translate 1.1s var(--ease) calc(var(--place) * 70ms); } .rolling b { display: block; height: 0.9em; font-weight: inherit; }
 
 /* Under the slide, where there is room */
-.lesson-stone { flex: 1 1 0; min-height: 0; display: flex; align-items: flex-end; gap: 0.5rem; container: stone / size; padding: 0.75rem 0 0.25rem; }
+.lesson-stone { flex: 1 1 0; min-height: 0; max-height: 18rem; margin-top: auto; display: flex; align-items: flex-end; gap: 0.5rem; container: stone / size; padding: 0.75rem 0 0.25rem; }
 .lesson-stone > .pedestal { flex: none; height: 100%; width: min(78cqh, 18rem); margin-left: 0.5rem; } .lesson-stone .sun { width: 100cqw; }
 .lesson-stone > p { padding-bottom: 0.25rem; font-size: 0.875rem; color: var(--ink-2); } .lesson-stone .big-number { font-size: 3.5rem; color: var(--ink); }
 @container stone (max-height: 7.5rem) { .lesson-stone > * { display: none; } }

@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from backend.config import ROLES
-from backend.curriculum.progress import set_notes_mode, set_slide_notes
+from backend.curriculum.progress import known_share, set_notes_mode, set_slide_notes
 from backend.curriculum.review import cards_from_plan
 from backend.authoring.design import page_html
 from backend.authoring.export import (
@@ -188,14 +188,6 @@ def _slug(name: str) -> str:
 
 def _summary_data(p: ProjectState) -> dict:
     readiness = p.readiness_summary()
-    if p.syllabus:
-        ch_scores = [
-            c.mastery_score or (100 if c.mastery_status == "mastered" else (55 if c.mastery_status == "in_progress" else 0))
-            for c in p.syllabus
-        ]
-        mastery_score = round(sum(ch_scores) / len(ch_scores))
-    else:
-        mastery_score = 0
     return {
         "project_id": p.project_id,
         "title": p.title,
@@ -205,7 +197,7 @@ def _summary_data(p: ProjectState) -> dict:
         "chapters_total": len(p.syllabus),
         "chapters_mastered": sum(1 for c in p.syllabus if c.mastery_status == "mastered"),
         "open_misconceptions": len(p.open_misconceptions),
-        "mastery_score": mastery_score,
+        "mastery_score": known_share(p),
         "readiness_score": readiness.readiness_score,
         "rolling_summary": p.rolling_summary,
         "touched_at": p.touched_at,

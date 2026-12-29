@@ -1,4 +1,4 @@
-// Everything the student has met, on one map: topics as islands, their ideas as beads that fill up as they are mastered,
+// Everything the student has met, on one map: topics as plots of a sculpture garden, their ideas as cells that fill up as they are mastered,
 // and the skill trees that grow out of them. Beside it one panel at a time, for whatever was touched.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -11,7 +11,7 @@ import { skillsHad } from "../tree/Drawing";
 import { SkillActions, SkillPanel, type Arrival, type SkillAct } from "../tree/SkillPanel";
 import { Crumbs } from "../ui/Crumbs";
 import { StatusBar, useKeys } from "../ui/StatusBar";
-import { Dot, TIER } from "./Dot";
+import { Dot, TIER } from "../ui/Dot";
 import { Landscape } from "./Landscape";
 
 const MEETINGS = 4; // connections listed before "all of them"

@@ -9,7 +9,7 @@ import { Choice } from "../ui/controls";
 import { layOut } from "./land";
 import { face } from "../ui/face";
 import { Scene, type Stay } from "./scene";
-import { TIER } from "./Dot";
+import { TIER } from "../ui/Dot";
 
 let stay: Stay | null = null; // where the student was looking, for when they come back from a lesson
 

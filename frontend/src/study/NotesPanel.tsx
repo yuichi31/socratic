@@ -92,7 +92,7 @@ export function NotesPanel(p: Props) {
           </Markdown>
         </section>
       )}
-      <p><a className="link" href={api.exportNotesUrl(p.projectId)} download>Download all notes</a></p>
+      <p className="panel-section"><a className="link" href={api.exportNotesUrl(p.projectId)} download>Download all notes</a></p>
     </>
   );
 }

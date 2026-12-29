@@ -5,6 +5,7 @@ import type { Folder, GenerationStatus, IntakeStep, ProjectDetail, ProjectSummar
 import type { ClientMessage, ServerMessage, TutorMode, TutorStyle } from "../src/protocol";
 import { splitSentences, splitTutorTurn } from "../src/session/transcript";
 import type { SlideSpec } from "../src/slides/types";
+import { knownOf } from "../src/study/known";
 import { type Build, buildLive, buildRecorded, canOpen, failed, type LecturePlan, type LectureRequest, slidesReady } from "./author";
 import { getSample, gradeText, intake, pupilQuiz, pupilSays, quizQuestion, reply, type Turn, type Visit } from "./brain";
 import { BOND, LESSONS, loadCards, loadProjects, mapOf, SPECS, type RecordedTurn } from "./data";
@@ -209,7 +210,7 @@ function buildStatus(id: string): GenerationStatus {
 // --- REST ------------------------------------------------------------------------------------------------
 
 type Handler = (args: string[], query: URLSearchParams, body: any) => unknown;
-const summary = (p: ProjectDetail): ProjectSummary => p;
+const summary = (p: ProjectDetail): ProjectSummary => ({ ...p, mastery_score: knownOf(p.syllabus) });
 const there = () => ({ projects: db.projects, trees: treeApi.list(db.projects) });
 const due = () => db.cards.filter((c) => !db.reviewed.has(c.card_id));
 

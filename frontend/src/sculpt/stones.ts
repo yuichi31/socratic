@@ -3,7 +3,7 @@
 
 import { Figure } from "./figure";
 import { formOf, solid, solidFor } from "./forms";
-import { carveOut } from "./marble";
+import { byCard, carveOut } from "./marble";
 import type { Stone } from "./paint";
 
 const ROOM = 1.18; // of a picture round its stone
@@ -20,6 +20,7 @@ export class Stones {
   private stone: Stone | null = null;
   private gold: Stone | null = null;
   private air = "#fff";
+  private card = byCard();
 
   /** Another look: everything is drawn again. */
   dress(stone: Stone, gold: Stone, air: string): void {
@@ -52,6 +53,7 @@ export class Stones {
   /** Brings the pictures up to date, the worst first. True when some still aren't. */
   refresh(wants: readonly Want[], dt: number, ratio: number): boolean {
     if (!this.stone) return false;
+    if (this.card !== byCard()) { this.card = byCard(); this.look++; }
     const due = wants.flatMap((w) => {
       const cut = this.cuts.get(w.id);
       if (!cut) return [];

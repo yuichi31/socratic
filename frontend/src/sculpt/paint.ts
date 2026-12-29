@@ -8,6 +8,13 @@ const TONES = 28;
 type Rgb = [number, number, number];
 export interface Stone { tones: string[]; top: string; signal: string; shadow: string; /** The same for the graphics card, 0 to 1. */ rgb: { light: Rgb; dark: Rgb; signal: Rgb }; /** How much its veins show. */ grain: number; /** Obsidian, not marble. */ glass: boolean }
 
+/** Black glass from its brightest side to its darkest: a hard shine, then nothing, and amber where light comes through its edge. */
+const GLASS: readonly (readonly [number, string])[] = [[0, "oklch(0.8 0.02 85)"], [0.16, "oklch(0.44 0.02 75)"], [0.34, "oklch(0.21 0.014 65)"], [0.78, "oklch(0.145 0.012 60)"], [1, "oklch(0.36 0.075 68)"]];
+function glassAt(t: number): string {
+  const i = Math.max(1, GLASS.findIndex(([at]) => at >= t)), [a, from] = GLASS[i - 1], [b, to] = GLASS[i];
+  return `color-mix(in oklab, ${to} ${((100 * (t - a)) / (b - a)).toFixed(1)}%, ${from})`;
+}
+
 /** The colours of the stone in this look, as the canvas needs them. `gold`: cast in the signal colour instead. */
 export function stoneOf(on: HTMLElement, gold = false): Stone {
   const lit = gold ? "color-mix(in oklab, var(--signal) 80%, #fff)" : "var(--stone-light)", unlit = gold ? "color-mix(in oklab, var(--signal) 46%, #20100a)" : "var(--stone-dark)";
@@ -22,10 +29,11 @@ export function stoneOf(on: HTMLElement, gold = false): Stone {
     return [...dot.getImageData(0, 0, 1, 1).data];
   };
   const ask = (css: string) => { const [r, g, b, a] = read(css); return `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`; }, rgb = (css: string) => read(css).slice(0, 3).map((v) => v / 255) as Rgb;
+  const glass = !gold && getComputedStyle(on).getPropertyValue("--stone-glass").trim() === "1", tone = (t: number) => (glass ? glassAt(t) : `color-mix(in oklab, ${unlit} ${(100 * t).toFixed(1)}%, ${lit})`);
   const stone = {
-    tones: Array.from({ length: TONES }, (_, i) => ask(`color-mix(in oklab, ${unlit} ${((100 * i) / (TONES - 1)).toFixed(1)}%, ${lit})`)),
-    top: ask(`color-mix(in oklab, ${unlit} 7%, ${lit})`), signal: ask("var(--signal)"), shadow: ask("var(--stone-shadow)"),
-    rgb: { light: rgb(lit), dark: rgb(unlit), signal: rgb("var(--signal)") }, grain: Number(getComputedStyle(on).getPropertyValue("--stone-grain")) || 0, glass: !gold && getComputedStyle(on).getPropertyValue("--stone-glass").trim() === "1",
+    tones: Array.from({ length: TONES }, (_, i) => ask(tone(i / (TONES - 1)))),
+    top: ask(tone(glass ? 0.3 : 0.07)), signal: ask("var(--signal)"), shadow: ask("var(--stone-shadow)"),
+    rgb: { light: rgb(lit), dark: rgb(unlit), signal: rgb("var(--signal)") }, grain: Number(getComputedStyle(on).getPropertyValue("--stone-grain")) || 0, glass,
   };
   probe.remove();
   return stone;

@@ -13,7 +13,7 @@ describe("what the student reads about their progress", () => {
     expect(gapName({ concept: "present value", description: "Discounting is optional." })).toBe("Present value");
   });
   it("grades ideas by evidence", () => {
-    expect([[0, 0], [30, 1], [60, 2], [90, 2]].map(([score, attempts]) => conceptLevel({ score, attempts }))).toEqual(["untested", "shaky", "growing", "solid"]);
+    expect([[0, 0], [30, 1], [60, 2], [90, 2]].map(([score, attempts]) => conceptLevel({ score, attempts }))).toEqual(["new", "shaky", "growing", "solid"]);
   });
   it("sums up a sitting", () => {
     const base = { minutes: 12, slides: 4, questions: [], checks: [], gaps: [], dueCards: 0, known: [0, 0] as [number, number] };

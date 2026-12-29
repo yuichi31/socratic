@@ -156,9 +156,10 @@ function SlidePicture({ imgRef, behind, direction, src, alt, onRatio }: {
 }
 
 /** The row under a slide: the way through the deck (all of it as `strip`, or just where you are), and what to do here. */
-export function SlideControls({ index, total, strip, onGo, canExplain, onExplain, onFinish, children }: {
+export function SlideControls({ index, total, strip, onGo, explain, canExplain, onExplain, onFinish, children }: {
   index: number; total: number; strip?: ReactNode; onGo: (slide: number) => void;
-  canExplain: boolean; onExplain: () => void; onFinish: () => void; children: ReactNode;
+  /** Whether to offer it here. */
+  explain: boolean; canExplain: boolean; onExplain: () => void; onFinish: () => void; children: ReactNode;
 }) {
   const last = index >= total - 1;
   return (
@@ -173,7 +174,7 @@ export function SlideControls({ index, total, strip, onGo, canExplain, onExplain
           <IconChevronRight size={18} />
         </button>
       </div>
-      <button type="button" className="btn compact" disabled={!canExplain} onClick={onExplain}>Explain this slide</button>
+      {explain && <button type="button" className="btn compact" disabled={!canExplain} onClick={onExplain}>Explain this slide</button>}
       {last && <button type="button" className="btn compact" onClick={onFinish}>Finish</button>}
       {children}
     </div>

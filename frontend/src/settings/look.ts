@@ -28,7 +28,7 @@ export interface Look {
   corners: (typeof CORNERS)[number];
   motion: (typeof MOTIONS)[number];
   /** References in the margin of a lesson: 3a, 3b. */
-  margin: boolean;
+  numbers: boolean;
   /** The bar along the bottom with where you are and the keys that work here. */
   status: boolean;
   /** The stone: home, the lesson, waiting, finishing. */
@@ -46,15 +46,15 @@ export const SIGNALS = [
 
 export const DEFAULT_LOOK: Look = {
   theme: "system", black: false, signal: SIGNALS[0].value, tone: "warm", contrast: "normal", letters: "crisp", reading: "sans", textSize: "m",
-  spacing: "regular", corners: "round", motion: "smooth", margin: true, status: false, sculptures: true, stone: "auto", opening: true,
+  spacing: "regular", corners: "round", motion: "smooth", numbers: false, status: false, sculptures: true, stone: "auto", opening: true,
 };
 
 /** What a ready-made look decides. Text size, motion and what is on screen stay as they are: they aren't taste. */
-type Taste = Omit<Look, "textSize" | "motion" | "margin" | "status" | "sculptures" | "stone" | "opening">;
+type Taste = Omit<Look, "textSize" | "motion" | "numbers" | "status" | "sculptures" | "stone" | "opening">;
 export interface ReadyLook { id: string; name: string; look: Taste }
 
 const taste = (id: string, name: string, change: Partial<Taste>): ReadyLook => {
-  const { textSize: _size, motion: _motion, margin: _margin, status: _status, sculptures: _sculptures, stone: _stone, opening: _opening, ...base } = DEFAULT_LOOK;
+  const { textSize: _size, motion: _motion, numbers: _numbers, status: _status, sculptures: _sculptures, stone: _stone, opening: _opening, ...base } = DEFAULT_LOOK;
   return { id, name, look: { ...base, ...change } };
 };
 
@@ -112,7 +112,7 @@ export function cleanLook(raw: unknown): Look {
     spacing: oneOf(r.spacing, SPACINGS, d.spacing),
     corners: oneOf(r.corners, CORNERS, d.corners),
     motion: r.calm === true ? "off" : oneOf(r.motion, MOTIONS, d.motion),
-    margin: bool(r.margin, d.margin),
+    numbers: bool(r.numbers, d.numbers),
     status: bool(r.status, d.status),
     sculptures: bool(r.sculptures, d.sculptures),
     stone: oneOf(r.stone, STONES, d.stone),

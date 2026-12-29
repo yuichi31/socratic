@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type ProjectSummary, type SkillTreeData, type TreeSkill } from "../api";
 import { IconCheck, IconFileText, IconMore, IconPencil, IconTrash, IconX } from "../components/Icons";
-import { Dot, TIER } from "../map/Dot";
+import { Dot, TIER } from "../ui/Dot";
 import { ago, plural, topicTitle } from "../study/text";
 import { Dialog, Menu } from "../ui/controls";
 

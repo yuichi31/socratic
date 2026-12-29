@@ -77,6 +77,19 @@ def _recompute_chapter_score(chapter: SyllabusNode) -> None:
         chapter.mastery_score = max(chapter.mastery_score, mean_score) if chapter.mastery_status == "mastered" else mean_score
 
 
+def known_share(project: ProjectState) -> int:
+    """How much of a topic the student has shown they know, 0 to 100. An idea nobody asked about counts as not known, so
+    this climbs idea by idea. The browser works out the same during a lesson (frontend/src/study/known.ts)."""
+    return round(sum(_known_of(c) for c in project.syllabus) / len(project.syllabus)) if project.syllabus else 0
+
+
+def _known_of(chapter: SyllabusNode) -> float:
+    passed = (chapter.mastery_score or 100) if chapter.mastery_status == "mastered" else 0
+    if not chapter.concepts:
+        return passed or chapter.mastery_score
+    return max(passed, sum(c.score for c in chapter.concepts if c.attempts > 0 or c.score > 0) / len(chapter.concepts))
+
+
 def concept_meant(chapter: SyllabusNode, name: str) -> Optional[ConceptMastery]:
     """The chapter's concept a name or a description stands for: the same words, a known synonym, or the best overlap."""
     lower = name.lower()
