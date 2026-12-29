@@ -117,13 +117,14 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 :root[data-move="layout"] :is(.entry, .quiz, .quiz *, .question-actions, .entry.student .say, .slide-img, .prof-ann-stroke, .prof-ann-highlight, .prof-ann-label, .thinking, .pen-mark path),
 :root[data-move="lesson"] .slide-img, :root[data-move="look"] * { animation-duration: 1ms !important; animation-delay: 0s !important; }
 
-/* --- Less motion, by the student's setting or their system's --- */
+/* --- Less motion, by the student's setting or their system's. No transitions at all, not very short ones: those would run
+   on every property of every element, and the slide engine would measure text while it is still changing size. --- */
 :root[data-calm] *, :root[data-calm] *::before, :root[data-calm] *::after, :root[data-calm] details::details-content {
-  animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; transition-delay: 0s !important;
+  animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, details::details-content {
-    animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; transition-delay: 0s !important;
+    animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important;
     scroll-behavior: auto !important;
   }
 }

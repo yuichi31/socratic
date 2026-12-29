@@ -45,3 +45,4 @@ A look saved by the other branch is understood: theme, text size and "reduce mot
 
 * Slides: a wide formula redrawn inside a lesson came out at half its size, with the notes under it far to the side. Chrome reports the old width right after the size of a formula changes (`relaid` in `slides/figures/written.ts`).
 * Slides: the slide you left was wiped empty before its copy was taken, so a new slide came in over blank paper (`LiveSlide`).
+* Slides, with motion reduced: 1 ms transitions on everything meant the engine measured text while it was still changing size, and the notes under a worked example could land on its last row. There are no transitions at all now. (`redesign` still has this.)

@@ -68,10 +68,10 @@ export function LiveSlide({ url, spec, direction, moved, onControls, onExplored,
   useEffect(() => {
     let current = true;
     void slideFonts().then(() => {
-      if (!current) return;
+      if (!current || !host.current) return; // gone already, on a quick flip through
       const first = !seen.has(url);
       seen.add(url);
-      const made = mountSlide(host.current!, spec, { live: true, enter: first && !lessMotion() });
+      const made = mountSlide(host.current, spec, { live: true, enter: first && !lessMotion() });
       slide.current = made;
       made.onMove = (now, settled) => {
         setValues(now);
