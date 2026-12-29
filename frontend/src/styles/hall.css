@@ -9,9 +9,9 @@
 .hall .home-left h1 { padding: clamp(0.5rem, 5vh, 2rem) 0 1.5rem; font-size: clamp(2.75rem, min(5vw, 8.4vh), 5rem); line-height: 0.96; letter-spacing: -0.05em; }
 .hall .ask { max-width: 34rem; }
 .hall .folder-title h1 { font-size: clamp(2.5rem, min(4.2vw, 7.6vh), 4rem); }
-.hall .colossus { right: 1vw; width: 46vw; top: 3.25rem; bottom: 30%; }
+.hall .colossus { right: 1vw; width: 46vw; top: 3.25rem; bottom: 26.5%; }
 .hall .home-left:has(.contents) { flex-basis: 40rem; } .hall .home-left:has(.contents) h1 { font-size: clamp(2.25rem, min(3.6vw, 6vh), 3.25rem); padding-top: 0.5rem; }
-.hall :is(.contents-head > div, .topic-main) { grid-template-columns: minmax(0, 1fr) 3rem 10rem; } .hall .contents :is(.topic-when, .contents-head span:last-child) { display: none; }
+@media (min-width: 60rem) { .hall :is(.contents-head > div, .topic-main) { grid-template-columns: minmax(0, 1fr) 3rem 10rem; } .hall .contents :is(.topic-when, .contents-head span:last-child) { display: none; } }
 .hall .contents { padding: 0.5rem; margin: 1rem 0 0; border-radius: var(--r-sheet); background: color-mix(in oklab, var(--page) 90%, transparent); }
 .head-tools { display: flex; align-items: center; gap: 0.25rem; }
 .home.hall .head-tools { align-self: stretch; margin-right: calc(-1 * var(--gap)); padding: 0 var(--gap) 0 0.25rem; border-radius: 0 0 0 var(--r-sheet); background: color-mix(in oklab, var(--desk) 88%, transparent); } /* the sun stands behind it */
@@ -46,9 +46,11 @@
 @keyframes come-in { from { opacity: 0; translate: 0 1rem; } }
 
 @media (max-width: 59.99rem) {
-  .hall .home-left { flex: 1 1 0; margin-left: 0; max-height: 100%; padding: 32vh 0.5rem 0.5rem; }
-  .hall .home-left h1 { font-size: clamp(2rem, 9vw, 3rem); }
-  .hall .colossus { inset: 3rem 0 auto; width: 100%; height: 34vh; }
+  .hall .home-left { flex: 1 1 0; margin-left: 0; max-height: 100%; padding: 37vh 0.5rem 0.5rem; }
+  .hall .home-left h1 { padding: 0 0 1rem; font-size: clamp(2rem, 9vw, 3rem); }
+  .hall .colossus { inset: 2.5rem 0 auto; width: 100%; height: calc(35vh - 2.5rem); }
+  .onward { flex-wrap: wrap; } .onward .link { margin-left: 0; }
+  .intake.hall .intake-body { flex: 1 1 0; margin-left: 0; padding-top: 37vh; } .intake.hall .intake-stage h1 { padding-top: 0; }
 }
 
 /* A lesson in the room: the slide and what is said about it at the left, its sculpture at full height beside them. */

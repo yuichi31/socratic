@@ -22,6 +22,7 @@ export interface Look { colours: Colours; tint: readonly V3[] }
 const FOV = 0.42;
 const HALL: Camera = { eye: [0, 1.7, 13.5], at: [0, 1.75, 0], fov: FOV, shift: [0, 0] };
 const YOUR_Z = -4; // how far back the bust stands; the page says where the others do
+const FOOT = -0.473; // where the floor is there on the screen, -1 to 1, when the hall is seen as it is
 const EASE = 2.1, EASE_BOX = 9; // per second: the camera, and things following the page
 const RISE_S = 1.5, FIRST_S = 2.4;
 const SHARP = 1.75, COARSE = 0.6, SLOW_MS = 25, LOOKS_AT = 24; // pixels to a pixel of the page: at most, at least, and when it is given up
@@ -32,7 +33,7 @@ export class Scene {
   private readonly room: Room;
   private readonly statues = new Map<string, Statue>();
   private view: View = { kind: "hall" };
-  private camera: Camera = HALL; private wanted: Camera = HALL;
+  private camera: Camera = HALL; private wanted: Camera = HALL; private hall: Camera = HALL;
   private sun: { at: V3; size: number } = { at: unit([0.27, 0.1, -1]), size: 0.155 }; private sunTo = this.sun;
   private spots: () => Spot[] = () => [];
   private pointer = { x: 0, y: 0 }; private follow = { x: 0, y: 0 };
@@ -162,7 +163,9 @@ export class Scene {
     if (Math.abs(this.follow.x - this.pointer.x) + Math.abs(this.follow.y - this.pointer.y) > 0.004) moving = true;
 
     if (hall) { // the page says where they stand; the floor under that point is where they are
-      const back = inverse(Room.view(HALL, this.w / this.h));
+      const mine = spots.get(YOU);
+      if (mine) this.hall = { ...HALL, shift: [0, 1 - (mine.bottom / this.h) * 2 - FOOT] }; // the bust stands at the foot of its box
+      const back = inverse(Room.view(this.hall, this.w / this.h));
       for (const [id, s] of this.statues) {
         const box = spots.get(id), mine = id === YOU;
         s.to = box ? this.onFloor(box, back, mine) : null;
@@ -214,7 +217,7 @@ export class Scene {
       return { eye, at: [mid[0], up, mid[2]], fov: FOV, shift: [cx, foot + down] };
     }
     if (you && you.to) this.sunTo = { at: direction(HALL.eye, [you.x + you.size * 0.17, you.size * 0.98, YOUR_Z]), size: Math.atan((you.size * 0.9) / (HALL.eye[2] - YOUR_Z)) };
-    return { ...HALL, eye: [px * 0.22, HALL.eye[1] - py * 0.07, HALL.eye[2]] };
+    return { ...this.hall, eye: [px * 0.22, HALL.eye[1] - py * 0.07, HALL.eye[2]] };
   }
 
   /** One after the other, so that the page stays smooth. */
