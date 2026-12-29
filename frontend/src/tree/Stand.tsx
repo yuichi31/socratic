@@ -9,7 +9,7 @@ import { stand } from "./grove";
 import { TreeScene, type Name } from "./scene";
 
 const BACK = 260; // how far behind the middle a name has faded as much as it will
-const FAINTEST = 0.34;
+const FAINTEST = 0.34, CROWDED = 0.45;
 
 export function Stand({ tree, picked, asking, onPick }: { tree: SkillTreeData; picked: string | null; asking: string | null; onPick: (id: string | null) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null), scene = useRef<TreeScene | null>(null), names = useRef(new Map<string, HTMLButtonElement>());
@@ -19,13 +19,14 @@ export function Stand({ tree, picked, asking, onPick }: { tree: SkillTreeData; p
   heard.current = onPick;
 
   useEffect(() => {
-    const place = (at: Name[]) => {
+    const place = (at: Name[], k: number) => {
+      const faintest = k < CROWDED ? 0 : FAINTEST; // small: only the names in front
       for (const n of at) {
         const el = names.current.get(n.id);
         if (!el) continue;
         const behind = Math.max(0, Math.min(1, (n.far + 40) / BACK));
         el.style.transform = `translate(${n.x.toFixed(1)}px, ${n.y.toFixed(1)}px) translate(-50%, ${el.dataset.goal === undefined ? "0" : "-100%"})`;
-        el.style.opacity = String(n.here * (1 - behind * (1 - FAINTEST)));
+        el.style.opacity = String(n.here * (1 - behind * (1 - faintest)));
         el.style.zIndex = String(Math.round(1000 - n.far));
       }
     };
@@ -46,7 +47,7 @@ export function Stand({ tree, picked, asking, onPick }: { tree: SkillTreeData; p
     return out;
   }, [chosen, tree]);
   return (
-    <div className="map-chart stand">
+    <div className={picked ? "map-chart stand picked" : "map-chart stand"}>
       <canvas ref={canvas} tabIndex={0} role="application" aria-label={`Skill tree: ${tree.title}. Arrow keys turn it and go up and down, plus and minus come closer and go back.`} />
       <div className="stand-names" role="group" aria-label="Skills">
         {tree.skills.map((s) => {

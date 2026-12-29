@@ -5,11 +5,12 @@ import { useEffect, useRef } from "react";
 import { lessMotion } from "../ui/motion";
 import { Figure } from "./figure";
 import { socrates } from "./forms";
-import { carveOut } from "./marble";
+import { carveOut, frameTook } from "./marble";
 import { stoneOf, type Stone } from "./paint";
 import type { Radii } from "./slices";
 
 const TILT = 0.17;
+const WIDEST = 0.68; // in shares of its half height: no form goes further out than that
 const GLANCE = 1.05; // the furthest it turns to look at the pointer
 const DRIFT = 0.16; // how fast it turns by itself, in radians a second
 const DRIFTS_S = 40; // and for how long after the last thing that happened
@@ -78,11 +79,12 @@ export function Sculpture({ form, share = 1, looks = "round", yaw = 0.5, here = 
       if (el.width !== Math.round(w * ratio) || el.height !== Math.round(h * ratio)) { el.width = Math.round(w * ratio); el.height = Math.round(h * ratio); }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      carveOut(ctx, el.width, el.height, ratio, f.now, stone, { yaw: f.yaw, tilt: f.tilt, x: w * mx, y: h * my, k: h * s, turn: f.turn, lift: f.lift, solid: f.solid, front: f.front, step, sun: now.current.sun, eyes: f.partOf(socrates()) }, f.whole ? f.corners : undefined);
+      carveOut(ctx, el.width, el.height, ratio, f.now, stone, { yaw: f.yaw, tilt: f.tilt, x: w * mx, y: h * my, k: Math.min(h * s, (w * Math.min(mx, 1 - mx)) / WIDEST), turn: f.turn, lift: f.lift, solid: f.solid, front: f.front, step, sun: now.current.sun, eyes: f.partOf(socrates()) }, f.whole ? f.corners : undefined);
     };
     const tick = (time: number) => {
       frame = 0;
       const dt = Math.min(0.05, last ? (time - last) / 1000 : 0.016);
+      if (last && !document.hidden) frameTook(time - last);
       last = time;
       const drifting = now.current.looks === "round" && drifts > 0 && !held && !lessMotion();
       if (drifting) { drifts -= dt; f.toYaw += DRIFT * dt; }

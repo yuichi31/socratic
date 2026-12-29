@@ -7,7 +7,7 @@ import { lessMotion } from "./motion";
 
 const SEEN = "socratic:opened";
 const FORMS_MS = 1850; // the sculpture comes together in the middle of the screen
-const GOES_MS = 1100; // and takes its place, as the rest comes in
+const GOES_MS = 1500; // and takes its place, as the rest comes in
 
 export type Opening = "forming" | "going" | null;
 

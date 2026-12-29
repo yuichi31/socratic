@@ -2,6 +2,7 @@
 // grove.ts, the stones are in stones.ts, and the names over it are buttons that Stand.tsx keeps in place.
 
 import type { SkillTreeData, TreeSkill } from "../api";
+import { frameTook } from "../sculpt/marble";
 import { stoneOf } from "../sculpt/paint";
 import { lessMotion } from "../ui/motion";
 import { fitted, LEVEL, seen, SOLID, type Grove, type Limb, type Seen, type Spot, type View } from "./grove";
@@ -53,7 +54,7 @@ export class TreeScene {
   private readonly theme: MutationObserver;
 
   /** `box` holds the picture and the names over it: it can be taken hold of anywhere. */
-  constructor(private readonly box: HTMLElement, private readonly canvas: HTMLCanvasElement, private readonly hear: { onNames: (names: Name[]) => void; onPick: (id: string | null) => void }) {
+  constructor(private readonly box: HTMLElement, private readonly canvas: HTMLCanvasElement, private readonly hear: { /** `k`: pixels per unit. */ onNames: (names: Name[], k: number) => void; onPick: (id: string | null) => void }) {
     this.ctx = canvas.getContext("2d")!;
     this.dress();
     this.watch = new ResizeObserver(([e]) => {
@@ -237,6 +238,7 @@ export class TreeScene {
   private readonly tick = (time: number) => {
     this.frame = 0;
     const dt = Math.min(0.05, this.last ? (time - this.last) / 1000 : 0.016), { view, to } = this;
+    if (this.last && !document.hidden) frameTook(time - this.last);
     this.last = time;
     const near = lessMotion() ? 1 : 1 - Math.exp(-dt * EASY);
     if (this.drifts > 0 && !lessMotion() && !this.held.size) { this.drifts -= dt; to.yaw -= DRIFT * dt; }
@@ -263,6 +265,11 @@ export class TreeScene {
     return 1 - Math.pow(1 - t, 3);
   }
 
+  /** What the picked skill doesn't rest on steps back; under the pointer only a little. */
+  private get dimmed(): number {
+    return this.show.picked ? 0.5 : 0.24;
+  }
+
   /** What the distance takes away. */
   private mist(far: number): number {
     return Math.max(0, Math.min(0.6, 0.08 + far / 900));
@@ -272,7 +279,7 @@ export class TreeScene {
     if (!this.grove || !this.w) return false;
     const wants: Want[] = [...this.grove.spots.values()].map((s) => {
       const at = seen(s, this.view, this.w, this.h), skill = this.by.get(s.id)!, dim = this.rests !== null && !this.rests.has(s.id);
-      return { id: s.id, yaw: s.angle * 0.5 - this.view.yaw, tilt: this.view.tilt, px: s.size * this.view.k, gold: s.id === this.here, mist: Math.min(0.86, (s.goal ? 0 : this.mist(at.far)) + (dim ? 0.5 : 0) + (skill.tier === "new" && !skill.ready && !s.goal ? 0.12 : 0)) };
+      return { id: s.id, yaw: s.angle * 0.5 - this.view.yaw, tilt: this.view.tilt, px: s.size * this.view.k, gold: s.id === this.here, mist: Math.min(0.86, (s.goal ? 0 : this.mist(at.far)) + (dim ? this.dimmed : 0) + (skill.tier === "new" && !skill.ready && !s.goal ? 0.12 : 0)) };
     });
     return this.stones.refresh(wants, dt, FINE);
   }
@@ -311,7 +318,7 @@ export class TreeScene {
     parts.sort((a, b) => b.far - a.far);
     for (const p of parts) p.draw();
     ctx.globalAlpha = 1;
-    this.hear.onNames(names);
+    this.hear.onNames(names, view.k);
   }
 
   private sunAndGround(g: Grove): void {
@@ -352,7 +359,7 @@ export class TreeScene {
     const grown = has(from) && has(to), open = has(from) && !grown, dim = this.rests !== null && !(this.rests.has(l.to) && this.rests.has(l.from ?? ""));
     const at = l.path.map((p) => seen(p, view, w, h)), shown = Math.ceil((at.length - 1) * up);
     for (let i = 0; i < shown; i++) {
-      const [a, b] = [at[i], at[i + 1]], part = Math.min(1, (at.length - 1) * up - i), mist = Math.min(0.9, this.mist((a.far + b.far) / 2) * 0.9 + (dim ? 0.6 : 0));
+      const [a, b] = [at[i], at[i + 1]], part = Math.min(1, (at.length - 1) * up - i), mist = Math.min(0.9, this.mist((a.far + b.far) / 2) * 0.9 + (dim ? this.dimmed * 1.2 : 0));
       parts.push({ far: (a.far + b.far) / 2 + 2, draw: () => {
         ctx.globalAlpha = 1 - mist;
         ctx.strokeStyle = grown ? (to?.fading ? colours.partly : colours.wood) : open ? colours.ink : colours.faint;

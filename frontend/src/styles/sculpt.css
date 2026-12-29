@@ -11,7 +11,7 @@
 
 /* Under the slide, where there is room */
 .lesson-stone { flex: 1 1 0; min-height: 0; display: flex; align-items: flex-end; gap: 0.5rem; container: stone / size; padding: 0.75rem 0 0.25rem; }
-.lesson-stone > .pedestal { flex: none; height: 100%; width: min(100cqh, 18rem); } .lesson-stone .sun { width: min(90cqw, 78cqh); }
+.lesson-stone > .pedestal { flex: none; height: 100%; width: min(78cqh, 18rem); margin-left: 0.5rem; } .lesson-stone .sun { width: 100cqw; }
 .lesson-stone > p { padding-bottom: 0.25rem; font-size: 0.875rem; color: var(--ink-2); } .lesson-stone .big-number { font-size: 3.5rem; color: var(--ink); }
 @container stone (max-height: 7.5rem) { .lesson-stone > * { display: none; } }
 @container stone (min-height: 15rem) { .lesson-stone .big-number { font-size: 5.5rem; } }
@@ -21,3 +21,6 @@
 .wrap-stone { position: absolute; left: 0; top: 0; bottom: 0; width: 18rem; display: flex; flex-direction: column; padding: var(--pad); border-radius: var(--r-sheet) 0 0 var(--r-sheet); background: var(--desk); }
 .wrap-stone > .pedestal { flex: 1; min-height: 14rem; margin-bottom: 0.75rem; } .wrap-stone .sun { width: min(92cqw, 66cqh); }
 @media (max-width: 760px) { .dialog.wrap-up { padding-left: 1rem; } .wrap-stone { display: none; } }
+
+/* On the slide that opens a chapter it comes up from the lower edge, where the words are not */
+.slide-solid { position: absolute; z-index: 3; right: -3%; top: 47%; width: 48%; height: 104%; animation: appear var(--t-travel) var(--ease) 0.15s backwards; } .slide-solid > .pedestal { height: 100%; } .slide-solid .sun { width: 58cqh; }

@@ -33,9 +33,11 @@ const OCTA = signs([[1, 0, 0], [0, 1, 0], [0, 0, 1]]), CUBE = signs([[1, 1, 1]])
 const ICOSA = signs([[0, GOLD, 1], [GOLD, 1, 0], [1, 0, GOLD]]); // turned so that its corners look where the faces of the next one do
 const DODECA = signs([[1, 1, 1], [0, 1 / GOLD, GOLD], [1 / GOLD, GOLD, 0], [GOLD, 0, 1 / GOLD]]);
 /** In the order of the Timaeus: fire, earth, air, water, and the one for the whole sky. Corners, and which way the faces look. */
-const SOLIDS: readonly [name: string, corners: P3[], faces: P3[]][] = [
+const PLATO: readonly [name: string, corners: P3[], faces: P3[]][] = [
   ["Tetrahedron", TETRA, TETRA.map(([x, y, z]): P3 => [-x, -y, -z])], ["Cube", CUBE, OCTA], ["Octahedron", OCTA, CUBE], ["Icosahedron", ICOSA, DODECA], ["Dodecahedron", DODECA, ICOSA],
 ];
+
+export const SOLIDS = PLATO.length;
 
 /** Turns p the way that brings `up` to the top. */
 function stood(p: P3, up: P3): P3 {
@@ -45,7 +47,7 @@ function stood(p: P3, up: P3): P3 {
 }
 
 function cut(n: number, size = WIDEST): Radii {
-  const [, corners, faces] = SOLIDS[n], up = corners[0];
+  const [, corners, faces] = PLATO[n], up = corners[0];
   const standing = faces.map((f) => stood(f, up)), deep = Math.max(...corners.map((c) => c.reduce((sum, v, k) => sum + v * faces[0][k], 0)));
   const tops = corners.map((c) => stood(c, up)[2]), middle = (Math.max(...tops) + Math.min(...tops)) / 2;
   return form((z, angle) => {
@@ -120,5 +122,5 @@ const nameOf = (title: string) => title.trim().toLowerCase();
 export const formOf = (title: string): Radii => once(nameOf(title), () => form(MAKERS[Math.floor(chance(nameOf(title), 7) * MAKERS.length)]((n) => chance(nameOf(title), 100 + n))));
 
 /** One of Plato's solids by number, or the one that belongs to a goal. */
-export const solid = (n: number): Radii => once(`:${n % SOLIDS.length}`, () => cut(n % SOLIDS.length));
-export const solidFor = (goal: string): number => Math.floor(chance(nameOf(goal), 3) * SOLIDS.length);
+export const solid = (n: number): Radii => once(`:${n % SOLIDS}`, () => cut(n % SOLIDS));
+export const solidFor = (goal: string): number => Math.floor(chance(nameOf(goal), 3) * SOLIDS);

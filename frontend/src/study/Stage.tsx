@@ -11,6 +11,7 @@ import { SlideAnnotator } from "../components/SlideAnnotator";
 import { Leaving } from "../ui/Leaving";
 import { useLeaving } from "../ui/motion";
 import { IconChevronLeft, IconChevronRight } from "../components/Icons";
+import { Pedestal } from "../sculpt/Pedestal";
 import { LiveSlide, loadSpec, SlideKnobs, type LiveControls } from "./LiveSlide";
 
 interface StageProps {
@@ -33,6 +34,8 @@ interface StageProps {
   openExtra: ExtraSlideInfo | null;
   onOpenExtra: (extraId: string) => void;
   onCloseExtra: () => void;
+  /** How much of this chapter is known, 0 to 1: on the slide that opens it, one of Plato's solids shows it. null: not shown. */
+  chapterKnown: number | null;
   annotations: SlideAnnotation[];
   onClearAnnotations: () => void;
   annotating: boolean;
@@ -91,7 +94,10 @@ export function Stage(p: StageProps) {
             imgRef={imgRef} behind={spec !== null} key={`${p.index}:${p.openExtra?.extra_id ?? ""}`} direction={direction} onRatio={setRatio}
             src={p.openExtra ? api.extraSlideUrl(p.projectId, p.openExtra.extra_id) : slideSrc(p.projectId, p.index, p.versions)}
             alt={p.openExtra ? `Extra slide ${label}: ${p.openExtra.title}` : `Slide ${p.index + 1}: ${p.headline}`}
-          /></div>
+          />
+          {p.chapterKnown !== null && spec && spec.kind === "section" && !spec.figure && !p.openExtra && (
+            <div className="slide-solid" key={p.index}><Pedestal of={null} solid={Math.max(0, (spec.number ?? 1) - 1)} share={p.chapterKnown} up={0.42} looks="round" size={0.47} /></div>
+          )}</div>
         )}
         {!p.pending && !p.covered && (
           <SlideAnnotator

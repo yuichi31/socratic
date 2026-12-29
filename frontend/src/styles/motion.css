@@ -68,6 +68,7 @@ line.prof-ann-stroke { animation: draw 0.45s cubic-bezier(0.5, 0, 0.25, 1) backw
 [data-opening="forming"] :is(.home-left, .welcome-left) { opacity: 0; translate: -4rem 0; }
 [data-opening="forming"] :is(.home-head, .gallery-label) { opacity: 0; }
 [data-opening="forming"] .gallery { translate: calc(-50vw + var(--gap) + 40%) 0; }
+[data-opening="going"] :is(.home-left, .welcome-left, .home-head) { transition-delay: 0.32s; } [data-opening="going"] .gallery-label { transition-delay: 0.85s; }
 [data-opening] .home-main { z-index: 1; }
 [data-opening] .sun { animation: sunrise 1.5s var(--ease) backwards; }
 @keyframes sunrise { from { translate: -50% 60vh; scale: 0.6; } }
@@ -75,7 +76,7 @@ line.prof-ann-stroke { animation: draw 0.45s cubic-bezier(0.5, 0, 0.25, 1) backw
 .opening-word > span { overflow: clip; overflow-clip-margin: 0; padding: 0.06em 0.045em 0.16em; margin-inline: -0.045em; } .opening-word i { display: block; font-style: normal; animation: letter 1.05s var(--ease) calc(0.25s + var(--n) * 55ms) backwards; transition: translate 0.7s var(--ease-leave) calc(var(--n) * 22ms); }
 @keyframes letter { from { translate: 0 118%; } }
 [data-opening="going"] .opening-word i { translate: 0 -122%; }
-@container home (max-width: 60rem) {
+@container home (max-width: 52rem) {
   [data-opening] .gallery { display: block; position: fixed; inset: 0; translate: none; transition: opacity 0.7s var(--ease); } [data-opening="going"] .gallery { opacity: 0; }
 }
 .gallery-label > :is(h2, .gallery-facts) { animation: appear var(--t-enter) var(--ease) backwards; }
@@ -115,8 +116,7 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 ::view-transition-group(*) { animation-duration: var(--t-travel); animation-timing-function: var(--ease); }
 ::view-transition-old(root) { animation: vanish var(--t-leave) ease-out both; }
 ::view-transition-new(root) { animation: appear var(--t-enter) var(--ease) 0.05s both; }
-/* From screen to screen the new one opens in slats over the old one (ui/motion.ts). */
-:root:is([data-move="lesson"], [data-move="home"])::view-transition-old(root) { animation: hold 0.9s both; }
+/* From screen to screen the old one goes and the new one opens in slats (ui/motion.ts). */
 :root:is([data-move="lesson"], [data-move="home"])::view-transition-new(root) { animation: none; }
 :root[data-move="layout"] .slide-frame, :root[data-move="lesson"] .slide-frame, :root[data-move="home"] .slide-frame { view-transition-name: slide; }
 /* The sculpture goes with you from the list into the lesson, and back. */

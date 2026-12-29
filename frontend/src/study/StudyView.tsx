@@ -350,6 +350,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
       onExplored={session.explored} onGuess={(g) => canAsk && void session.sendGuess(g)}
       pending={pending} covered={covered} extras={project?.extra_slides ?? []} openExtra={openExtra}
       onOpenExtra={showExtra} onCloseExtra={() => showExtra(null)}
+      chapterKnown={settings.look.sculptures ? knownOf(chapter ? [chapter] : []) / 100 : null}
       annotations={tools.tutorMarks ? view.slideAnnotations[slideIndex] ?? [] : []}
       onClearAnnotations={() => session.clearProfessorAnnotations(slideIndex)}
       annotating={annotating} onStopAnnotating={toggleAnnotating} onSendAnnotation={session.sendWhiteboard}

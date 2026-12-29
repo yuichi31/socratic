@@ -97,7 +97,11 @@
 .drop { position: fixed; inset: var(--gap); z-index: 90; display: grid; place-items: center; pointer-events: none; border-radius: var(--r-sheet); background: var(--signal); color: var(--on-signal); font: 500 1.625rem/1 var(--sans); letter-spacing: -0.015em; }
 
 .home-main { container: home / inline-size; }
-@container home (max-width: 60rem) { .gallery { display: none; } }
+@container home (max-width: 52rem) { .gallery { display: none; } }
+@container home (min-width: 52rem) and (max-width: 82rem) { /* the names need the room more than the dates do */
+  .home-left :is(.contents-head > div, .topic-main) { grid-template-columns: minmax(0, 1fr) 3.5rem minmax(6rem, 9rem); }
+  .home-left :is(.contents-head span:last-child, .topic-when) { display: none; }
+}
 
 /* First visit: one choice, and who asks */
 .welcome-left { flex: 1.12 1 0; min-width: 0; align-self: center; max-height: 100%; overflow-y: auto; padding: 1rem 1rem 1rem 2rem; }

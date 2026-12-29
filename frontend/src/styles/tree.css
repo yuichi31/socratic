@@ -48,7 +48,7 @@ svg.tree.rising :is(.limb, .skill) { --at: calc(var(--row) * 0.13s); }
 .stand-name { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 0.5rem; max-width: 11rem; padding: 0.25rem 0.5rem; border-radius: var(--r-control); background: color-mix(in oklab, var(--page) 88%, transparent); font-size: 0.8125rem; font-weight: 500; line-height: 1.25; text-align: left; pointer-events: auto; transition: background var(--t-small), color var(--t-small), scale var(--t-small) var(--ease); }
 .stand-name > svg { width: 0.75rem; height: 0.75rem; }
 .stand-name.later { color: var(--ink-2); }
-.stand-name.dim { filter: opacity(0.3); }
+.stand-name.dim { filter: opacity(0.6); } .picked .stand-name.dim { filter: opacity(0.3); }
 .stand-name:hover, .stand-name[aria-pressed="true"] { background: var(--paper); box-shadow: 0 0 0 1px var(--rule-strong); color: var(--ink); opacity: 1 !important; z-index: 9999 !important; }
 .stand-name.next { background: var(--signal); color: var(--on-signal); }
 .stand-name[data-goal] { padding: 0.5rem 0.75rem; font-size: 1.0625rem; font-weight: 550; letter-spacing: -0.012em; max-width: 16rem; }

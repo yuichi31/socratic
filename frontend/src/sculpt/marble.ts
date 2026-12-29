@@ -81,6 +81,15 @@ function make(): Marble | null {
   return { gl, canvas, sliced, planed };
 }
 
+const TOO_SLOW_MS = 75, PATIENCE = 12;
+let pace = 0, frames = 0;
+/** Tells how long a frame took while something moved. A browser that only pretends to have a graphics card is given up on. */
+export function frameTook(ms: number): void {
+  if (!made) return;
+  pace = frames ? pace * 0.85 + ms * 0.15 : ms;
+  if (++frames > PATIENCE && pace > TOO_SLOW_MS) made = null;
+}
+
 /** Draws a sculpture on a canvas of `width` × `height` pixels, `ratio` of them to a CSS pixel. */
 export function carveOut(ctx: CanvasRenderingContext2D, width: number, height: number, ratio: number, r: Radii, stone: Stone, p: Pose, corners?: Corners): void {
   if (made === undefined) made = make();
