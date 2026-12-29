@@ -7,7 +7,8 @@ import type { Mesh } from "./surface";
 
 /** As text in a script of its own: not every server hands out a file of no known kind. */
 const FILES = import.meta.glob<string>("./figures/*.bin", { query: "?url&inline", import: "default" });
-const RELIEFS = import.meta.glob<string>("./figures/*.webp", { query: "?url", import: "default" });
+/** Files, even the small ones: a page may forbid fetching what is written inside a script. */
+const RELIEFS = import.meta.glob<string>("./figures/*.webp", { query: "?url&no-inline", import: "default" });
 const PACK = 1.25;
 /** No wider than that, or it takes the place of the next. */
 const WIDEST = { great: 0.95, topic: 0.72 };
