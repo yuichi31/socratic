@@ -3,10 +3,10 @@
 
 import { useEffect, useRef } from "react";
 import { lessMotion } from "../ui/motion";
-import type { Radii } from "./forms";
 import { Figure } from "./figure";
 import { carveOut } from "./marble";
 import { stoneOf, type Stone } from "./paint";
+import type { Radii } from "./slices";
 
 const TILT = 0.17;
 const GLANCE = 1.05; // the furthest it turns to look at the pointer
@@ -19,7 +19,7 @@ const WINDS_DOWN = 2.2; // how quickly a spin given by hand dies away, per secon
 
 export interface SculptureProps {
   form: Radii;
-  /** How much of it is out of the block, 0 to 1. */
+  /** How much of it is smooth, 0 to 1. */
   share?: number;
   /** Turns to the pointer, turns by itself, or stands as it is. */
   looks?: "pointer" | "round" | "still";
@@ -69,7 +69,7 @@ export function Sculpture({ form, share = 1, looks = "round", yaw = 0.5, here = 
       if (el.width !== Math.round(w * ratio) || el.height !== Math.round(h * ratio)) { el.width = Math.round(w * ratio); el.height = Math.round(h * ratio); }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      carveOut(ctx, el.width, el.height, ratio, f.now, stone, { yaw: f.yaw, tilt: f.tilt, x: w * mx, y: h * my, k: h * s, turn: f.turn, lift: f.lift, solid: f.solid, at: f.at, step, sun: now.current.sun });
+      carveOut(ctx, el.width, el.height, ratio, f.now, stone, { yaw: f.yaw, tilt: f.tilt, x: w * mx, y: h * my, k: h * s, turn: f.turn, lift: f.lift, solid: f.solid, front: f.front, step, sun: now.current.sun }, f.whole ? f.corners : undefined);
     };
     const tick = (time: number) => {
       frame = 0;

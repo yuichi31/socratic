@@ -17,10 +17,10 @@ import { moveTo } from "../ui/motion";
 import { useOpening } from "../ui/opening";
 import { StatusBar, useKeys } from "../ui/StatusBar";
 import { Wordmark } from "../ui/Wordmark";
-import { Contents, type Acts, type Item } from "./Contents";
+import { Contents, known, type Acts, type Item } from "./Contents";
 import { MoveTo, SortThem } from "./folders";
 import { DEPTH_OPTIONS, Intake, LENGTHS, type Topic } from "./Intake";
-import { Gallery } from "./Gallery";
+import { Gallery, OpeningWord } from "./Gallery";
 import { useLectureBuild } from "./useLectureBuild";
 
 const SLIDES = /\.(pdf|pptx|ppt|odp)$/i;
@@ -167,6 +167,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
       onDragLeave={(e) => e.currentTarget === e.target && setDragging(false)}
       onDrop={(e: DragEvent) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDragging(false); take(Array.from(e.dataTransfer.files)); }}
     >
+      {opening && settings.look.sculptures && <OpeningWord />}
       <header className="home-head" onPointerEnter={rest}>
         {folder ? <Crumbs says="all topics" onBack={() => onFolder(null)}><span className="crumb">{folder.name}</span></Crumbs> : <Wordmark />}
         <span className="spacer" />
@@ -272,7 +273,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
           />
         )}
         </div>
-        {settings.look.sculptures && <Gallery item={shown} latest={latest} folder={shown ? home.get(shown.id) : undefined} opening={opening} onOpen={go} />}
+        {settings.look.sculptures && <Gallery item={shown} latest={latest} overall={list.length ? list.reduce((sum, x) => sum + known(x), 0) / list.length / 100 : undefined} folder={shown ? home.get(shown.id) : undefined} opening={opening} onOpen={go} />}
       </main>
       <StatusBar keys={writing
         ? [ready && { keys: "Enter", label: "Start", run: begin }, items.length > 0 && { keys: "↓", label: "Your topics", run: toList }, { keys: "Esc", label: "Shortcuts", run: () => askBox.current?.blur() }]

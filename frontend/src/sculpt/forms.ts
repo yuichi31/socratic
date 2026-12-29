@@ -1,25 +1,11 @@
-// What a sculpture is: a stack of slices, and for each slice how far the stone reaches from a standing axis in every
-// direction. Because every form is the same numbers, any form can turn into any other, and a rough block into a form.
-//
-// Socrates is modelled in scripts/sculpt_socrates.py. Here are the others: Plato's solids, one for each chapter, and a
-// form for every topic, made from its name, so the same topic always has the same one.
+// The forms: Socrates (modelled in scripts/sculpt_socrates.py), Plato's five solids, and a form for every topic, made
+// from its name, so the same topic always has the same one.
 
 import { chance } from "../tree/grow";
+import { form, mix, SIDES, SLICES, smooth, type Radii } from "./slices";
 import { MOST, SOCRATES } from "./socrates";
 
-export const SLICES = 160, SIDES = 192;
-export type Radii = Float32Array<ArrayBufferLike>; // SLICES × SIDES, from the bottom up; side 0 looks out, and they go round to the right
-
-/** How high a slice lies, from -1 to 1. */
-export const heightOf = (slice: number) => -1 + (2 * (slice + 0.5)) / SLICES;
 const WIDEST = 0.66; // nothing reaches further than this, so all of them fit the same frame
-
-/** A form from a rule: how far it reaches at a height, in a direction. */
-export function form(reach: (z: number, angle: number) => number): Radii {
-  const out = new Float32Array(SLICES * SIDES);
-  for (let i = 0; i < SLICES; i++) for (let j = 0; j < SIDES; j++) out[i * SIDES + j] = Math.max(0, reach(heightOf(i), (2 * Math.PI * j) / SIDES));
-  return out;
-}
 
 let bust: Radii | null = null;
 export function socrates(): Radii {
@@ -76,8 +62,6 @@ function cut(n: number, size = WIDEST): Radii {
 
 // --- A form of its own for every topic ---
 
-const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-export const smooth = (t: number) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
 const EASED = 22; // how sharp a corner is: a dead sharp one would fall between two of the sides and show teeth
 /** A shape with `n` straight sides, as a share of the circle round it. */
 const straight = (n: number, a: number) => {
@@ -137,43 +121,4 @@ export const formOf = (title: string): Radii => once(nameOf(title), () => form(M
 
 /** One of Plato's solids by number, or the one that belongs to a goal. */
 export const solid = (n: number): Radii => once(`:${n % SOLIDS.length}`, () => cut(n % SOLIDS.length));
-export const solidOf = (goal: string): Radii => solid(Math.floor(chance(nameOf(goal), 3) * SOLIDS.length));
-
-// --- Before it is a form it is a block ---
-
-const EDGE = 0.1; // how much of the height is being worked on at once
-const CHIPPED = 0.035, CHIP_HIGH = 9, CHIP_WIDE = 8; // how deep the chisel went, and how big its marks are
-const ROUND = SIDES / CHIP_WIDE;
-/** Soft bumps, the same all the way round. */
-function chips(y: number, x: number): number {
-  const i = Math.floor(y), j = Math.floor(x), v = smooth(y - i), u = smooth(x - j), at = (a: number, b: number) => chance(`chip${a}`, b % ROUND);
-  return mix(mix(at(i, j), at(i, j + 1), u), mix(at(i + 1, j), at(i + 1, j + 1), u), v);
-}
-
-/** The block a form is cut from: as big as it has to be, with the marks of the chisel. */
-export function blockOf(of: Radii): Radii {
-  let wide = 0, low = SLICES, high = 0;
-  for (let i = 0; i < SLICES; i++) for (let j = 0; j < SIDES; j++) {
-    const r = of[i * SIDES + j], a = (2 * Math.PI * j) / SIDES;
-    if (r > 0.02) { low = Math.min(low, i); high = Math.max(high, i); }
-    wide = Math.max(wide, Math.abs(r * Math.sin(a)), Math.abs(r * Math.cos(a)));
-  }
-  const out = new Float32Array(SLICES * SIDES);
-  for (let i = low; i <= high; i++) for (let j = 0; j < SIDES; j++) {
-    const a = (2 * Math.PI * j) / SIDES, r = (wide * Math.SQRT2) * straight(4, a + Math.PI / 4), edge = Math.min(1, Math.min(i - low, high - i) / 4);
-    out[i * SIDES + j] = r * (0.965 + 0.03 * edge + CHIPPED * (chips(i / CHIP_HIGH, j / CHIP_WIDE) - 0.5));
-  }
-  return out;
-}
-
-/** The form cut out of its block from the top down, as far as `share` (0 to 1). Returns the slice being worked on, or -1. */
-export function carve(out: Radii, of: Radii, block: Radii, share: number): number {
-  let low = SLICES, high = 0;
-  for (let i = 0; i < SLICES; i++) if (block[i * SIDES] > 0) { low = Math.min(low, i); high = Math.max(high, i); }
-  const front = high - share * (1 + EDGE) * (high - low), reach = EDGE * (high - low);
-  for (let i = 0; i < SLICES; i++) {
-    const free = share >= 1 ? 1 : share <= 0 ? 0 : smooth((i - front) / reach);
-    for (let j = i * SIDES; j < (i + 1) * SIDES; j++) out[j] = block[j] + (of[j] - block[j]) * free;
-  }
-  return share > 0 && share < 1 ? Math.min(high, Math.max(low, Math.round(front))) : -1;
-}
+export const solidFor = (goal: string): number => Math.floor(chance(nameOf(goal), 3) * SOLIDS.length);

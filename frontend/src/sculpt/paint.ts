@@ -1,7 +1,8 @@
-// One frame of a sculpture on a canvas. The slices are laid down from the bottom up, seen from a little above, so each
-// covers what it stands in front of. Walls take their tone from how they face the light, and from lying in a hollow.
+// One frame of a sculpture on a plain canvas, for when the graphics card can't do it (marble.ts). The slices are laid down
+// from the bottom up, seen from a little above, so each covers what it stands in front of. Walls take their tone from
+// how they face the light, and from lying in a hollow.
 
-import { heightOf, SIDES, SLICES, type Radii } from "./forms";
+import { heightOf, isThere, SIDES, SLICES, type Radii } from "./slices";
 
 const TONES = 28;
 type Rgb = [number, number, number];
@@ -38,8 +39,8 @@ export interface Pose {
   x: number; y: number; k: number;
   /** Per slice: turned by this much more, out of place by this much of its height, and how solid it is (0 to 1). */
   turn?: ArrayLike<number>; lift?: ArrayLike<number>; solid?: ArrayLike<number>;
-  /** The slice that is being worked on, in the signal colour. */
-  at?: number;
+  /** The slice above which it is smooth: a line in the signal colour. -1: all of it is. */
+  front?: number;
   /** How strongly the sun behind it catches its edges, 0 to 1. */
   sun?: number;
   /** Draw every side (1) or every second one (2), when there is little time. */
@@ -57,7 +58,7 @@ const COS = Float32Array.from({ length: SIDES + 1 }, (_, j) => Math.cos((2 * Mat
 export function paint(ctx: CanvasRenderingContext2D, r: Radii, stone: Stone, p: Pose): void {
   const ct = Math.cos(p.tilt), st = Math.sin(p.tilt), runs: number[][] = Array.from({ length: TONES }, () => []), step = p.step ?? 1, sides = SIDES / step, reach = 4 / step;
   const k = p.k, sx = p.x, turnAt = (i: number) => (p.turn ? p.turn[i] : 0), liftAt = (i: number) => (p.lift ? p.lift[i] : 0);
-  const there = (i: number) => i < SLICES && r[i * SIDES] + r[i * SIDES + SIDES / 4] + r[i * SIDES + SIDES / 2] > 0.004;
+  const there = (i: number) => isThere(r, i), front = Math.round(p.front ?? -1);
   ctx.lineJoin = "round";
   ctx.lineWidth = 0.7;
   for (let i = 0; i < SLICES; i++) {
@@ -104,7 +105,7 @@ export function paint(ctx: CanvasRenderingContext2D, r: Radii, stone: Stone, p: 
         for (let j = b; j >= a; j--) { const s = j % sides; ctx.lineTo(sx + U[s] * k, y1 - V[s] * st * k); }
         ctx.closePath();
       }
-      ctx.fillStyle = i === p.at ? stone.signal : stone.tones[t];
+      ctx.fillStyle = i === front ? stone.signal : stone.tones[t];
       ctx.fill();
       ctx.strokeStyle = ctx.fillStyle; // hides the hairline between neighbours
       ctx.stroke();
@@ -114,7 +115,7 @@ export function paint(ctx: CanvasRenderingContext2D, r: Radii, stone: Stone, p: 
     ctx.beginPath();
     for (let j = 0; j < sides; j++) if (j) ctx.lineTo(sx + U[j] * k, y1 - V[j] * st * k); else ctx.moveTo(sx + U[j] * k, y1 - V[j] * st * k);
     ctx.closePath();
-    ctx.fillStyle = i === p.at ? stone.signal : stone.top;
+    ctx.fillStyle = i === front ? stone.signal : stone.top;
     ctx.fill();
   }
   ctx.globalAlpha = 1;

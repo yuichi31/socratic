@@ -18,7 +18,7 @@ const first = () => {
 };
 
 export function useOpening(): Opening {
-  const wanted = useSettings().settings.look.opening;
+  const { opening, sculptures } = useSettings().settings.look, wanted = opening && sculptures;
   const [at, setAt] = useState<Opening>(() => (wanted && first() ? "forming" : null));
   const go = useCallback(() => setAt((was) => (was === "forming" ? "going" : was)), []);
   useEffect(() => {
