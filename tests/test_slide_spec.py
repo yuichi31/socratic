@@ -1,12 +1,14 @@
 """The contract between the slide author and the slide engine: the models, what they forgive, what they complain about,
 and that the engine draws every kind of figure without a defect."""
 
+import io
 import json
 import re
 import typing
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from backend.authoring.author import author_prompt
 from backend.authoring.plan import LectureOutline, LecturePlan, _ration, _tidy
@@ -137,6 +139,20 @@ async def test_every_figure_draws_without_a_defect():
             drawn = await renderer.render(slide_page(plan, 0, SlideSpec.model_validate(data)))
             assert drawn.issues == [], f"{data['headline']}: {drawn.issues}"
             assert drawn.anchors and "s-host" in drawn.html and data["headline"].split()[0] in drawn.text
+
+
+@pytest.mark.anyio
+@pytest.mark.skipif(find_browser() is None, reason="no Chrome / Edge installed")
+async def test_a_wide_formula_fills_its_slide():
+    """The photograph never had the fault (`relaid` in figures/written.ts is for slides redrawn in a running page, where
+    Chrome reports a formula's old width right after its size changes), so this holds the size it should have in both."""
+    parts = [{"tex": r"\text{Attention}(Q,K,V) = "}, {"tex": r"\underbrace{\text{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)}_{\text{who to watch}} V", "note": "gathered meaning"}]
+    async with ChromeRenderer() as renderer:
+        drawn = await renderer.render(slide_page(_plan(), 0, SlideSpec.model_validate({"headline": "One formula", "figure": {"type": "equation", "parts": parts}})))
+    picture = Image.open(io.BytesIO(drawn.png)).convert("L")
+    k = picture.width / 1600
+    left, _, right, _ = picture.crop((0, int(160 * k), picture.width, int(400 * k))).point(lambda v: 255 * (v < 140)).getbbox()
+    assert left < 200 * k and right > 1400 * k
 
 
 @pytest.mark.anyio

@@ -78,6 +78,13 @@ export function grid(b: Board, f: GridFigure): void {
   b.used = top + ch * R;
 }
 
+/** Chrome keeps the width a formula had before its size changed, until it is laid out from nothing. */
+function relaid(node: HTMLElement): void {
+  node.style.display = "none";
+  void node.offsetWidth;
+  node.style.display = "";
+}
+
 /** One formula, large, with what each part means written under it. */
 export function equation(b: Board, f: EquationFigure): void {
   const row = el("div", "s-equation");
@@ -92,6 +99,7 @@ export function equation(b: Board, f: EquationFigure): void {
   for (; size > 34; size -= 4) {
     row.style.fontSize = `${size}px`;
     if (!row.isConnected) b.block(row, { x: 0, y: 0, w: b.w });
+    relaid(row);
     if (row.scrollWidth <= b.w + 1) break; // b.w may be a fraction, and scrollWidth is rounded
   }
   const noted = f.parts.map((p, i) => ({ ...p, node: spans[i], tone: p.tone ?? SERIES[f.parts.slice(0, i).filter((q) => q.note && !q.tone).length % 5] })).filter((p) => p.note);
@@ -131,6 +139,7 @@ export function steps(b: Board, f: StepsFigure): void {
     list.style.fontSize = `${size}px`;
     if (!list.isConnected) b.block(list, { x: 0, y: 0, w: b.w });
     list.style.setProperty("--pad", "0px");
+    relaid(list);
     const spare = (b.h - list.offsetHeight) / f.steps.length / 2;
     list.style.setProperty("--pad", `${Math.max(8, Math.min(26, spare))}px`);
     if (list.offsetHeight <= b.h && list.scrollWidth <= b.w + 1) break;
