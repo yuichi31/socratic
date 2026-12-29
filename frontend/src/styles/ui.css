@@ -32,7 +32,7 @@
 .icon-btn:disabled { opacity: 0.35; }
 .icon-btn[aria-pressed="true"], .icon-btn[aria-expanded="true"] { background: var(--ink); color: var(--page); }
 
-.link { padding-block: 0.16rem; color: var(--ink); text-decoration: underline; text-underline-offset: 0.22em; text-decoration-thickness: 1px; text-decoration-color: var(--rule-strong); transition: text-decoration-color var(--t-touch), background var(--t-touch); }
+.link { padding-block: 0.2rem; color: var(--ink); text-decoration: underline; text-underline-offset: 0.22em; text-decoration-thickness: 1px; text-decoration-color: var(--rule-strong); transition: text-decoration-color var(--t-touch), background var(--t-touch); }
 .link:hover:not(:disabled) { text-decoration-color: currentColor; background: var(--hover); }
 .link:disabled { color: var(--ink-3); }
 

@@ -72,7 +72,7 @@ export function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-const INK = "#0c0d0f", PAPER = "#ffffff";
+const INK = "#000000", PAPER = "#ffffff";
 /** Text on the signal: whichever of dark and light reads better. */
 export const onSignal = (hex: string): string => ((luminance(hex) + 0.05) / (luminance(INK) + 0.05) >= 1.05 / (luminance(hex) + 0.05) ? INK : PAPER);
 

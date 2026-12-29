@@ -26,7 +26,7 @@
   --shade: #000;
 
   --signal: #ffb224;
-  --on-signal: #0c0d0f;
+  --on-signal: #000;
   --signal-wash: color-mix(in oklab, var(--signal) 26%, var(--page));
   --focus: var(--ink);
 
