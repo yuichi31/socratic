@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useGlideTo } from "../ui/glide";
 import { useLeaving } from "../ui/motion";
 
 export interface Command {
@@ -30,6 +31,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
   const [at, setAt] = useState(0);
   const list = useRef<HTMLUListElement>(null);
   const found = useMemo(() => matchCommands(commands, query), [commands, query]);
+  const glide = useGlideTo(list, "[aria-selected=true]", `${query}/${at}`);
   useEffect(() => setAt(0), [query]);
   useEffect(() => {
     list.current?.children[at]?.scrollIntoView({ block: "nearest" });
@@ -61,15 +63,18 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
             }
           }}
         />
-        <ul id="palette-list" role="listbox" ref={list}>
-          {found.map((c, i) => (
-            <li key={c.id} id={`cmd-${c.id}`} role="option" aria-selected={i === at} onMouseMove={() => setAt(i)} onClick={() => run(c)}>
-              {c.label}
-              {c.keys && <kbd>{c.keys}</kbd>}
-            </li>
-          ))}
-          {found.length === 0 && <li className="muted">Nothing matches that.</li>}
-        </ul>
+        <div className="palette-list">
+          <i className="glide" ref={glide} aria-hidden="true" />
+          <ul id="palette-list" role="listbox" ref={list}>
+            {found.map((c, i) => (
+              <li key={c.id} id={`cmd-${c.id}`} role="option" aria-selected={i === at} onMouseMove={() => setAt(i)} onClick={() => run(c)}>
+                {c.label}
+                {c.keys && <kbd>{c.keys}</kbd>}
+              </li>
+            ))}
+            {found.length === 0 && <li className="muted">Nothing matches that.</li>}
+          </ul>
+        </div>
       </div>
     </div>,
     document.body,

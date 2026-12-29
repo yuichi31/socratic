@@ -38,10 +38,10 @@ interface Box {
 }
 
 const COLORS = [
-  { hex: "#ef4444", label: "Red" },
+  { hex: "#e0533d", label: "Red" },
   { hex: "#0f766e", label: "Teal" },
   { hex: "#2563eb", label: "Blue" },
-  { hex: "#eab308", label: "Amber" },
+  { hex: "#e2a51f", label: "Amber" },
   { hex: "#14171a", label: "Ink" },
 ] as const;
 
@@ -52,7 +52,7 @@ const WIDTH_MULT: Record<Thickness, number> = {
 };
 
 const PROF_COLORS: Record<AnnotationColor, string> = {
-  red: "#ef4444",
+  red: "#e0533d",
   teal: "#0d6e64",
   amber: "#d97706",
   blue: "#2563eb",
@@ -179,7 +179,7 @@ function drawLaserTrail(ctx: CanvasRenderingContext2D, trail: LaserPoint[], w: n
   if (headAlpha > 0) {
     ctx.save();
     ctx.fillStyle = `rgba(239, 68, 68, ${headAlpha})`;
-    ctx.shadowColor = "#ef4444";
+    ctx.shadowColor = "#e0533d";
     ctx.shadowBlur = 14;
     ctx.beginPath();
     ctx.arc(head.x * w, head.y * h, Math.max(5, w / 160), 0, Math.PI * 2);

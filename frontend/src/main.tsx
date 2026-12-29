@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/recursive/mono.css";
+import "@fontsource-variable/recursive/full.css";
 import "@fontsource-variable/schibsted-grotesk/index.css"; // the slides
 import "@fontsource-variable/literata/opsz.css";
 import "@fontsource-variable/literata/opsz-italic.css";

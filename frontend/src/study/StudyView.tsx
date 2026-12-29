@@ -328,8 +328,9 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
 
   // --- pieces the layouts share --------------------------------------------------------------------------
 
+  const strip = <SlideStrip chapters={spansOf(chapters)} index={slideIndex} total={totalSlides} onGo={goToSlide} />;
   const controls = (side: "up" | "down") => (
-    <SlideControls index={slideIndex} total={totalSlides} onGo={goToSlide} canExplain={canAsk && !pending && view.connected && !view.pupil}
+    <SlideControls index={slideIndex} total={totalSlides} strip={side === "up" && strip} onGo={goToSlide} canExplain={canAsk && !pending && view.connected && !view.pupil}
       onExplain={session.narrateCurrentSlide} onFinish={() => void finish()}>
       <SlideMenu
         side={side} canAsk={canAsk} canDraw={tools.markup && layout !== "chat"} htmlUrl={slideMeta?.has_html ? api.slideHtmlUrl(projectId, slideIndex) : null}
@@ -379,7 +380,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
   );
   const threadSlide = (entry: TranscriptEntry, latest: boolean) => {
     const i = entry.slideIndex ?? 0;
-    if (layout !== "chat") return <p className="slide-marker"><button type="button" onClick={() => goToSlide(i)}>Slide {i + 1}</button> {headlineOf(i)}</p>;
+    if (layout !== "chat") return <p className="slide-marker"><button type="button" onClick={() => goToSlide(i)}>Slide {i + 1}</button> <span>{headlineOf(i)}</span></p>;
     if (!latest) {
       return (
         <button type="button" className="past-slide" onClick={() => goToSlide(i)} aria-label={`Back to slide ${i + 1}`}>
@@ -455,7 +456,6 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
           <>
             <section className="slide-side" aria-label="Slide">
               {stage}
-              <SlideStrip chapters={spansOf(chapters)} index={slideIndex} total={totalSlides} onGo={goToSlide} />
               {controls("up")}
               {tools.notes && tools.notesUnderSlide && !covered && (
                 <SlideNotes slideIndex={slideIndex} bullets={slideNotes[String(slideIndex)] ?? []} onSave={saveNotes} onEditing={setWritingNotes} />
@@ -472,7 +472,6 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
               {stage}
               {captionCheck && <div className="slide-card">{captionCheck.role === "paper" ? pupilQuiz(captionCheck) : card(captionCheck)}</div>}
             </div>
-            <SlideStrip chapters={spansOf(chapters)} index={slideIndex} total={totalSlides} onGo={goToSlide} />
             {!openCheck && <Caption entries={transcript} openQuestionId={question?.id ?? null} thinking={view.thinking} idle={starters} actions={questionActions} />}
             {pupilBar}
             <div className="slides-foot">{controls("up")}{composer}</div>

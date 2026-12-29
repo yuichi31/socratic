@@ -23,10 +23,10 @@ export function Peek({ item: x, latest, folder, onOpen }: { item: Item; latest: 
   return (
     <aside className="peek" data-topic={x.id} aria-label={latest ? "Where you were" : "At a glance"}>
       <button type="button" className="topic-thumb" tabIndex={-1} aria-hidden="true" onClick={onOpen}>
-        {t ? <TreeThumb tree={t} /> : hasThumbnail(p!) && <img src={api.slideUrl(x.id, p!.last_slide_index)} alt="" draggable={false} />}
+        {t ? <TreeThumb key={x.id} tree={t} /> : hasThumbnail(p!) && <img key={x.id} src={api.slideUrl(x.id, p!.last_slide_index)} alt="" draggable={false} />}
       </button>
-      <h2>{x.title}</h2>
-      <dl>{rows.map(([name, value]) => value && <div key={name}><dt>{name}</dt><dd className="num">{value}</dd></div>)}</dl>
+      <h2 key={`${x.id}-name`}>{x.title}</h2>
+      <dl key={`${x.id}-facts`}>{rows.map(([name, value]) => value && <div key={name}><dt>{name}</dt><dd className="num">{value}</dd></div>)}</dl>
       <button type="button" className="btn primary" onClick={onOpen}>{latest ? "Carry on" : "Open"}</button>
     </aside>
   );

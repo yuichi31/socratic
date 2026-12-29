@@ -1,4 +1,4 @@
-// Where everything in a skill tree goes. It is drawn like a circuit, from the ground up: what needs nothing stands on
+// Where everything in a skill tree goes. It is drawn like a wiring diagram, from the ground up: what needs nothing stands on
 // the ground, each skill a level above what it needs, and the goal at the top. The same tree always looks the same.
 //
 // 1. Rows by level, with a waypoint on every row a long branch passes, so it finds its own lane.
@@ -39,7 +39,7 @@ const SWEEPS = 12, SETTLES = 40;
 const MARGIN = 26;
 const TRACKS = [40, 94] as const; // between two levels, clear of the names on both: where wires may run sideways
 const TRACK_GAP = 9;
-const CUT = 5; // corners are cut, as on a circuit board
+const BEND = 14; // how wide a wire turns a corner
 
 /** A number in [0, 1) that belongs to a name: for small differences that stay the same. */
 export function chance(name: string, n = 0): number {
@@ -189,14 +189,15 @@ export function grow(skills: readonly TreeSkill[], measure: (text: string) => nu
 
 const f = (n: number) => n.toFixed(1);
 
-/** Straight stretches with the corners cut. */
+/** Straight stretches with round corners. */
 function wire(turns: readonly Point[]): string {
   const at = turns.filter((p, i) => !i || Math.abs(p.x - turns[i - 1].x) > 0.5 || Math.abs(p.y - turns[i - 1].y) > 0.5);
   let line = `M${f(at[0].x)} ${f(at[0].y)}`;
   for (let i = 1; i < at.length - 1; i++) {
     const [a, b, c] = [at[i - 1], at[i], at[i + 1]];
-    const toward = (p: Point) => { const d = Math.hypot(p.x - b.x, p.y - b.y), cut = Math.min(CUT, d / 2) / d; return `${f(b.x + (p.x - b.x) * cut)} ${f(b.y + (p.y - b.y) * cut)}`; };
-    line += `L${toward(a)}L${toward(c)}`;
+    const room = Math.min(BEND, Math.hypot(a.x - b.x, a.y - b.y) / 2, Math.hypot(c.x - b.x, c.y - b.y) / 2);
+    const toward = (p: Point) => { const k = room / Math.hypot(p.x - b.x, p.y - b.y); return `${f(b.x + (p.x - b.x) * k)} ${f(b.y + (p.y - b.y) * k)}`; };
+    line += `L${toward(a)}Q${f(b.x)} ${f(b.y)} ${toward(c)}`;
   }
   const end = at[at.length - 1];
   return `${line}L${f(end.x)} ${f(end.y)}`;

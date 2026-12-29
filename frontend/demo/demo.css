@@ -1,5 +1,6 @@
 .demo-badge { position: fixed; z-index: 46; left: 50%; bottom: 0; transform: translateX(-50%); display: flex; align-items: center; gap: 0.75rem; height: 1.75rem; margin: 0; padding: 0 0.75rem; white-space: nowrap; color: var(--ink-2, #444); font: 400 0.75rem/1 var(--sans, sans-serif); }
 .demo-badge[hidden] { display: none; }
+@media (min-width: 1051px) and (pointer: fine) { :root:has(.demo-badge:not([hidden])) { --foot: 1.875rem; } }
 .demo-badge strong { font-weight: 650; color: var(--ink, #111); }
 .demo-badge button { min-height: 24px; text-decoration: underline; text-underline-offset: 0.2em; }
 @media (max-width: 1050px), (pointer: coarse) { .demo-badge { display: none; } }

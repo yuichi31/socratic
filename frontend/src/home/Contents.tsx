@@ -1,12 +1,13 @@
 // The table of contents: every topic and skill tree, one line each, folders first and opened in place. What the
 // pointer or the keyboard is on is shown beside it (Peek.tsx). Folder names and moving things: folders.tsx.
 
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Folder, ProjectSummary, SkillTreeData } from "../api";
 import { IconChevronDown, IconFolder, IconMore, IconPencil, IconPlus, IconTrash } from "../components/Icons";
 import { ago, plural } from "../study/text";
 import { skillsHad } from "../tree/Drawing";
 import { Menu } from "../ui/controls";
+import { useHoverGlide } from "../ui/glide";
 import { DRAGGED, DropZone } from "./folders";
 
 /** A topic or a tree, as the list shows them. */
@@ -51,6 +52,7 @@ export function Contents({ label, items, folders = [], looking, empty, foot, act
   acts: Acts;
 }) {
   const [closed, setClosed] = useState(folded);
+  const list = useRef<HTMLUListElement>(null), glide = useHoverGlide(list, ".topic, .folder-line", ".topic.looking", looking);
   const fold = (id: string, shut: boolean) => setClosed((was) => {
     const next = shut ? [...new Set([...was, id])] : was.filter((x) => x !== id);
     try { localStorage.setItem(FOLDED, JSON.stringify(next)); } catch { /* it still folds for now */ }
@@ -66,24 +68,25 @@ export function Contents({ label, items, folders = [], looking, empty, foot, act
     if (id && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { e.preventDefault(); fold(id, e.key === "ArrowLeft"); return; }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
-    const lines = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-line]")], to = lines.indexOf(from) + (e.key === "ArrowDown" ? 1 : -1);
+    const lines = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-line]")].filter((x) => !x.closest("[inert]")), to = lines.indexOf(from) + (e.key === "ArrowDown" ? 1 : -1);
     if (to < 0) document.querySelector<HTMLElement>(".ask textarea")?.focus();
     else lines[to]?.focus();
   };
 
   return (
     <section className="contents" aria-label={label} onKeyDown={onKey}>
-      <div className="contents-head" aria-hidden="true"><span>Known</span><div><span>{label}</span><span>Where you are</span><span>Opened</span></div></div>
-      <ul>
+      <div className="contents-head" aria-hidden="true"><div><span>{label}</span><span>Known</span><span>Where you are</span><span>Opened</span></div></div>
+      <i className="glide" ref={glide.piece} aria-hidden="true" />
+      <ul ref={list} {...glide.on}>
         {folders.map((f) => {
           const inside = items.filter((x) => f.items.includes(x.id)), shut = closed.includes(f.folder_id);
           return (
             <li key={f.folder_id} className={`folder f${f.color}`}>
               <DropZone className="folder-line" onDropped={(id) => acts.drop(id, f.folder_id)}>
-                <button type="button" className="fold" aria-expanded={!shut} aria-label={`${shut ? "Show" : "Hide"} what is in ${f.name}`} onClick={() => fold(f.folder_id, !shut)}><IconChevronDown size={14} /></button>
                 <button type="button" className="line" data-line data-folder={f.folder_id} title="Open the folder" onClick={() => acts.openFolder(f.folder_id)}><i /><strong>{f.name}</strong><span className="num">{f.items.length}</span></button>
+                <button type="button" className="fold" aria-expanded={!shut} aria-label={`${shut ? "Show" : "Hide"} what is in ${f.name}`} onClick={() => fold(f.folder_id, !shut)}><IconChevronDown size={14} /></button>
               </DropZone>
-              {!shut && inside.length > 0 && <ul>{inside.map((x) => row(x, true))}</ul>}
+              {inside.length > 0 && <div className="fold-in" {...(shut ? { inert: "" } : {})}><ul>{inside.map((x) => row(x, true))}</ul></div>}
             </li>
           );
         })}
@@ -107,9 +110,9 @@ function Row({ item: x, inside, looking, acts }: { item: Item; inside: boolean; 
       className={`topic${inside ? " inside" : ""}${looking ? " looking" : ""}`} data-item={x.id} draggable onPointerEnter={(e) => e.pointerType === "mouse" && acts.look(x)}
       onDragStart={(e) => { e.dataTransfer.setData(DRAGGED, x.id); e.dataTransfer.effectAllowed = "move"; }}
     >
-      <span className="topic-known num" aria-hidden="true">{score > 0 && score}<i style={{ width: `${score}%` }} /></span>
       <button type="button" className="line topic-main" data-line onClick={() => acts.open(x)} onFocus={(e) => e.currentTarget.matches(":focus-visible") && acts.look(x)}>
         <strong>{x.title}</strong>
+        <span className="topic-known num" aria-hidden="true">{score > 0 && `${score}%`}</span>
         <span className="topic-where">{x.tree && <span className="topic-kind">Tree</span>}{facts(x)}</span>
         <span className="topic-when">{ago(x.touched)}</span>
         {score > 0 && <span className="visually-hidden">, {score} percent known</span>}

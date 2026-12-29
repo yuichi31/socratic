@@ -7,11 +7,13 @@ import { useSettings } from "./SettingsContext";
 
 type RowOf = (props: { label: string; hint?: string; children: (id: string) => ReactNode; stacked?: boolean }) => ReactNode;
 
-const HUES = { neutral: "0 0", cool: "0.014 250", warm: "0.014 75", green: "0.014 150" };
-/** The two greys of a look, for its picture. */
-function greys(l: Look | (typeof READY_LOOKS)[number]["look"], dark: boolean) {
-  const [page, ink] = dark ? [l.black ? 0 : 0.205, l.contrast === "soft" ? 0.86 : 0.94] : [l.contrast === "high" ? 1 : 0.955, l.contrast === "soft" ? 0.3 : 0.19];
-  return { "--p-page": `oklch(${page} ${HUES[l.tone]})`, "--p-ink": `oklch(${ink} ${HUES[l.tone]})`, "--p-signal": l.signal, "--p-on": onSignal(l.signal) };
+type Shown = Pick<Look, "black" | "contrast" | "signal" | "tone">;
+const HUES: Record<Look["tone"], [paper: string, ink: string]> = { warm: ["0.013 82", "0.026 172"], rose: ["0.012 25", "0.04 340"], green: ["0.014 135", "0.03 160"], cool: ["0.009 245", "0.04 262"], neutral: ["0 0", "0 0"] };
+/** The colours of a look, for its picture: desk, sheet, ink, signal (styles/tokens.css has the real ones). */
+function colours(l: Shown, dark: boolean) {
+  const [paper, ink] = HUES[l.tone], high = l.contrast === "high";
+  const [desk, sheet, words] = dark ? [l.black ? 0 : 0.18, l.black ? 0.165 : 0.23, high ? 1 : 0.92] : [0.93, high ? 1 : 0.975, high ? 0.12 : 0.3];
+  return { "--p-desk": `oklch(${desk} ${paper})`, "--p-page": `oklch(${sheet} ${paper})`, "--p-ink": `oklch(${words} ${dark ? "0.02 88" : ink})`, "--p-signal": l.signal };
 }
 
 export function LookSettings({ Row }: { Row: RowOf }) {
@@ -31,16 +33,16 @@ export function LookSettings({ Row }: { Row: RowOf }) {
     <>
       <div className="looks" role="radiogroup" aria-label="Ready-made looks">
         {READY_LOOKS.map((r) => (
-          <button key={r.id} type="button" role="radio" aria-checked={now === r.id} className={`look letters-${r.look.letters}`} onClick={() => set(r.look)}
-            style={greys(r.look, r.look.theme === "dark" || (r.look.theme === "system" && dark)) as CSSProperties}>
-            <span className="look-pic" aria-hidden="true"><b>3a</b><i /><i /><u /></span>
+          <button key={r.id} type="button" role="radio" aria-checked={now === r.id} className={`look corners-${r.look.corners}`} onClick={() => set(r.look)}
+            style={colours(r.look, r.look.theme === "dark" || (r.look.theme === "system" && dark)) as CSSProperties}>
+            <span className="look-pic" aria-hidden="true"><span><i /><i /><u /></span></span>
             {r.name}
           </button>
         ))}
       </div>
       {pick("Theme", "theme", [["system", "Device"], ["light", "Light"], ["dark", "Dark"]])}
       {dark && toggle("Black, not grey", "For dark rooms and OLED screens", "black")}
-      <Row label="Signal colour" hint="Questions, buttons, where you are" stacked>
+      <Row label="Signal colour" hint="Questions, and where you are" stacked>
         {(id) => (
           <div className="signals" role="radiogroup" aria-labelledby={id}>
             {SIGNALS.map((s) => (
@@ -52,14 +54,14 @@ export function LookSettings({ Row }: { Row: RowOf }) {
           </div>
         )}
       </Row>
-      {pick("Tint of the greys", "tone", [["neutral", "None"], ["cool", "Cool"], ["warm", "Warm"], ["green", "Green"]])}
+      {pick("Paper", "tone", [["warm", "Oat"], ["rose", "Rose"], ["green", "Sage"], ["cool", "Mist"], ["neutral", "Grey"]])}
       {pick("Contrast", "contrast", [["soft", "Soft"], ["normal", "Normal"], ["high", "High"]])}
       {pick("Letters", "letters", [["sans", "Sans"], ["mixed", "Mixed"], ["half", <span key="h" className="face-half">Half</span>], ["mono", <span key="m" className="face-mono">Mono</span>]])}
       {pick("Lesson text", "reading", [["sans", "Same"], ["serif", <span key="s" className="face-serif">Book</span>], ["legible", <span key="l" className="face-legible">Legible</span>]])}
       {pick("Text size", "textSize", [["s", "S"], ["m", "M"], ["l", "L"], ["xl", "XL"]])}
       {pick("Spacing", "spacing", [["compact", "Compact"], ["regular", "Regular"], ["roomy", "Roomy"]])}
-      {pick("Corners", "corners", [["square", "Square"], ["soft", "Soft"], ["round", "Round"]])}
-      {pick("Motion", "motion", [["off", "Off"], ["quick", "Quick"], ["slow", "Slow"]])}
+      {pick("Corners", "corners", [["round", "Round"], ["soft", "Soft"], ["square", "Square"]])}
+      {pick("Motion", "motion", [["off", "Off"], ["quick", "Quick"], ["smooth", "Smooth"]])}
       {toggle("Numbers in the margin", "3a is the first thing said on slide 3. Press one to ask about it.", "margin")}
       {toggle("Status bar", "Where you are, and the keys that work", "status")}
     </>

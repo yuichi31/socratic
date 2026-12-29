@@ -87,12 +87,12 @@ export function Offline({ lecture }: { lecture: OfflineLecture }) {
         </main>
       ) : at < 0 ? <Opening lecture={lecture} onStart={() => go(0)} /> : <End lecture={lecture} marks={marks} onGo={go} onAgain={() => setProgress({ at: 0, marks: {} })} />}
       <footer className="offline-foot">
-        <SlideStrip chapters={chapters} index={at} total={slides.length} onGo={go} />
-        <div className="slide-controls">
+        <div className="slide-controls with-strip"><div className="slide-way">
           <button type="button" className="icon-btn" aria-label="Back" disabled={at < 0} onClick={() => go(at - 1)}><IconChevronLeft size={18} /></button>
+          <SlideStrip chapters={chapters} index={at} total={slides.length} onGo={go} />
           <span className="slide-count">{slide ? `${at + 1} of ${slides.length}` : plural(slides.length, "slide")}</span>
           <button type="button" className="icon-btn" aria-label="Next" disabled={at >= slides.length} onClick={() => go(at + 1)}><IconChevronRight size={18} /></button>
-        </div>
+        </div></div>
       </footer>
     </div>
   );

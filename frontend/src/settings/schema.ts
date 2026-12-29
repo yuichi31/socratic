@@ -83,7 +83,7 @@ export interface Settings {
 export const DEFAULTS: Settings = {
   onboarded: false,
   layout: "split",
-  splitPct: 60,
+  splitPct: 64,
   tutor: { askFirst: true, questioning: "balanced", patience: 2, length: "normal", about: "" },
   quizzes: { where: "chat", every: 3, kind: "mcq" },
   voice: { speak: true, name: "Orus", rate: 1.2, input: "hold", narrate: false, advance: false },

@@ -10,20 +10,20 @@ import { InkText, RichText } from "../text/RichText";
 const MARK = { correct: "tick", partial: "nearly", incorrect: "cross" } as const;
 const MARK_SAYS = { correct: "Right", partial: "Partly right", incorrect: "Wrong" } as const;
 const FACES = {
-  puzzled: { mouth: "M16 28H22", brows: "M11 17H16M24 14.500H29" },
-  glad: { mouth: "M14 26V29H26V26", brows: "M11 15.500H16M24 15.500H29" },
-  writing: { mouth: "M17 28H23", brows: "M11 17H16M24 17H29" },
+  puzzled: { mouth: "M16.5 28.5Q19 27 22 28.5", brows: "M11 17.5Q13.5 16 16 17M24 15Q26.5 13 29 14.5" },
+  glad: { mouth: "M14.5 26.5Q20 32 25.5 26.5", brows: "M11 16.5Q13.5 14.5 16 16M24 16Q26.5 14.5 29 16.5" },
+  writing: { mouth: "M17.5 28.5H22.5", brows: "M11 17.5Q13.5 16.5 16 17.5M24 17.5Q26.5 16.5 29 17.5" },
 };
 
-/** A pupil, in a few straight lines. */
+/** A pupil, in a few lines. */
 export function PupilFace({ mood = "puzzled", size = 30 }: { mood?: keyof typeof FACES; size?: number }) {
   const face = FACES[mood];
   return (
     <svg className={`pupil-face ${mood}`} viewBox="4 1 32 36" width={size} height={size} aria-hidden="true">
-      <path className="skin" d="M6 9H34V35H6Z" />
-      <path d="M14 9V4M20 9V2M26 9V4" />
+      <rect className="skin" x="6" y="8" width="28" height="27" rx="10" />
+      <path d="M15 8.5Q14 5.5 12 4.5M20 8Q20.5 5 20 2.5M25 8.5Q26 6 28.5 5" />
       <path d={face.brows} />
-      <g className="eyes"><rect x="12" y="20" width="3" height="3" /><rect x="25" y="20" width="3" height="3" /></g>
+      <g className="eyes"><circle cx="13.5" cy="21.5" r="1.7" /><circle cx="26.5" cy="21.5" r="1.7" /></g>
       <path d={face.mouth} />
     </svg>
   );

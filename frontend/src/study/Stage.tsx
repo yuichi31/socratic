@@ -149,25 +149,26 @@ function SlidePicture({ imgRef, behind, direction, src, alt, onRatio }: {
   return <img ref={imgRef} className={`slide-img ${direction}${behind ? " behind" : ""}`} src={src} alt={alt} onLoad={(e) => measure(e.currentTarget)} />;
 }
 
-export function SlideControls({ index, total, onGo, canExplain, onExplain, onFinish, children }: {
-  index: number; total: number; onGo: (slide: number) => void;
+/** The row under a slide: the way through the deck (all of it as `strip`, or just where you are), and what to do here. */
+export function SlideControls({ index, total, strip, onGo, canExplain, onExplain, onFinish, children }: {
+  index: number; total: number; strip?: ReactNode; onGo: (slide: number) => void;
   canExplain: boolean; onExplain: () => void; onFinish: () => void; children: ReactNode;
 }) {
   const last = index >= total - 1;
   return (
-    <div className="slide-controls">
-      <button type="button" className="icon-btn" aria-label="Previous slide" title="Previous slide (←)" disabled={index <= 0} onClick={() => onGo(index - 1)}>
-        <IconChevronLeft size={18} />
-      </button>
-      <span className="slide-count tabular">{index + 1} of {total}</span>
-      {last ? (
-        <button type="button" className="btn compact" onClick={onFinish}>Finish</button>
-      ) : (
-        <button type="button" className="icon-btn" aria-label="Next slide" title="Next slide (→)" onClick={() => onGo(index + 1)}>
+    <div className={strip ? "slide-controls with-strip" : "slide-controls"}>
+      <div className="slide-way">
+        <button type="button" className="icon-btn" aria-label="Previous slide" title="Previous slide (←)" disabled={index <= 0} onClick={() => onGo(index - 1)}>
+          <IconChevronLeft size={18} />
+        </button>
+        {strip}
+        <span className="slide-count tabular">{index + 1} of {total}</span>
+        <button type="button" className="icon-btn" aria-label="Next slide" title="Next slide (→)" disabled={last} onClick={() => onGo(index + 1)}>
           <IconChevronRight size={18} />
         </button>
-      )}
+      </div>
       <button type="button" className="btn compact" disabled={!canExplain} onClick={onExplain}>Explain this slide</button>
+      {last && <button type="button" className="btn compact" onClick={onFinish}>Finish</button>}
       {children}
     </div>
   );

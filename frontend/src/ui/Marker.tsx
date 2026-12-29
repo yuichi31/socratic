@@ -5,9 +5,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 
 interface Stroke { x: number; y: number; w: number; h: number }
 
-const DRAWN_PX_PER_MS = 3;
-const SHORTEST_MS = 80;
-const DRY_MS = 400;
+const DRAWN_PX_PER_MS = 1.35;
+const SHORTEST_MS = 220;
+const DRY_MS = 600;
 
 /** Boxes of the text, one per line, in coordinates of `origin`. */
 function linesOf(text: HTMLElement, origin: DOMRect): Stroke[] {

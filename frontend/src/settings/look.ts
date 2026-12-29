@@ -1,14 +1,14 @@
 // How the app looks: what can be changed, the ready-made looks, and how a look reaches the page. Pure apart from
 // `wear`, which writes it on :root as data attributes; styles/tokens.css does the rest.
 
-export const TONES = ["neutral", "cool", "warm", "green"] as const;
+export const TONES = ["warm", "rose", "green", "cool", "neutral"] as const;
 export const CONTRASTS = ["soft", "normal", "high"] as const;
 export const LETTERS = ["sans", "mixed", "half", "mono"] as const;
 export const READING = ["sans", "serif", "legible"] as const;
 export const SIZES = ["s", "m", "l", "xl"] as const;
 export const SPACINGS = ["compact", "regular", "roomy"] as const;
-export const CORNERS = ["square", "soft", "round"] as const;
-export const MOTIONS = ["off", "quick", "slow"] as const;
+export const CORNERS = ["round", "soft", "square"] as const;
+export const MOTIONS = ["off", "quick", "smooth"] as const;
 
 export interface Look {
   theme: "system" | "light" | "dark";
@@ -33,13 +33,13 @@ export interface Look {
 }
 
 export const SIGNALS = [
-  { name: "Amber", value: "#ffb224" }, { name: "Yellow", value: "#f7e02b" }, { name: "Lime", value: "#a5e34b" }, { name: "Cyan", value: "#4fd8eb" },
-  { name: "Blue", value: "#7aa7ff" }, { name: "Violet", value: "#b79bff" }, { name: "Pink", value: "#ff8fc0" }, { name: "Orange", value: "#ff7a45" },
+  { name: "Honey", value: "#f6c768" }, { name: "Apricot", value: "#f8b28a" }, { name: "Rose", value: "#f2a8b3" }, { name: "Lilac", value: "#c8b8f0" },
+  { name: "Sky", value: "#a9cdf3" }, { name: "Mint", value: "#a3dbc0" }, { name: "Lime", value: "#d2df80" }, { name: "Marker", value: "#ffb224" },
 ] as const;
 
 export const DEFAULT_LOOK: Look = {
-  theme: "system", black: false, signal: SIGNALS[0].value, tone: "neutral", contrast: "normal", letters: "mixed", reading: "sans", textSize: "m",
-  spacing: "regular", corners: "square", motion: "quick", margin: true, status: true,
+  theme: "system", black: false, signal: SIGNALS[0].value, tone: "warm", contrast: "normal", letters: "mixed", reading: "sans", textSize: "m",
+  spacing: "regular", corners: "round", motion: "smooth", margin: true, status: false,
 };
 
 /** What a ready-made look decides. Text size, motion and what is on screen stay as they are: they aren't taste. */
@@ -52,12 +52,12 @@ const taste = (id: string, name: string, change: Partial<Taste>): ReadyLook => {
 };
 
 export const READY_LOOKS: readonly ReadyLook[] = [
-  taste("bench", "Bench", {}),
-  taste("night", "Night bench", { theme: "dark", tone: "cool", signal: "#4fd8eb" }),
-  taste("terminal", "Terminal", { theme: "dark", black: true, tone: "green", signal: "#a5e34b", letters: "mono", spacing: "compact" }),
-  taste("paper", "Paper", { theme: "light", tone: "warm", signal: "#f7e02b", reading: "serif", spacing: "roomy" }),
-  taste("plain", "Plain", { theme: "light", contrast: "high", signal: "#7aa7ff", letters: "sans" }),
-  taste("soft", "Soft", { theme: "dark", tone: "warm", contrast: "soft", signal: "#ff8fc0", corners: "round", letters: "sans", spacing: "roomy" }),
+  taste("oat", "Oat", {}),
+  taste("book", "Book", { tone: "rose", signal: "#f2a8b3", reading: "serif", spacing: "roomy" }),
+  taste("garden", "Garden", { tone: "green", signal: "#d2df80", corners: "soft" }),
+  taste("harbour", "Harbour", { tone: "cool", signal: "#a9cdf3" }),
+  taste("midnight", "Midnight", { theme: "dark", black: true, tone: "cool", signal: "#c8b8f0" }),
+  taste("bench", "Bench", { tone: "neutral", contrast: "high", signal: "#ffb224", corners: "square", spacing: "compact" }),
 ];
 
 export const activeLook = (look: Look): string | null =>

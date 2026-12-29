@@ -70,7 +70,7 @@ describe("a tree", () => {
     const { buds, branches, levels } = grow(seed ? random(seed) : GPT, measure);
     const tracks = new Map<number, string>();
     for (const b of branches) {
-      const points = b.line.slice(1).split("L").map((p) => p.split(" ").map(Number));
+      const points = b.line.slice(1).split(/[LQ]/).flatMap((p) => { const n = p.split(" ").map(Number); return n.length > 2 ? [n.slice(0, 2), n.slice(2)] : [n]; });
       points.slice(1).forEach(([x, y], i) => {
         const [x0, y0] = points[i];
         if (Math.abs(y - y0) > 0.01 || Math.abs(x - x0) < 0.01) return; // not sideways

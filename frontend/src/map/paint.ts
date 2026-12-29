@@ -1,5 +1,5 @@
-// The map, drawn like a survey: land as contour lines on graph paper, ideas as cells on pins, and trees that stand up
-// from the page as it tilts.
+// The map, drawn like an old survey: land in pale contour lines on graph paper, ideas as cells on pins, and trees that
+// stand up from the page as it tilts.
 // Everything here is a picture of a moment: scene.ts decides which moment.
 
 import type { Isle, Land, Limb, Plate, Shelf, Sprout } from "./land";
@@ -11,7 +11,9 @@ import { Lens, mix, settle, smooth, type Seen } from "./view";
 export const FOLDER_COLORS = 6;
 type Name = "desk" | "grid" | "ink" | "ink2" | "ink3" | "rule" | "pen" | "right" | "partly" | "mark" | "onMark" | "paper" | "root" | "type";
 interface Ground { land: [string, string, string]; edge: [string, string, string]; line: string; wash: string; shore: string; name: string }
-export interface Palette extends Record<Name, string> { plain: Ground; folders: Ground[]; dark: boolean }
+export interface Palette extends Record<Name, string> { plain: Ground; folders: Ground[]; dark: boolean;
+  /** How round a cell is: 0 square, 0.55 as it comes. */
+  round: number }
 
 /** The colours of the page as the canvas needs them: worked out by the browser from the same tokens. */
 export function palette(on: HTMLElement): Palette {
@@ -26,7 +28,7 @@ export function palette(on: HTMLElement): Palette {
     const land = pcts.map((p) => over(hue, p, "var(--page)")) as [string, string, string];
     return {
       land: land.map(ask) as [string, string, string], edge: land.map((l) => ask(over("var(--shade)", dark ? 30 : 5, l))) as [string, string, string],
-      line: ask(over(hue, 62, "var(--ink)")), wash: ask(over(hue, dark ? 9 : 10, "var(--desk)")), shore: ask(over(hue, 70, "var(--desk)")), name: ask(over(hue, dark ? 55 : 42, "var(--ink)")),
+      line: ask(over(hue, dark ? 34 : 38, "var(--page)")), wash: ask(over(hue, dark ? 9 : 10, "var(--desk)")), shore: ask(over(hue, 70, "var(--desk)")), name: ask(over(hue, dark ? 55 : 42, "var(--ink)")),
     };
   };
   const out: Palette = {
@@ -34,7 +36,8 @@ export function palette(on: HTMLElement): Palette {
     desk: ask("var(--desk)"), grid: ask("var(--rule)"), ink: ask("var(--ink)"), ink2: ask("var(--ink-2)"), ink3: ask("var(--ink-3)"), rule: ask("var(--rule-strong)"),
     pen: ask("var(--pen)"), right: ask("var(--right-fill)"), partly: ask("var(--partly-fill)"), mark: ask("var(--signal)"), onMark: ask("var(--on-signal)"),
     paper: ask("var(--paper)"), root: ask("var(--ink-3)"),
-    plain: ground("var(--ink-3)", dark ? [8, 17, 26] : [3, 12, 21]), folders: Array.from({ length: FOLDER_COLORS }, (_, i) => ground(`var(--folder-${i})`, dark ? [12, 22, 32] : [10, 20, 31])), dark,
+    plain: ground("var(--ink-3)", dark ? [8, 17, 26] : [3, 12, 21]), round: (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--r-tick")) || 0) * 0.11,
+    folders: Array.from({ length: FOLDER_COLORS }, (_, i) => ground(`var(--folder-${i})`, dark ? [12, 22, 32] : [10, 20, 31])), dark,
   };
   probe.remove();
   return out;
@@ -126,7 +129,7 @@ export function paint(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal
         const q = at.get(p.key)!, alpha = grown * (m.lit && !m.lit.has(p.key) && !m.lit.has(g.id) ? 0.34 : 1);
         standing.push({ far: q.far, draw: () => sprout(ctx, p, q, pal, alpha, m) });
         spots.push({ key: p.key, x: q.x, y: q.y, r: (p.goal ? 15 : 10) * q.s });
-        const said = p.goal ? { font: `650 ${size(q.s, 15, 21)}px ${pal.type}`, high: 380 } : { font: `500 ${size(q.s, 12, 16)}px ${pal.type}`, high: p.next ? 70 : 34 };
+        const said = p.goal ? { font: `550 ${size(q.s, 15, 21)}px ${pal.type}`, high: 380 } : { font: `500 ${size(q.s, 12, 16)}px ${pal.type}`, high: p.next ? 70 : 34 };
         names.push({ key: p.key, lines: p.lines, x: q.x, y: q.y, off: (p.goal ? 19 : 11) * q.s, side: p.goal ? "above" : "below", size: p.goal ? size(q.s, 15, 21) : size(q.s, 12, 16), ink: p.skill.tier === "new" && !p.goal ? pal.ink2 : pal.ink, alpha, halo: pal.desk, mark: p.next, ...said, high: said.high + rank(p.key, m) });
       }
     });
@@ -160,11 +163,11 @@ export function paint(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal
       ctx.beginPath(); ctx.moveTo(foot.x, foot.y); ctx.lineTo(at.x, at.y); ctx.stroke();
       ctx.globalAlpha = alpha;
       drop(ctx, at, BEAD * at.s, b.ink, b.tier === "solid" ? pal.right : b.tier === "shaky" ? pal.partly : pal.ink, b.tier === "new" ? pal.ink3 : pal.ink, pal, m.picked === b.id || m.hover === b.id);
-      if (b.shared) { const r = (BEAD + 3.5) * at.s; ctx.strokeStyle = pal.ink; ctx.lineWidth = 1.3 * at.s; ctx.strokeRect(at.x - r, at.y - r, r * 2, r * 2); }
+      if (b.shared) { const r = (BEAD + 3.5) * at.s; ctx.strokeStyle = pal.ink; ctx.lineWidth = 1.3 * at.s; cell(ctx, at, r, pal); ctx.stroke(); }
     } });
     spots.push({ key: b.id, x: at.x, y: at.y, r: BEAD * at.s });
     const home = land.isles[b.isles[0]], ground = home?.color == null ? pal.plain : pal.folders[home.color % FOLDER_COLORS];
-    names.push({ key: b.id, lines: b.lines, x: at.x, y: at.y, off: (BEAD + 3) * at.s, side: tilt > 0.5 ? "above" : "below", font: `${m.picked === b.id ? 700 : 500} ${size(at.s, 12, 17)}px ${pal.type}`, size: size(at.s, 12, 17), ink: pal.ink,
+    names.push({ key: b.id, lines: b.lines, x: at.x, y: at.y, off: (BEAD + 3) * at.s, side: tilt > 0.5 ? "above" : "below", font: `${m.picked === b.id ? 600 : 500} ${size(at.s, 12, 17)}px ${pal.type}`, size: size(at.s, 12, 17), ink: pal.ink,
       alpha: alpha * smooth(Math.abs(tilt - 0.5) * 8 - 0.4), halo: ground.land[b.tier === "solid" ? 2 : b.tier === "growing" ? 1 : 0], high: (b.shared ? 60 : 20) + b.ink * 20 + rank(b.id, m) });
   }
   for (const s of standing.sort((a, b) => b.far - a.far)) s.draw();
@@ -176,14 +179,14 @@ export function paint(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal
     if (!rim) return;
     const seen = rim.map((p) => lens.at(p.x, p.y, 11 * up)), above = i.sign.side === "above" || up > 0.5, y = above ? Math.min(...seen.map((p) => p.y)) : Math.max(...seen.map((p) => p.y)), left = Math.min(...seen.map((p) => p.x)), right = Math.max(...seen.map((p) => p.x));
     const tall = size(lens.at(i.x, i.y).s, 13, 20), lit = !m.lit || m.lit.has(i.id) || i.beads.some((b) => m.lit!.has(b));
-    const face = `650 ${tall}px ${pal.type}`;
+    const face = `550 ${tall}px ${pal.type}`;
     const lines = folded(ctx, i.title, face, (right - left) * TITLE_OVERHANG);
     names.push({ key: i.id, lines, shy: lines.length > 2, x: mix(left, right, up > 0.5 ? 0.5 : i.sign.along), y, off: 7, side: above ? "above" : "below", font: face, size: tall, ink: i.color === null ? pal.ink2 : pal.folders[i.color % FOLDER_COLORS].name, alpha: arrived(n) * (lit ? 1 : 0.35) * smooth(Math.abs(up - 0.5) * 8 - 0.4), halo: pal.desk, high: 400 + rank(i.id, m) });
   });
   write(ctx, names, spots, lens, pal, m);
 
   const ring = m.focus && spots.find((s) => s.key === m.focus);
-  if (ring) { const r = ring.r + 6; ctx.strokeStyle = pal.ink; ctx.lineWidth = 2.5; ctx.strokeRect(ring.x - r, ring.y - r, r * 2, r * 2); }
+  if (ring) { const r = ring.r + 6; ctx.strokeStyle = pal.ink; ctx.lineWidth = 2.5; cell(ctx, ring, r, pal); ctx.stroke(); }
   return spots;
 }
 
@@ -208,7 +211,7 @@ function floor(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal: Palet
   const x0 = Math.floor((box.x - mx) / step) * step, x1 = box.x + box.w + mx, y0 = Math.floor((box.y - my) / step) * step, y1 = box.y + box.h + my;
   ctx.strokeStyle = pal.grid;
   ctx.lineWidth = 1;
-  ctx.globalAlpha = 0.75;
+  ctx.globalAlpha = 0.6;
   ctx.beginPath();
   for (let x = x0; x <= x1; x += step) { const a = lens.at(x, y0), b = lens.at(x, y1); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); }
   for (let y = y0; y <= y1; y += step) { const a = lens.at(x0, y), b = lens.at(x1, y); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); }
@@ -241,7 +244,7 @@ function sea(ctx: CanvasRenderingContext2D, s: Shelf, lens: Lens, pal: Palette, 
   ctx.setLineDash([]);
   ctx.globalAlpha = 1;
   const seen = s.rings.flat().map((p) => lens.at(p.x, p.y)), low = seen.reduce((a, b) => (b.y > a.y ? b : a), seen[0]);
-  names.push({ key: `folder ${s.id}`, lines: [s.name], x: low.x, y: low.y - 26, off: 0, side: "below", font: `650 ${size(low.s, 13, 19)}px ${pal.type}`, size: size(low.s, 13, 19), ink: g.name, alpha: here, halo: g.wash, high: 420 });
+  names.push({ key: `folder ${s.id}`, lines: [s.name], x: low.x, y: low.y - 26, off: 0, side: "below", font: `550 ${size(low.s, 13, 19)}px ${pal.type}`, size: size(low.s, 13, 19), ink: g.name, alpha: here, halo: g.wash, high: 420 });
 }
 
 function isle(ctx: CanvasRenderingContext2D, i: Isle, lens: Lens, pal: Palette, here: number, up: number, quiet: boolean): void {
@@ -285,7 +288,8 @@ function line(ctx: CanvasRenderingContext2D, a: Point & { s?: number }, b: Point
 /** Up, across and up again, as in the drawing of the tree itself. */
 function bough(ctx: CanvasRenderingContext2D, a: Point, b: Point): void {
   const y = (a.y + b.y) / 2;
-  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(a.x, y); ctx.lineTo(b.x, y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  const bend = Math.min(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) / 2;
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.arcTo(a.x, y, b.x, y, bend); ctx.arcTo(b.x, y, b.x, b.y, bend); ctx.lineTo(b.x, b.y); ctx.stroke();
 }
 
 function limb(ctx: CanvasRenderingContext2D, l: Limb, a: Seen, b: Seen, pal: Palette, alpha: number): void {
@@ -305,21 +309,35 @@ function sprout(ctx: CanvasRenderingContext2D, p: Sprout, at: Seen, pal: Palette
     const w = r + 5 * at.s;
     ctx.strokeStyle = skill.tier === "solid" ? pal.ink : pal.ink3;
     ctx.lineWidth = 1.3;
-    if (skill.tier === "solid") { ctx.fillStyle = pal.mark; ctx.fillRect(at.x - w, at.y - w, w * 2, w * 2); }
-    ctx.strokeRect(at.x - w, at.y - w, w * 2, w * 2);
+    cell(ctx, at, w, pal);
+    if (skill.tier === "solid") { ctx.fillStyle = pal.mark; ctx.fill(); }
+    ctx.stroke();
   }
   drop(ctx, at, r, skill.tier === "new" ? 0 : Math.max(0.12, skill.score / 100), skill.tier === "solid" ? pal.right : skill.tier === "shaky" ? pal.partly : pal.ink, had || skill.ready || skill.tier === "shaky" ? pal.ink : pal.ink3, pal, m.picked === p.key || m.hover === p.key);
 }
 
 /** A cell, filled from the bottom as far as it is known. */
 function drop(ctx: CanvasRenderingContext2D, at: Point, r: number, full: number, hue: string, rim: string, pal: Palette, strong: boolean): void {
-  const x = at.x - r, y = at.y - r, d = r * 2;
-  ctx.fillStyle = pal.paper;
-  ctx.fillRect(x, y, d, d);
-  if (full > 0) { ctx.fillStyle = hue; ctx.fillRect(x, y + d * (1 - Math.min(1, full)), d, d * Math.min(1, full)); }
+  const x = at.x - r, y = at.y - r, d = r * 2, share = Math.min(1, full);
+  ctx.fillStyle = share < 1 ? pal.paper : hue;
+  cell(ctx, at, r, pal);
+  ctx.fill();
+  if (share > 0 && share < 1) {
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = hue;
+    ctx.fillRect(x, y + d * (1 - share), d, d * share);
+    ctx.restore();
+  }
   ctx.strokeStyle = rim;
   ctx.lineWidth = (strong ? 3 : 1.4) * Math.min(1.5, Math.max(0.75, r / BEAD));
-  ctx.strokeRect(x, y, d, d);
+  cell(ctx, at, r, pal);
+  ctx.stroke();
+}
+
+function cell(ctx: CanvasRenderingContext2D, at: Point, r: number, pal: Palette): void {
+  ctx.beginPath();
+  ctx.roundRect(at.x - r, at.y - r, r * 2, r * 2, r * pal.round);
 }
 
 // --- names: the most useful ones that fit, and they come and go softly ---
@@ -353,7 +371,7 @@ function write(ctx: CanvasRenderingContext2D, names: Label[], spots: readonly Sp
     ctx.globalAlpha = a;
     if (n.mark) {
       ctx.fillStyle = pal.mark;
-      n.lines.forEach((t, i) => { const lw = ctx.measureText(t).width; ctx.fillRect(n.x - lw / 2 - 4, top + i * step + step * 0.06, lw + 8, step * 0.94); });
+      n.lines.forEach((t, i) => { const lw = ctx.measureText(t).width; ctx.beginPath(); ctx.roundRect(n.x - lw / 2 - 7, top + i * step + step * 0.02, lw + 14, step, step * 0.5 * pal.round); ctx.fill(); });
     } else {
       ctx.strokeStyle = n.halo;
       ctx.lineWidth = n.size * 0.3;

@@ -15,6 +15,7 @@ import { Choice, Dialog, Menu } from "../ui/controls";
 import { Crumbs } from "../ui/Crumbs";
 import { moveTo } from "../ui/motion";
 import { StatusBar, useKeys } from "../ui/StatusBar";
+import { Wordmark } from "../ui/Wordmark";
 import { Contents, type Acts, type Item } from "./Contents";
 import { MoveTo, SortThem } from "./folders";
 import { DEPTH_OPTIONS, Intake, LENGTHS, type Topic } from "./Intake";
@@ -163,7 +164,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
       onDrop={(e: DragEvent) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDragging(false); take(Array.from(e.dataTransfer.files)); }}
     >
       <header className="home-head">
-        {folder ? <Crumbs says="all topics" onBack={() => onFolder(null)}><span className="crumb">{folder.name}</span></Crumbs> : <span className="wordmark">Socratic</span>}
+        {folder ? <Crumbs says="all topics" onBack={() => onFolder(null)}><span className="crumb">{folder.name}</span></Crumbs> : <Wordmark />}
         <span className="spacer" />
         {items.length >= SEARCH_FROM && <label className="search"><IconSearch size={16} /><input ref={searchBox} type="search" value={query} placeholder="Find a topic" aria-label="Find a topic" onChange={(e) => setQuery(e.target.value)} /></label>}
         {settings.tools.reviewCards && due > 0 && (

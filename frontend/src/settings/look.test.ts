@@ -13,7 +13,7 @@ describe("the signal", () => {
 describe("cleanLook", () => {
   it("falls back to the default, value by value", () => {
     expect(cleanLook(undefined)).toEqual(DEFAULT_LOOK);
-    expect(cleanLook({ signal: "red; background: url(x)", tone: "loud", corners: "round", black: "yes" })).toEqual({ ...DEFAULT_LOOK, corners: "round" });
+    expect(cleanLook({ signal: "red; background: url(x)", tone: "loud", corners: "square", black: "yes" })).toEqual({ ...DEFAULT_LOOK, corners: "square" });
     expect(cleanLook({ signal: "#ABCDEF" }).signal).toBe("#abcdef");
   });
 
@@ -26,11 +26,11 @@ describe("cleanLook", () => {
 
 describe("ready-made looks", () => {
   it("are recognised, and leave text size and motion alone", () => {
-    expect(activeLook(DEFAULT_LOOK)).toBe("bench");
+    expect(activeLook(DEFAULT_LOOK)).toBe("oat");
     for (const r of READY_LOOKS) {
       expect(activeLook({ ...DEFAULT_LOOK, textSize: "xl", motion: "off", ...r.look })).toBe(r.id);
       expect(Object.keys(r.look)).not.toContain("textSize");
     }
-    expect(activeLook({ ...DEFAULT_LOOK, tone: "warm", contrast: "high" })).toBeNull();
+    expect(activeLook({ ...DEFAULT_LOOK, tone: "cool", contrast: "high" })).toBeNull();
   });
 });

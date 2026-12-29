@@ -82,8 +82,9 @@ export function LiveSlide({ url, spec, direction, moved, onControls, onExplored,
     });
     return () => {
       current = false;
-      slide.current?.destroy();
+      const gone = slide.current;
       slide.current = null;
+      queueMicrotask(() => gone?.destroy()); // after useLeaving has taken its copy, or an empty slide would leave
     };
   }, [url, spec]);
 
