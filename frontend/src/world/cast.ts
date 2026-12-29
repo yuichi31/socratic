@@ -13,7 +13,7 @@ export const YOU = "you";
 export const YOUR_SINK = 0.185; // so much of its height is under the floor
 /** What the app says about one of them. */
 export interface Part {
-  id: string; title: string; tree: boolean;
+  id: string; title: string; tree: boolean; small?: boolean;
   /** How much of it is known, 0 to 1. */
   share: number;
   /** Mistakes that are still open, and those that were put right. */
@@ -41,7 +41,7 @@ export async function makeYou(room: Room, key: string): Promise<Made> {
 }
 
 export async function make(room: Room, key: string, p: Part): Promise<Made> {
-  const { mesh, block, columns, rows } = await workOut({ what: "topic", title: p.title, tree: p.tree });
+  const { mesh, block, columns, rows } = await workOut({ what: "topic", title: p.title, tree: p.tree, small: p.small });
   room.addFigure(key, mesh!);
   room.addBlock(key, block, columns, rows);
   return { block, carving: new Carving(block) };

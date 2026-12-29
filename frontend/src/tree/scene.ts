@@ -1,13 +1,12 @@
-// The tree as a hill that stands there: the camera, taking hold of it, and time. What stands where is in grove.ts, one
-// frame of it in hill.ts, the stones in sculpt/stones.ts, and the names over it are buttons that Stand.tsx keeps in place.
+// The tree as a hill that stands there: the camera, taking hold of it, and time. What stands where is in grove.ts, what it
+// is made of in hill.ts; the room draws it (world/), and the names over it are buttons that Stand.tsx keeps in place.
 
 import type { SkillTreeData, TreeSkill } from "../api";
-import { frameTook } from "../sculpt/marble";
-import { stoneOf } from "../sculpt/paint";
-import { Stones, type Want } from "../sculpt/stones";
 import { lessMotion } from "../ui/motion";
-import { fitted, type Grove, RISE, seen, SOLID, TILT, type View } from "./grove";
-import { type Colours, has, type Name, paintHill } from "./hill";
+import type { Built } from "../world/mason";
+import type { Scene } from "../world/scene";
+import { fitted, type Grove, RISE, seen, TILT, type View } from "./grove";
+import { build, type Colours, coloursOf, has, hill, type Moment, type Name, namesOf } from "./hill";
 
 const LOWEST = 0.14, HIGHEST = 1.2; // above the horizon
 const PX_PER_RAD = 210, FASTEST = 7, WINDS_DOWN = 2.1;
@@ -16,16 +15,10 @@ const SWAY = 0.075, SWAYS_S = 60, SWAY_PACE = 0.4; // it turns a little to and f
 const NEAREST = 3.4, FURTHEST = 0.55; // of the zoom that shows all of it
 const TAP_PX = 5;
 const RISE_S = 0.9, ROW_S = 0.15; // how it comes up, row after row
-const FINE = 2; // pixels of a stone's picture to one of the screen: they are small, and their edges matter
-const LEAST = 0.05; // even a new skill has a first cut
 
 export interface Showing { picked: string | null; asking: string | null; hover: string | null }
 
-const shareOf = (s: TreeSkill) => (s.tier === "solid" ? 1 : s.tier === "new" ? LEAST : Math.max(0.16, Math.min(0.9, s.score / 100)));
-
 export class TreeScene {
-  private readonly ctx: CanvasRenderingContext2D;
-  private readonly stones = new Stones();
   private grove: Grove | null = null;
   private tree: SkillTreeData | null = null;
   private by = new Map<string, TreeSkill>();
@@ -44,7 +37,8 @@ export class TreeScene {
   private drifts = SWAYS_S;
   private frame = 0;
   private last = 0;
-  private colours!: Colours;
+  private colours: Colours = coloursOf();
+  private built: Built | null = null; private builtOf = ""; // and what it was built for
   private held = new Map<number, { x: number; y: number; t: number }>();
   private gone = 0; // pixels moved since the press
   private spread = 0; // between two fingers
@@ -52,20 +46,18 @@ export class TreeScene {
   private readonly theme: MutationObserver;
 
   /** `box` holds the picture and the names over it: it can be taken hold of anywhere. */
-  constructor(private readonly box: HTMLElement, private readonly canvas: HTMLCanvasElement, private readonly hear: { /** `k`: pixels per unit. */ onNames: (names: Name[], k: number) => void; onPick: (id: string | null) => void }) {
-    this.ctx = canvas.getContext("2d")!;
-    this.dress();
+  constructor(private readonly world: Scene, private readonly box: HTMLElement, private readonly hold: HTMLElement, private readonly hear: { /** `k`: pixels per unit. */ onNames: (names: Name[], k: number) => void; onPick: (id: string | null) => void }) {
+    world.nudge = () => this.wake();
     this.watch = new ResizeObserver(([e]) => {
       const first = !this.w; // the tree may be there before its size is known
       this.w = e.contentRect.width;
       this.h = e.contentRect.height;
       this.fit(first);
       if (first) this.fromTheSummit();
-      this.draw();
       this.wake();
     });
-    this.watch.observe(canvas);
-    this.theme = new MutationObserver(() => { this.dress(); this.wake(); });
+    this.watch.observe(hold);
+    this.theme = new MutationObserver(() => { this.colours = coloursOf(); this.builtOf = ""; this.wake(); });
     this.theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-black", "data-tone", "data-contrast", "data-stone", "style"] });
     box.addEventListener("pointerdown", this.down);
     box.addEventListener("pointermove", this.move);
@@ -73,7 +65,7 @@ export class TreeScene {
     box.addEventListener("pointercancel", this.up);
     box.addEventListener("click", this.click, true);
     box.addEventListener("wheel", this.wheel, { passive: false });
-    canvas.addEventListener("keydown", this.key);
+    hold.addEventListener("keydown", this.key);
   }
 
   destroy(): void {
@@ -86,21 +78,17 @@ export class TreeScene {
     this.box.removeEventListener("pointercancel", this.up);
     this.box.removeEventListener("click", this.click, true);
     this.box.removeEventListener("wheel", this.wheel);
-    this.canvas.removeEventListener("keydown", this.key);
+    this.hold.removeEventListener("keydown", this.key);
+    this.world.nudge = () => undefined;
     this.frame = -1;
   }
 
   setTree(tree: SkillTreeData, grove: Grove): void {
-    const first = this.tree === null, still = first || lessMotion(), before = this.by;
+    const first = this.tree === null;
     this.tree = tree;
     this.grove = grove;
     this.by = new Map(tree.skills.map((s) => [s.id, s]));
-    for (const s of tree.skills) {
-      const spot = grove.spots.get(s.id)!, had = tree.skills.filter((x) => has(x)).length / tree.skills.length;
-      this.stones.shape(s.id, spot.goal ? tree.title : s.name, spot.goal, spot.goal ? Math.max(LEAST, had) : shareOf(s), still);
-      if (!still && has(s) && !has(before.get(s.id))) this.stones.spin(s.id); // earned just now
-    }
-    this.stones.keepOnly(new Set(this.by.keys()));
+    this.builtOf = "";
     if (first) {
       const next = tree.next_id && grove.spots.get(tree.next_id);
       if (next && !next.goal) this.view.yaw = this.to.yaw = next.angle * 0.3; // the way on, a little nearer
@@ -213,7 +201,7 @@ export class TreeScene {
     if (!this.held.delete(e.pointerId)) return;
     this.spread = 0;
     if (Math.abs(this.push) < 0.05 || lessMotion()) this.push = 0;
-    if (this.gone < TAP_PX && e.target === this.canvas) { this.push = 0; this.hear.onPick(this.under(e.offsetX, e.offsetY)); }
+    if (this.gone < TAP_PX && e.target === this.hold) { this.push = 0; this.hear.onPick(this.under(e.offsetX, e.offsetY)); }
     this.wake();
   };
   /** Letting go of a name after turning the tree by it is not a press on it. */
@@ -234,7 +222,7 @@ export class TreeScene {
   /** The stone at a place on the screen, the nearest first. */
   under(x: number, y: number): string | null {
     if (!this.grove) return null;
-    const hits = [...this.grove.spots.values()].map((s) => ({ s, at: seen(s, this.view, this.w, this.h) })).filter(({ s, at }) => Math.hypot((x - at.x) * 1.35, y - at.y) < s.size * (s.goal ? SOLID : 1) * at.s);
+    const hits = [...this.grove.spots.values()].map((s) => ({ s, at: seen(s, this.view, this.w, this.h) })).filter(({ s, at }) => Math.hypot((x - at.x) * 1.35, y - at.y) < s.size * at.s);
     return hits.sort((a, b) => a.at.far - b.at.far)[0]?.s.id ?? null;
   }
 
@@ -247,7 +235,6 @@ export class TreeScene {
   private readonly tick = (time: number) => {
     this.frame = 0;
     const dt = Math.min(0.05, this.last ? (time - this.last) / 1000 : 0.016), { view, to } = this;
-    if (this.last && !document.hidden) frameTook(time - this.last);
     this.last = time;
     const near = lessMotion() ? 1 : 1 - Math.exp(-dt * (this.arriving > 0 && !this.touched ? GENTLE + (EASY - GENTLE) * (1 - this.arriving / ARRIVES_S) ** 2 : EASY));
     this.arriving -= dt;
@@ -259,8 +246,7 @@ export class TreeScene {
     if (rising) this.born += dt;
     const know = this.tree ? this.tree.skills.filter(has).length / this.tree.skills.length : 0;
     this.sun += (know - this.sun) * (lessMotion() ? 1 : 1 - Math.exp(-dt * 1.4));
-    const late = this.refresh(dt);
-    this.draw();
+    const late = this.draw(dt);
     if (late || rising || far > 0.0006 || Math.abs(this.push) > 0.01 || Math.abs(know - this.sun) > 0.002 || (this.drifts > 0 && !lessMotion())) this.frame = requestAnimationFrame(this.tick); else this.last = 0;
   };
 
@@ -280,40 +266,14 @@ export class TreeScene {
     return this.show.picked ? 0.5 : 0.24;
   }
 
-  /** What the distance takes away. */
-  private mist(far: number): number {
-    return Math.max(0, Math.min(0.4, far / 1800));
-  }
-
-  private refresh(dt: number): boolean {
-    if (!this.grove || !this.w) return false;
-    const wants: Want[] = [...this.grove.spots.values()].map((s) => {
-      const at = seen(s, this.view, this.w, this.h), skill = this.by.get(s.id)!, dim = this.rests !== null && !this.rests.has(s.id);
-      return { id: s.id, yaw: s.angle * 0.5 - this.view.yaw, tilt: this.view.tilt, px: s.size * this.view.k, gold: s.id === this.here, mist: Math.min(0.86, (s.goal ? 0 : this.mist(at.far)) + (dim ? this.dimmed : 0) + (skill.tier === "new" && !skill.ready && !s.goal ? 0.12 : 0)) };
-    });
-    return this.stones.refresh(wants, dt, FINE);
-  }
-
-  // --- one frame ---
-
-  private dress(): void {
-    const dot = document.createElement("i");
-    document.body.append(dot);
-    const read = (value: string) => { dot.style.color = value; return getComputedStyle(dot).color; };
-    this.colours = {
-      ink: read("var(--ink)"), wood: read("var(--limb)"), signal: read("var(--signal)"), page: read("var(--page)"), wall: read("var(--terrace-dark)"), lit: read("var(--terrace)"), rim: read("var(--terrace-rim)"), desk: read("var(--desk)"), partly: read("var(--partly-fill)"), shadow: read("var(--stone-shadow)"),
-    };
-    dot.remove();
-    this.stones.dress(stoneOf(document.body), stoneOf(document.body, true), this.colours.desk);
-  }
-
-  private draw(): void {
-    const { ctx, canvas, grove, w, h, view } = this, ratio = Math.min(2, window.devicePixelRatio || 1);
-    if (!w || !h) return;
-    if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) { canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); }
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    if (!grove || !this.tree) return;
-    this.hear.onNames(paintHill({ ctx, view, w, h, colours: this.colours, stones: this.stones, by: this.by, rests: this.rests, here: this.here, sun: this.sun, risen: (row) => this.risen(row) }, grove), view.k);
+  private draw(dt: number): boolean {
+    if (!this.grove || !this.tree || !this.w) return false;
+    const { grove, tree, view, by, rests, here } = this, chosen = rests ? [...rests].join(" ") : "";
+    const m: Moment = { tree, view, by, rests, here, colours: this.colours, box: this.hold.getBoundingClientRect(), dimmed: this.dimmed, sun: this.sun, risen: (row) => this.risen(row) };
+    const of = `${here} ${chosen} ${this.risen(grove.terraces.length + 2) < 1 ? this.born : ""}`;
+    if (!this.built || of !== this.builtOf) { this.built = build(m, grove); this.builtOf = of; }
+    const moves = this.world.perform(hill(m, grove, this.built), dt);
+    this.hear.onNames(namesOf(m, grove), view.k);
+    return moves;
   }
 }

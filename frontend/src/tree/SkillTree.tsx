@@ -15,6 +15,7 @@ import { Crumbs } from "../ui/Crumbs";
 import { StatusBar, useKeys } from "../ui/StatusBar";
 import { Drawing, skillsHad } from "./Drawing";
 import { Stand } from "./Stand";
+import { useView, useWorld } from "../world/World";
 import { has, lessons, NameIt, SkillActions, SkillPanel, type Arrival, type SkillAct } from "./SkillPanel";
 import { Practice, SkillTest } from "./SkillTest";
 
@@ -130,11 +131,12 @@ export function SkillTree({ treeId, at, health, onLeave, onLook, onOpen, onStart
   };
   const busy = panel.kind === "place" || panel.kind === "test" || panel.kind === "practise";
   const folder = folders.find((f) => f.items.includes(treeId));
-  const Shown = useSettings().settings.tree.view === "3d" ? Stand : Drawing;
+  const world = useWorld(), standing = useSettings().settings.tree.view === "3d" && world !== null, Shown = standing ? Stand : Drawing;
+  useView({ kind: standing ? "place" : "none" });
   const practice = canAsk && tree !== null && skillsHad(tree) > 0;
   useKeys(busy || dialog ? {} : { p: () => practice && act.practise(), n: () => canAsk && setDialog("new"), m: () => onMap() });
   return (
-    <div className="map-screen tree-screen">
+    <div className={standing ? "map-screen tree-screen hall" : "map-screen tree-screen"}>
       <header className="study-head">
         <Crumbs says="your topics" onBack={onLeave}><h1 className="crumb">
           {others.length === 0 ? tree?.title ?? "" : (

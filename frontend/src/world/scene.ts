@@ -4,13 +4,18 @@
 
 import { lessMotion } from "../ui/motion";
 import { make, type Made, makeYou, marble, type Part, seams, WHITE, YOU, YOUR_SINK } from "./cast";
-import { placed, through, unit, type V3 } from "./gl";
+import { Dust } from "./dust";
+import { type Mat4, placed, through, unit, type V3 } from "./gl";
+import type { Built } from "./mason";
 import { type Camera, type Colours, direction, inverse, Room, type Seam, type Standing } from "./room";
 
 /** Where on the page (in pixels) something stands: its foot is in the middle of the lower edge. */
 export interface Spot { id: string; box: DOMRect }
 /** From where the room is seen. */
-export type View = { kind: "hall" } | { kind: "close"; id: string } | { kind: "none" };
+export type View = { kind: "hall" } | { kind: "close"; id: string } | { kind: "place" } | { kind: "none" };
+/** Somewhere else to be: a hill of skills, a garden of topics. Whoever lays it out says where everything is, frame by frame. */
+export interface Thing { part: Part; /** Its foot. */ at: V3; size: number; yaw: number; haze: number; /** Light in its cracks, 0 to 1. */ glow: number; rise: number }
+export interface Place { things: readonly Thing[]; built: { mesh: Built; model: Mat4 } | null; camera: Camera; disc: { at: V3; size: number } | null; ground: number; /** Middle and half width of all of it. */ stage: readonly [V3, number] }
 export interface Look { colours: Colours; tint: readonly V3[] }
 
 const FOV = 0.42;
@@ -19,10 +24,8 @@ const YOUR_Z = -4; // how far back the bust stands; the page says where the othe
 const EASE = 2.1, EASE_BOX = 9; // per second: the camera, and things following the page
 const RISE_S = 1.5, FIRST_S = 2.4;
 const SHARP = 1.75, COARSE = 0.6, SLOW_MS = 25, LOOKS_AT = 24; // pixels to a pixel of the page: at most, at least, and when it is given up
-const SPECKS = 46, DUST_MAX = 420;
 
-interface Statue { part: Part; /** What the room knows it by. */ key: string; made: Made | null; x: number; z: number; y: number; size: number; yaw: number; turn: number; to: { x: number; z: number; size: number } | null; rise: number; ghost: number; seams: Seam[]; asked: boolean; over: boolean }
-interface Speck { at: [number, number, number]; v: [number, number, number]; age: number; life: number; size: number; chip: boolean }
+interface Statue { part: Part; /** What the room knows it by. */ key: string; made: Made | null; x: number; z: number; /** How high what it stands on is. */ y: number; size: number; yaw: number; turn: number; to: { x: number; z: number; size: number } | null; rise: number; ghost: number; seams: Seam[]; asked: boolean; over: boolean }
 
 export class Scene {
   private readonly room: Room;
@@ -36,12 +39,14 @@ export class Scene {
   private ratio: number; private w = 1; private h = 1;
   private frame = 0; private last = 0; private quietSince = 0; private slow = 0; private seen = 0;
   private making: Promise<void> = Promise.resolve();
-  private specks: Speck[] = []; private readonly dust = new Float32Array(DUST_MAX * 6);
+  private readonly dust = new Dust();
   private dim = 0; private count = 0;
   private shaken = 0;
   /** Set while the app opens: the bust comes out of the raw block. */
   private debut = false;
   onStrike: (hard: number) => void = () => undefined;
+  /** While the camera is somewhere else, whoever lays that out draws the next picture. */
+  nudge: () => void = () => undefined;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.room = new Room(canvas);
@@ -65,6 +70,11 @@ export class Scene {
   /** Who there is. One that is new is made when it is needed. */
   cast(parts: readonly Part[], opening = false): void {
     const ids = new Set(parts.map((p) => p.id));
+    this.know(parts, opening);
+    for (const [id, s] of this.statues) if (!ids.has(id)) { this.statues.delete(id); this.room.drop(s.key); }
+    this.wake();
+  }
+  private know(parts: readonly Part[], opening = false): void {
     for (const p of parts) {
       const s = this.statues.get(p.id);
       if (!s) { this.statues.set(p.id, { part: p, key: `${p.id}#${++this.count}`, made: null, x: 0, y: 0, z: p.id === YOU ? YOUR_Z : 1.6, size: 1, yaw: p.id === YOU ? -0.35 : 0.35, turn: 0, to: null, rise: 0, ghost: 0, seams: seams(p), asked: false, over: false }); if (p.id === YOU) this.debut = opening; continue; }
@@ -73,13 +83,12 @@ export class Scene {
       s.seams = seams(p);
       if (was.share !== p.share && s.made) this.strike(p.id, p.share, 0);
     }
-    for (const [id, s] of this.statues) if (!ids.has(id)) { this.statues.delete(id); this.room.drop(s.key); }
-    this.wake();
   }
   /** One of them, as it is now. */
   meet(part: Omit<Part, "color"> & { color?: number | null }): void {
     const s = this.statues.get(part.id), p: Part = { ...part, color: part.color ?? s?.part.color ?? null };
-    this.cast([...[...this.statues.values()].map((x) => x.part).filter((x) => x.id !== p.id), p]);
+    this.know([p]);
+    this.wake();
   }
   /** The same one goes by another name: what was being made has become a lesson. */
   become(from: string, to: string): void {
@@ -93,7 +102,10 @@ export class Scene {
   }
   /** How to find out what stands where on the page. */
   stands(read: () => Spot[]): void { this.spots = read; this.wake(); }
-  go(view: View): void { this.view = view; this.quietSince = performance.now(); this.wake(); }
+  go(view: View): void {
+    if (this.view.kind === "place" && view.kind !== "place") for (const [id, s] of this.statues) if (id !== YOU) Object.assign(s, { x: 0, y: 0, z: 1.6, rise: 0, ghost: 0 }); // they come up again where they stand
+    this.view = view; this.quietSince = performance.now(); this.wake();
+  }
   over(id: string | null): void { for (const [key, s] of this.statues) s.over = key === id; this.wake(); }
   behind(much: number): void { this.dim = much; this.wake(); }
   promise(id: string, much: number): void { this.statues.get(id)?.made?.carving.promise(much); this.wake(); }
@@ -110,10 +122,11 @@ export class Scene {
   // --- time ---
 
   readonly wake = (): void => { this.quietSince = performance.now(); if (!this.frame) this.frame = requestAnimationFrame(this.step); };
-  private readonly onPointer = (e: PointerEvent): void => { this.pointer = { x: (e.clientX / innerWidth) * 2 - 1, y: (e.clientY / innerHeight) * 2 - 1 }; if (this.view.kind !== "none") this.wake(); };
+  private readonly onPointer = (e: PointerEvent): void => { this.pointer = { x: (e.clientX / innerWidth) * 2 - 1, y: (e.clientY / innerHeight) * 2 - 1 }; if (this.view.kind !== "none" && this.view.kind !== "place") this.wake(); };
 
   private readonly step = (now: number): void => {
     this.frame = 0;
+    if (this.view.kind === "place") { this.last = 0; this.nudge(); return; }
     if (this.view.kind === "none") this.canvas.style.opacity = "0";
     if (document.hidden || !this.look || this.view.kind === "none") { this.last = 0; return; }
     const calm = lessMotion(), passed = this.last ? now - this.last : 16, dt = calm ? 9 : Math.min(0.05, passed / 1000);
@@ -176,7 +189,8 @@ export class Scene {
       if (s.made.carving.step(calm ? 0.05 : dt)) moving = true;
     }
     this.shaken = Math.max(0, this.shaken - dt * 2.6);
-    return this.drift(dt, calm) || moving;
+    if (calm) this.dust.clear();
+    return this.dust.step(dt) || moving;
   }
 
   /** The place on the floor behind the foot of a box, and the size that fills it. The bust stands where it stands, only as high as its box. */
@@ -216,41 +230,41 @@ export class Scene {
     });
   }
 
-  // --- dust ---
-
   private puff(s: Statue, from: readonly V3[]): void {
-    const c = Math.cos(s.yaw + s.turn), sn = Math.sin(s.yaw + s.turn), sink = this.sunk(s);
-    for (const p of from) for (let i = 0; i < 26 && this.specks.length < DUST_MAX - SPECKS; i++) {
-      const r = () => Math.random() - 0.5, chip = i % 3 === 0, at: Speck["at"] = [s.x + (p[0] * c + p[2] * sn) * s.size + r() * 0.2 * s.size, sink + (p[1] + 1) * s.size + r() * 0.2 * s.size, s.z + (p[2] * c - p[0] * sn) * s.size + 0.3 * s.size];
-      this.specks.push({ at, v: [r() * 1.6 * s.size, (0.3 + Math.random()) * 0.9 * s.size, (0.4 + Math.random()) * s.size], age: 0, life: chip ? 1.1 + Math.random() * 0.6 : 1.2 + Math.random() * 1.6, size: s.size * (chip ? 0.02 + Math.random() * 0.03 : 0.12 + Math.random() * 0.22), chip });
-    }
-  }
-  private drift(dt: number, calm: boolean): boolean {
-    if (calm) { this.specks = []; return false; }
-    for (const p of this.specks) {
-      p.age += dt;
-      p.v[1] -= (p.chip ? 4.2 : 0.25) * dt;
-      const drag = Math.exp(-dt * (p.chip ? 0.4 : 1.9));
-      for (let k = 0; k < 3; k++) { p.v[k] *= k === 1 && p.chip ? 1 : drag; p.at[k] += p.v[k] * dt; }
-      if (p.at[1] < 0.01) { p.at[1] = 0.01; p.v = [p.v[0] * 0.3, -p.v[1] * 0.25, p.v[2] * 0.3]; }
-    }
-    this.specks = this.specks.filter((p) => p.age < p.life);
-    return this.specks.length > 0;
-  }
-  private specksNow(time: number): number {
-    let n = 0;
-    const put = (at: readonly number[], size: number, clear: number, chip: number) => { if (n < DUST_MAX) this.dust.set([...at, size, clear, chip], n++ * 6); };
-    for (const p of this.specks) { const t = p.age / p.life; put(p.at, p.size * (p.chip ? 1 : 1 + t * 2.2) * 2.4, (p.chip ? Math.min(1, (1 - t) * 4) : 0.22 * (1 - t) * Math.min(1, t * 10)), p.chip ? 1 : 0); }
-    if (!lessMotion()) for (let i = 0; i < SPECKS; i++) { // what floats in the light
-      const r = (k: number) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); }, [ex, , ez] = this.camera.eye;
-      put([ex + (r(1) - 0.5) * 9 + Math.sin(time * 0.12 + i) * 0.5, 0.2 + ((r(2) * 4 + time * 0.03 * (0.4 + r(3))) % 4), ez - 5 - r(4) * 7], 0.02 + r(5) * 0.025, 0.3 + 0.3 * Math.sin(time * 0.6 + i * 2.1), 0);
-    }
-    return n;
+    const c = Math.cos(s.yaw + s.turn), sn = Math.sin(s.yaw + s.turn), y = this.sunk(s);
+    this.dust.puff(from.map((p): V3 => [s.x + (p[0] * c + p[2] * sn) * s.size, y + (p[1] + 1) * s.size, s.z + (p[2] * c - p[0] * sn) * s.size]), s.size);
   }
 
   private sunk(s: Statue): number {
     const up = 1 - (1 - s.rise) ** 3;
-    return (s.part.id === YOU ? -2 * s.size * YOUR_SINK : 0) - (1 - up) * 2 * s.size;
+    return s.y + (s.part.id === YOU ? -2 * s.size * YOUR_SINK : 0) - (1 - up) * 2 * s.size;
+  }
+
+  /** One picture of a place. True as long as something in it still moves by itself. */
+  perform(place: Place, dt: number): boolean {
+    if (!this.look || document.hidden) return false;
+    const calm = lessMotion(), standing: Standing[] = [];
+    let moving = false;
+    this.know(place.things.map((t) => t.part));
+    this.canvas.style.opacity = "";
+    this.pace(dt * 1000, calm);
+    this.fit();
+    for (const t of place.things) {
+      const s = this.statues.get(t.part.id)!;
+      if (!s.asked) { s.asked = true; this.build(s); }
+      Object.assign(s, { x: t.at[0], y: t.at[1], z: t.at[2], size: t.size, yaw: t.yaw });
+      if (!s.made) continue;
+      if (s.rise < 1) { s.rise = Math.min(1, s.rise + (calm ? 1 : dt / RISE_S)); moving = true; }
+      s.made.carving.promise(t.glow);
+      if (s.made.carving.step(calm ? 1 : dt)) moving = true;
+      if (Math.min(s.rise, t.rise) <= 0) continue;
+      const up = 1 - (1 - Math.min(s.rise, t.rise)) ** 3, y = t.at[1] - (1 - up) * 2 * t.size;
+      standing.push({ figure: s.key, block: s.key, carving: s.made.carving, model: placed([t.at[0], y + t.size, t.at[2]], t.size, t.yaw), size: t.size, seams: s.seams, ghost: t.haze, foot: [t.at[0], t.at[2], t.size * 0.75, t.at[1] - place.ground < 0.02 ? 0.6 * up : 0], polished: false, hewn: true, tint: marble(s.part.color) });
+    }
+    if (calm) this.dust.clear();
+    const specks = this.dust.step(dt), { eye } = place.camera, to = place.disc ? direction(eye, place.disc.at) : this.sun.at;
+    this.room.draw({ camera: place.camera, standing, toSun: to, sunSize: 0.001, ground: place.ground, shine: this.look.colours.night ? 0.6 : 0.3, dim: 0, dust: this.dust.data, specks: this.dust.fill(0, eye, false), stage: place.stage, built: place.built, disc: place.disc }, this.look.colours);
+    return moving || specks;
   }
 
   private paint(time: number): void {
@@ -261,6 +275,6 @@ export class Scene {
       standing.push({ figure: s.key, block: s.key, carving: s.made.carving, model: placed([s.x, y + s.size, s.z], s.size, yaw), size: s.size, seams: s.seams, ghost: s.ghost, foot: [s.x, s.z, s.size * 0.75, 0.6 * s.rise * (1 - s.ghost)], polished: false, hewn: !mine, tint: mine ? WHITE : marble(s.part.color) });
     }
     const c = this.camera, camera: Camera = shiver ? { ...c, shift: [c.shift[0] + Math.sin(time * 71) * shiver, c.shift[1] + Math.cos(time * 83) * shiver] } : c, close = this.view.kind === "close" ? this.statues.get(this.view.id) : null;
-    this.room.draw({ camera, standing, toSun: this.sun.at, sunSize: this.sun.size, ground: 0, shine: this.look!.colours.night ? 0.75 : 0.32, dim: this.dim, dust: this.dust, specks: this.specksNow(time), stage: close ? [[close.x, close.size, close.z], close.size * 3.2] : [[0, 1.5, -1], 7.5] }, this.look!.colours);
+    this.room.draw({ camera, standing, toSun: this.sun.at, sunSize: this.sun.size, ground: 0, shine: this.look!.colours.night ? 0.75 : 0.32, dim: this.dim, dust: this.dust.data, specks: this.dust.fill(time, camera.eye, !lessMotion()), stage: close ? [[close.x, close.size, close.z], close.size * 3.2] : [[0, 1.5, -1], 7.5] }, this.look!.colours);
   }
 }

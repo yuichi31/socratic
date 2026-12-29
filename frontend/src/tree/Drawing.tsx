@@ -1,6 +1,7 @@
 // The tree itself. A wire is drawn once both of its ends are yours, a cell fills with how well you know a skill, and the
 // goal lights up when you get there. Timing: styles/tree.css.
 
+import { useWorld } from "../world/World";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { SkillTreeData, TreeSkill } from "../api";
 import { TIER } from "../ui/Dot";
@@ -109,10 +110,10 @@ function Limb({ branch: b, from, to, dim }: { branch: Branch; from?: TreeSkill; 
 
 /** How to look at it: the same for the flat tree and the standing one (Stand.tsx). */
 export function TreeTools({ onZoom, onAll }: { onZoom: (by: number) => void; onAll: () => void }) {
-  const { settings: { tree }, update } = useSettings();
+  const { settings: { tree }, update } = useSettings(), world = useWorld();
   return (
     <div className="map-tools">
-      <Choice label="View" value={tree.view} onChange={(view) => update({ tree: { view } })} options={[{ id: "2d", label: "2D", title: "A flat drawing" }, { id: "3d", label: "3D", title: "Stones you can walk round" }]} />
+      {world && <Choice label="View" value={tree.view} onChange={(view) => update({ tree: { view } })} options={[{ id: "2d", label: "2D", title: "A flat drawing" }, { id: "3d", label: "3D", title: "Stones you can walk round" }]} />}
       <button type="button" className="icon-btn" aria-label="Closer" onClick={() => onZoom(1.35)}>+</button>
       <button type="button" className="icon-btn" aria-label="Further away" onClick={() => onZoom(1 / 1.35)}>−</button>
       <button type="button" className="link" onClick={onAll}>All</button>

@@ -58,13 +58,13 @@ export class Carving {
   promise(much: number): void { this.hint = much; }
 
   step(dt: number): boolean {
-    const n = this.n, was = this.freed;
+    const n = this.n, was = this.freed, glowed = this.hinted;
     this.freed += (this.count / n - this.freed) * (1 - Math.exp(-dt * 2.2));
     if (Math.abs(this.count / n - this.freed) < 0.0005) this.freed = this.count / n;
     this.hinted += (this.hint - this.hinted) * (1 - Math.exp(-dt * 7));
     if (Math.abs(this.hint - this.hinted) < 0.002) this.hinted = this.hint;
     this.flash = Math.max(0, this.flash - dt * 0.9);
-    let moving = this.loose.length > 0 || this.freed !== was || this.hinted !== this.hint || this.flash > 0;
+    let moving = this.loose.length > 0 || this.freed !== was || this.hinted !== glowed || this.flash > 0;
     for (const l of this.loose) this.fall(l, dt);
     this.loose = this.loose.filter((l) => l.rest < l.lies + SINKS_S);
     if (moving || this.lit) {

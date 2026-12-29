@@ -1,7 +1,7 @@
 // What the graphics card does: the room (sky, sun and floor in one), the figures (marble by day, obsidian by night), the
 // raw stone round them, and dust. Colours are linear inside and leave through `out_`. room.ts says what is drawn when.
 
-export const SEAMS = 4, FEET = 12;
+export const SEAMS = 4, FEET = 12, STANDS = 48;
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -242,6 +242,53 @@ void main() {
   c += signal * rim_.z * 0.22 * smoothstep(0.3, 1.0, rim_.x);
   float away = 1.0 - exp(-max(0.0, distance(eye, world_) - 6.0) * mix(0.016, 0.02, night));
   color = vec4(out_(mix(c, haze, max(away, ghost))), 1.0);
+}`;
+
+/** What was built: terraces, plinths, lines let into them, small blocks (mason.ts). */
+export const BUILT_V = `${HEAD}
+layout(location = 0) in vec3 place;
+layout(location = 1) in vec3 faces_;
+layout(location = 2) in vec3 colour;
+layout(location = 3) in vec2 more; // what it is made of, and how much the haze takes
+out vec3 world_, normal_;
+out vec3 colour_;
+out vec2 more_;
+void main() {
+  vec4 w = model * vec4(place, 1.0);
+  world_ = w.xyz;
+  normal_ = mat3(model) * faces_;
+  colour_ = colour;
+  more_ = more;
+  gl_Position = view * w;
+}`;
+export const BUILT_F = `${HEAD}${LIGHT}
+uniform vec4 stands[${STANDS}]; // what stands on it: where, how wide
+in vec3 world_, normal_, colour_;
+in vec2 more_;
+out vec4 color;
+void main() {
+  if (world_.y < ground - 0.001) discard;
+  vec3 v = normalize(eye - world_), n = normalize(normal_);
+  float seen = clamp(dot(n, v), 0.0, 1.0), away = 1.0 - exp(-max(0.0, distance(eye, world_) - 6.0) * mix(0.016, 0.02, night));
+  if (more_.x > 1.5) { color = vec4(out_(colour_), 1.0); return; } // it shines
+  vec4 soft = texture(grain, world_ * 0.5 + 0.2), fine = texture(grain, world_ * 2.7);
+  float light = shadowAt(world_ + n * 0.02, 3.4), facing = max(0.0, dot(n, toLamp)), under = 1.0;
+  if (n.y > 0.5) for (int i = 0; i < ${STANDS}; i++) { if (stands[i].w <= 0.0) continue; vec3 o = world_ - stands[i].xyz; if (abs(o.y) < 0.05) { o /= stands[i].w; under *= 1.0 - 0.62 * exp(-dot(o.xz, o.xz) * 1.9); } }
+  vec3 c;
+  if (more_.x > 0.5) {
+    vec3 r = reflect(-v, normalize(n + (fine.xyz - 0.5) * 0.5));
+    c = colour_ * (0.34 + 0.9 * room(r, 0.4) + 0.7 * facing * light) * under + colour_ * 0.25 * night;
+  } else {
+    n = normalize(n - (fine.xyz - 0.5) * mix(0.1, 0.05, glass));
+    float vein = smoothstep(0.07, 0.0, abs(sin(dot(world_, vec3(1.3, 0.8, 1.1)) + soft.a * 7.0 + fine.a))) * smoothstep(0.45, 0.65, texture(grain, world_ * 0.21).a);
+    vec3 body = colour_ * mix(0.95, 1.04, fine.a) * (1.0 - vein * 0.16);
+    vec3 around = mix(haze * vec3(0.8, 0.7, 0.56), vec3(0.9, 0.95, 1.0) * 0.95, n.y * 0.5 + 0.5);
+    c = body * (facing * light * vec3(1.32, 1.19, 1.0) * mix(1.0, 0.8, night) + around * vec3(1.03, 1.0, 0.94) * mix(0.42, 0.5, night)) * under;
+    float edge = pow(1.0 - seen, 4.0);
+    c += room(reflect(-v, n), 0.45) * mix(0.02 + 0.12 * edge, 0.05 + 0.5 * edge, glass) * under;
+    c += signal * edge * max(0.0, dot(reflect(-v, n), toSun)) * 0.4;
+  }
+  color = vec4(out_(mix(held(c * mix(0.92, 1.0, night)), haze, max(away * 0.7, more_.y))), 1.0);
 }`;
 
 /** Only how far away: for shadows, and for how thick the glass is. */

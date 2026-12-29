@@ -15,11 +15,12 @@ export interface Mesh {
 }
 
 export const WIDE = 0.7; // everything fits in there, to either side of the axis
-const NX = 60, NY = 88, STEP = (2 * WIDE) / NX, LOW = -(NY * STEP) / 2;
 const BLOCK = 6; // cells that are skipped at once when the skin is far
 const TAU = 2 * Math.PI;
 
-export function skin(d: Distance): Mesh {
+/** `fine`: cells from side to side. */
+export function skin(d: Distance, fine = 60): Mesh {
+  const NX = fine, NY = Math.round(fine * 1.467), STEP = (2 * WIDE) / NX, LOW = -(NY * STEP) / 2;
   const W = NX + 1, H = NY + 1, value = new Float32Array(W * H * W).fill(1), id = (i: number, j: number, k: number) => (k * H + j) * W + i;
   const X = (i: number) => -WIDE + i * STEP, Y = (j: number) => LOW + j * STEP;
   for (let k = 0; k < W; k += BLOCK) for (let j = 0; j < H; j += BLOCK) for (let i = 0; i < W; i += BLOCK) {

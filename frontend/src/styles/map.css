@@ -1,11 +1,13 @@
 /* The knowledge map */
 .map-screen { height: 100dvh; display: flex; flex-direction: column; background: var(--desk); }
+.map-screen.hall { background: none; }
+.map-hold:active { cursor: grabbing; }
 .map-screen > main { flex: 1; min-height: 0; display: flex; padding: 0 var(--gap) var(--foot); }
 .map-empty { margin: auto; padding: 2rem; max-width: 30rem; text-align: center; font-size: 1.0625rem; color: var(--ink-2); }
 .map-chart { position: relative; flex: 1; min-width: 0; }
-.map-chart > svg, .map-chart > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; user-select: none; }
-.map-chart > canvas, .map-chart > svg { border-radius: var(--r-sheet); outline-offset: -3px; }
-.map-chart > canvas:focus:not(:focus-visible) { outline: none; }
+.map-chart > svg, .map-chart > canvas, .map-hold { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; user-select: none; }
+.map-chart > canvas, .map-chart > svg, .map-hold { border-radius: var(--r-sheet); outline-offset: -3px; }
+.map-chart > :is(canvas, .map-hold):focus:not(:focus-visible) { outline: none; }
 .map-chart > svg:active { cursor: grabbing; }
 .map-tools { position: absolute; left: 0; bottom: 0; display: flex; align-items: center; gap: 0; padding: 0.25rem; max-width: 100%; border-radius: var(--r-surface); background: var(--page); box-shadow: 0 0 0 1px var(--edge), var(--lift); }
 .map-tools > .icon-btn { font-size: 1.125rem; width: 2.25rem; height: 2.25rem; } .map-tools > .btn, .map-tools > .link { min-height: 2.25rem; padding: 0 0.75rem; border-radius: var(--r-control); background: none; font-weight: 500; text-decoration: none; transition: background var(--t-small) var(--ease), color var(--t-small) var(--ease); }

@@ -17,8 +17,7 @@ export const TILT = 0.44; // how far above the horizon you look from, to begin w
 export const RISE = 86; // from one terrace to the next
 const TREAD = 116, NARROW = 78, ALL_TREADS = 600; // how deep they are: less when there are many
 const SUMMIT = 116;
-const GOAL = 158;
-export const SOLID = 0.66; // how much of its height one of Plato's solids takes
+const GOAL = 112;
 const FAN = 3; // how much of the way round is used, in radians: from the front all of it can be seen
 const WIDEST_GAP = 1.05;
 const TRIES = 60; // places for a row to stand
@@ -50,10 +49,10 @@ export function stand(skills: readonly TreeSkill[], flat: Grown): Grove {
     for (const s of best) spots.set(s.id, s);
   });
   const summit = rows.length;
-  spots.set(goal.id, { id: goal.id, row: summit, angle: 0, x: 0, y: 0, z: terraces[summit].z + GOAL * SOLID + 6, size: GOAL, goal: true });
+  spots.set(goal.id, { id: goal.id, row: summit, angle: 0, x: 0, y: 0, z: terraces[summit].z + GOAL, size: GOAL, goal: true });
 
   const limbs = flat.branches.filter((b) => b.from !== null).map((b): Limb => ({ id: b.id, from: b.from, to: b.to, width: b.width, trail: trailOf(spots.get(b.from!)!, spots.get(b.to)!, terraces) }));
-  return { spots, limbs, terraces, radius: terraces[0].radius, ground: -RISE * 0.4, top: terraces[summit].z + 2 * GOAL * SOLID + 6 };
+  return { spots, limbs, terraces, radius: terraces[0].radius, ground: -RISE * 0.4, top: terraces[summit].z + 2 * GOAL };
 }
 
 /** How much two of them and their names are in each other's way, seen from where you come, 0 to 1. */
@@ -80,7 +79,7 @@ function trailOf(a: Spot, b: Spot, terraces: readonly Terrace[]): Stretch[] {
 /** From where it is looked at. */
 export interface View { yaw: number; /** Above the horizon, in radians. */ tilt: number; /** Pixels per unit. */ k: number; /** What height is in the middle of the screen, and how far the middle is moved aside. */ z: number; x: number }
 export interface Seen { x: number; y: number; /** Pixels per unit there. */ s: number; /** Behind the middle; negative is nearer. */ far: number }
-const EYE = 2400; // how far away you stand
+export const EYE = 2400; // how far away you stand
 
 export function seen(p: P3, v: View, w: number, h: number): Seen {
   const right = p.x * Math.cos(v.yaw) - p.y * Math.sin(v.yaw), close = p.x * Math.sin(v.yaw) + p.y * Math.cos(v.yaw), up = p.z - v.z;

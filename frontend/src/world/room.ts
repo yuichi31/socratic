@@ -4,15 +4,16 @@
 import type { Block } from "./block";
 import { PER_CORNER } from "./block";
 import { type Carving, ROWS } from "./carving";
-import { box, dot, lookAt, type Mat4, perspective, plate, type Plate, Program, sub, times, unit, type V3 } from "./gl";
-import { BLOCK_F, BLOCK_V, DEPTH_F, DUST_F, DUST_V, FEET, FIGURE_F, FIGURE_V, ROOM_F, ROOM_V, SEAMS } from "./shaders";
+import { box, dot, lookAt, type Mat4, perspective, placed, plate, type Plate, Program, sub, times, unit, type V3 } from "./gl";
+import { BLOCK_F, BLOCK_V, BUILT_F, BUILT_V, DEPTH_F, DUST_F, DUST_V, FEET, FIGURE_F, FIGURE_V, ROOM_F, ROOM_V, SEAMS, STANDS } from "./shaders";
+import { LIGHT, PER_CORNER_BUILT, type Built } from "./mason";
 import type { Mesh } from "./surface";
 
 export interface Colours { air: V3; haze: V3; signal: V3; lit: V3; unlit: V3; night: boolean; glass: boolean }
 export interface Camera { eye: V3; at: V3; fov: number; /** Where on the screen that comes to lie, -1 to 1. */ shift: readonly [number, number] }
 export interface Seam { plane: V3; off: number; spot: V3; gold: boolean }
 export interface Standing { figure: string; block: string | null; carving: Carving | null; model: Mat4; size: number; seams: readonly Seam[]; /** 0 there, 1 lost in the haze. */ ghost: number; foot: readonly [x: number, z: number, wide: number, dark: number]; polished: boolean; hewn: boolean; tint: V3 }
-export interface Frame { camera: Camera; standing: readonly Standing[]; toSun: V3; sunSize: number; ground: number; shine: number; /** The room behind something to read, 0 to 1. */ dim: number; dust: Float32Array; specks: number; /** Middle and half width of where shadows fall. */ stage: readonly [V3, number] }
+export interface Frame { camera: Camera; standing: readonly Standing[]; toSun: V3; sunSize: number; ground: number; shine: number; /** The room behind something to read, 0 to 1. */ dim: number; dust: Float32Array; specks: number; /** Middle and half width of where shadows fall. */ stage: readonly [V3, number]; /** What was built there, and how far it is turned. */ built?: { mesh: Built; model: Mat4 } | null; /** The sun as a disc that stands on the ground, where the sky is out of sight. */ disc?: { at: V3; size: number } | null }
 
 interface Made { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number; kind: number; relief: WebGLTexture | null; reach: number }
 interface MadeBlock { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number; when: WebGLTexture; pieces: WebGLTexture; n: number }
@@ -21,13 +22,15 @@ const TO_LAMP = unit([-0.62, 0.66, 0.6]);
 
 export class Room {
   private readonly gl: WebGL2RenderingContext;
-  private readonly programs: { room: Program; figure: Program; block: Program; figureDepth: Program; blockDepth: Program; dust: Program };
+  private readonly programs: { room: Program; figure: Program; block: Program; figureDepth: Program; blockDepth: Program; builtDepth: Program; built: Program; dust: Program };
   private readonly figures = new Map<string, Made>(); private readonly blocks = new Map<string, MadeBlock>();
   private readonly shadow: Plate; private mirror: Plate | null = null; private backs: Plate | null = null;
   private readonly grain: WebGLTexture; private readonly blank: WebGLTexture; private readonly none: WebGLTexture;
   private readonly specks: WebGLBuffer; private readonly dustArray: WebGLVertexArrayObject; private readonly empty: WebGLVertexArrayObject;
   private readonly floats: boolean;
   private w = 1; private h = 1;
+  private building: { array: WebGLVertexArrayObject; corners: WebGLBuffer; order: WebGLBuffer; count: number; version: number } | null = null;
+  private readonly round: { array: WebGLVertexArrayObject; count: number };
 
   constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance", failIfMajorPerformanceCaveat: true });
@@ -35,7 +38,7 @@ export class Room {
     this.gl = gl;
     this.floats = Boolean(gl.getExtension("EXT_color_buffer_float") ?? gl.getExtension("EXT_color_buffer_half_float"));
     const p = (v: string, f: string) => new Program(gl, v, f);
-    this.programs = { room: p(ROOM_V, ROOM_F), figure: p(FIGURE_V, FIGURE_F), block: p(BLOCK_V, BLOCK_F), figureDepth: p(FIGURE_V, DEPTH_F), blockDepth: p(BLOCK_V, DEPTH_F), dust: p(DUST_V, DUST_F) };
+    this.programs = { room: p(ROOM_V, ROOM_F), figure: p(FIGURE_V, FIGURE_F), block: p(BLOCK_V, BLOCK_F), figureDepth: p(FIGURE_V, DEPTH_F), blockDepth: p(BLOCK_V, DEPTH_F), built: p(BUILT_V, BUILT_F), builtDepth: p(BUILT_V, DEPTH_F), dust: p(DUST_V, DUST_F) };
     this.shadow = plate(gl, SHADOW, SHADOW, "shadow");
     this.grain = this.noise();
     const flat = (px: number[]) => { const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(px)); return t; };
@@ -49,6 +52,7 @@ export class Room {
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 24, 0);
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 16);
     gl.bindVertexArray(null);
+    this.round = this.disc();
   }
 
   /** Soft noise that repeats, and the direction it rises in: one look at it bends the light and colours the stone. */
@@ -79,6 +83,33 @@ export class Room {
     return t;
   }
 
+  /** A flat round thing, one across to every side, facing the front. */
+  private disc(): { array: WebGLVertexArrayObject; count: number } {
+    const { gl } = this, n = 128, corners = new Float32Array((n + 2) * PER_CORNER_BUILT), faces = new Uint32Array(n * 3);
+    for (let i = 0; i <= n + 1; i++) { const a = ((i - 1) / n) * 2 * Math.PI, r = i ? 1 : 0; corners.set([r * Math.cos(a), r * Math.sin(a), 0, 0, 0, 1, 1, 1, 1, LIGHT, 0], i * PER_CORNER_BUILT); }
+    for (let i = 0; i < n; i++) faces.set([0, i + 1, i + 2], i * 3);
+    const array = gl.createVertexArray()!;
+    gl.bindVertexArray(array);
+    this.buffer(gl.ARRAY_BUFFER, corners); this.layBuilt(); this.buffer(gl.ELEMENT_ARRAY_BUFFER, faces);
+    gl.bindVertexArray(null);
+    return { array, count: n * 3 };
+  }
+  private layBuilt(): void {
+    const { gl } = this;
+    [[3, 0], [3, 3], [3, 6], [2, 9]].forEach(([size, from], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, PER_CORNER_BUILT * 4, from * 4); });
+  }
+  /** Takes over what was built, when it changed. */
+  private take(mesh: Built): NonNullable<Room["building"]> {
+    const { gl } = this, had = this.building;
+    if (had?.version === mesh.version) return had;
+    const b = had ?? { array: gl.createVertexArray()!, corners: gl.createBuffer()!, order: gl.createBuffer()!, count: 0, version: -1 };
+    gl.bindVertexArray(b.array);
+    gl.bindBuffer(gl.ARRAY_BUFFER, b.corners); gl.bufferData(gl.ARRAY_BUFFER, mesh.corners, gl.DYNAMIC_DRAW);
+    if (!had) this.layBuilt();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.order); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.faces, gl.DYNAMIC_DRAW);
+    gl.bindVertexArray(null);
+    return (this.building = { ...b, count: mesh.faces.length, version: mesh.version });
+  }
   /** It is not needed any more. */
   drop(id: string): void {
     const { gl } = this, f = this.figures.get(id), b = this.blocks.get(id);
@@ -223,11 +254,17 @@ export class Room {
     for (const s of f.standing) { const m = this.figures.get(s.figure); if (m) { a.m("model", s.model).f("reach", m.reach); this.run(m); } }
     gl.disable(gl.CULL_FACE);
     if (backs) return;
+    if (f.built) {
+      const g = this.take(f.built.mesh);
+      this.programs.builtDepth.use().m("view", view).f("eye", ...f.camera.eye).f("ground", f.ground).m("model", f.built.model);
+      gl.bindVertexArray(g.array); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0);
+    }
     const b = this.programs.blockDepth.use().m("view", view).f("eye", ...f.camera.eye).f("ground", f.ground);
     for (const s of f.standing) { const m = s.block && this.blocks.get(s.block); if (m) { b.m("model", s.model).t("pieces", 3, m.pieces); gl.bindVertexArray(m.array); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); } }
   }
 
   private solids(f: Frame, view: Mat4, lamp: Mat4, c: Colours, backs: Plate | null, mirrored = 1): void {
+    this.buildings(f, view, lamp, c, mirrored);
     const { gl } = this, a = this.common(this.programs.figure, f, view, lamp, c).f("screen", this.w, this.h).f("deep", backs ? 1 : 0).t("backs", 4, backs?.texture ?? this.none).f("mirrored", mirrored);
     for (const s of f.standing) {
       const m = this.figures.get(s.figure), b = s.block ? this.blocks.get(s.block) : null;
@@ -239,6 +276,21 @@ export class Room {
     }
     const p = this.common(this.programs.block, f, view, lamp, c).f("mirrored", mirrored);
     for (const s of f.standing) { const m = s.block && this.blocks.get(s.block); if (m) { p.m("model", s.model).f("tint", ...s.tint).f("ghost", s.ghost).f("hewn", s.hewn ? 1 : 0).t("pieces", 3, m.pieces); gl.bindVertexArray(m.array); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); } }
+  }
+  /** What was built, and the sun behind it. */
+  private buildings(f: Frame, view: Mat4, lamp: Mat4, c: Colours, mirrored: number): void {
+    if (!f.built && !f.disc) return;
+    const { gl } = this, p = this.common(this.programs.built, f, view, lamp, c).f("mirrored", mirrored), stands = new Float32Array(STANDS * 4);
+    f.standing.slice(0, STANDS).forEach((s, i) => stands.set([s.model[12], s.model[13] - s.size, s.model[14], s.size * 0.8 * (1 - s.ghost)], i * 4));
+    p.fs("stands", stands);
+    if (f.disc) {
+      const { at, size } = f.disc, k = c.signal, bright = c.night ? 0.94 : 1;
+      gl.bindVertexArray(this.round.array);
+      gl.disableVertexAttribArray(2); gl.vertexAttrib3f(2, k[0] * bright, k[1] * bright, k[2] * bright); // its colour is the signal's
+      p.m("model", placed(at, size, 0));
+      gl.drawElements(gl.TRIANGLES, this.round.count, gl.UNSIGNED_INT, 0);
+    }
+    if (f.built) { const b = this.take(f.built.mesh); p.m("model", f.built.model); gl.bindVertexArray(b.array); gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_INT, 0); }
   }
   private run(m: Made): void { this.gl.bindVertexArray(m.array); this.gl.drawElements(this.gl.TRIANGLES, m.count, m.kind, 0); }
 }

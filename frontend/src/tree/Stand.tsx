@@ -1,5 +1,5 @@
-// A skill tree as stones you can walk round. The picture is a canvas (scene.ts); the names are real buttons laid over
-// it, so it can be read and walked through without a pointer.
+// A skill tree as a hill you can walk round. The room behind the page draws it (scene.ts tells it how); the names are real
+// buttons laid over it, so it can be read and walked through without a pointer.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SkillTreeData } from "../api";
@@ -8,12 +8,13 @@ import { reading, TreeTools, usePlan } from "./Drawing";
 import { stand } from "./grove";
 import type { Name } from "./hill";
 import { TreeScene } from "./scene";
+import { useWorld } from "../world/World";
 
 const GONE = 0.35; // that far round the hill a name has gone
 const CROWDED = 0.3; // pixels per unit: any smaller and only what matters now is named
 
 export function Stand({ tree, picked, asking, onPick }: { tree: SkillTreeData; picked: string | null; asking: string | null; onPick: (id: string | null) => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null), scene = useRef<TreeScene | null>(null), names = useRef(new Map<string, HTMLButtonElement>());
+  const world = useWorld()!, hold = useRef<HTMLDivElement>(null), scene = useRef<TreeScene | null>(null), names = useRef(new Map<string, HTMLButtonElement>());
   const [hover, setHover] = useState<string | null>(null);
   const plan = usePlan(tree.skills), grove = useMemo(() => stand(tree.skills, plan), [plan]); // eslint-disable-line react-hooks/exhaustive-deps -- the plan changes when the skills do
   const heard = useRef(onPick);
@@ -43,12 +44,12 @@ export function Stand({ tree, picked, asking, onPick }: { tree: SkillTreeData; p
         el.style.zIndex = String(Math.round(1000 - n.far));
       }
     };
-    scene.current = new TreeScene(canvas.current!.parentElement!, canvas.current!, { onNames: place, onPick: (id) => heard.current(id) });
+    scene.current = new TreeScene(world, hold.current!.parentElement!, hold.current!, { onNames: place, onPick: (id) => heard.current(id) });
     return () => {
       scene.current?.destroy();
       scene.current = null;
     };
-  }, []);
+  }, [world]);
   useEffect(() => scene.current?.setTree(tree, grove), [tree, grove]);
   useEffect(() => scene.current?.set({ picked, asking, hover }), [picked, asking, hover]);
 
@@ -61,7 +62,7 @@ export function Stand({ tree, picked, asking, onPick }: { tree: SkillTreeData; p
   }, [chosen, tree]);
   return (
     <div className={picked ? "map-chart stand picked" : "map-chart stand"}>
-      <canvas ref={canvas} tabIndex={0} role="application" aria-label={`Skill tree: ${tree.title}. Arrow keys turn it and go up and down, plus and minus come closer and go back.`} />
+      <div ref={hold} className="map-hold" tabIndex={0} role="application" aria-label={`Skill tree: ${tree.title}. Arrow keys turn it and go up and down, plus and minus come closer and go back.`} />
       <div className="stand-names" role="group" aria-label="Skills">
         {tree.skills.map((s) => {
           const next = asking ? s.id === asking : s.id === tree.next_id;

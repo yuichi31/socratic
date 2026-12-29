@@ -5,7 +5,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSettings } from "../settings/SettingsContext";
 import type { Part } from "./cast";
-import type { V3 } from "./gl";
+import { linear } from "./colour";
 import type { Colours } from "./room";
 import { Scene, type Spot, type View } from "./scene";
 import { chip } from "./sound";
@@ -16,21 +16,8 @@ const World = createContext<Scene | null>(null);
 /** The room, or null where there is none. */
 export const useWorld = (): Scene | null => useContext(World);
 
-let ink: CanvasRenderingContext2D | null = null;
-/** A colour of the page as the graphics card counts: linear, 0 to 1. */
-function linear(name: string): V3 {
-  ink ??= Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true })!;
-  const probe = document.createElement("i");
-  probe.style.color = `var(${name})`;
-  document.body.append(probe);
-  ink.fillStyle = getComputedStyle(probe).color;
-  probe.remove();
-  ink.fillRect(0, 0, 1, 1);
-  const px = ink.getImageData(0, 0, 1, 1).data;
-  return [0, 1, 2].map((i) => { const v = px[i] / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }) as unknown as V3;
-}
 const coloursNow = (): Colours => ({
-  air: linear("--desk"), haze: linear("--air"), signal: linear("--signal"), lit: linear("--marble"), unlit: linear("--vein"),
+  air: linear("var(--desk)"), haze: linear("var(--air)"), signal: linear("var(--signal)"), lit: linear("var(--marble)"), unlit: linear("var(--vein)"),
   night: document.documentElement.dataset.theme === "dark", glass: document.documentElement.dataset.stone === "obsidian",
 });
 const spots = (): Spot[] => [...document.querySelectorAll<HTMLElement>("[data-stands]")].map((el) => ({ id: el.dataset.stands!, box: el.getBoundingClientRect() })).filter((s) => s.box.width > 0 && s.box.height > 0);
