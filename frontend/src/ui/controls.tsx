@@ -201,8 +201,8 @@ export function Sheet({ title, onClose, actions, children }: {
 }
 
 /** A dialog that needs an answer before going on. Focus stays inside and returns where it was. */
-export function Dialog({ title, onClose, wide = false, children }: {
-  title: string; onClose: () => void; wide?: boolean; children: ReactNode;
+export function Dialog({ title, onClose, wide = false, className = "", children }: {
+  title: string; onClose: () => void; wide?: boolean; className?: string; children: ReactNode;
 }) {
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
@@ -244,7 +244,7 @@ export function Dialog({ title, onClose, wide = false, children }: {
 
   return createPortal(
     <div ref={scrim} className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} className={wide ? "dialog wide" : "dialog"} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
+      <div ref={ref} className={`dialog${wide ? " wide" : ""}${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
         <div className="dialog-head">
           <h2 id={id}>{title}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>

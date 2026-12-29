@@ -35,14 +35,12 @@ function Screens() {
   const [starting, setStarting] = useState<Start | null>(null); // a new lecture or tree, being set up
   const [arrival, setArrival] = useState<Arrival | null>(null); // coming from the map: where to go, what to ask
 
-  // The slide travels between the list and the lesson, so opening a topic feels like picking it up.
+  // The sculpture of a topic travels between the list and the lesson, so opening it feels like picking it up.
   const shown = useRef(projectId);
   const show = useCallback((id: string | null, say: string | null = null) => {
     if (shown.current === id) return;
     const carried = id ?? shown.current;
     shown.current = id;
-    const thumb = () => document.querySelector<HTMLElement>(`[data-topic="${CSS.escape(carried ?? "")}"] .topic-thumb`);
-    if (id) thumb()?.setAttribute("data-carried", "");
     const drawn = (img: HTMLImageElement | null | undefined) => Boolean(img?.complete && img.naturalWidth);
     moveTo(id ? "lesson" : "home", () => {
       setProjectId(id);
@@ -53,8 +51,7 @@ function Screens() {
     }, () => {
       if (isMap(id) || id?.startsWith(TREE)) return document.querySelector(".map-screen") !== null;
       if (id) return document.querySelector(".live-slide .s-page") !== null || drawn(document.querySelector<HTMLImageElement>(".slide-img:not(.behind)")) || document.querySelector(".slide-blank") !== null;
-      thumb()?.setAttribute("data-carried", "");
-      return drawn(thumb()?.querySelector("img"));
+      return true;
     });
   }, []);
 

@@ -90,12 +90,6 @@ svg.tree.rising :is(.limb, .skill) { --at: calc(var(--row) * 0.13s); }
 .tree-thumb rect { rx: calc(var(--r-tick) * 2); fill: var(--paper); stroke: var(--rule-strong); stroke-width: 3; } .tree-thumb .solid { fill: var(--right-fill); stroke: none; } .tree-thumb .growing { fill: var(--ink-2); stroke: none; } .tree-thumb .shaky { fill: var(--partly-fill); stroke: none; }
 
 /* While it is being planned: the first wires, over and over. */
-.seedling { width: 9rem; height: auto; overflow: visible; }
-.seedling path { fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; }
-.seedling rect { rx: calc(var(--r-tick) * 0.8); fill: var(--paper); stroke: var(--ink-2); stroke-width: 2; animation: s-cell 3s calc(var(--n) * 0.24s) ease-in-out infinite; }
-.seedling .stem { stroke-dasharray: 1; animation: s-stem 3s var(--ease-travel) infinite; }
-@keyframes s-stem { 0% { stroke-dashoffset: 1; opacity: 1; } 50%, 85% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
-@keyframes s-cell { 35%, 75% { fill: var(--signal); } }
 
 @media (max-width: 760px) {
   .tree-screen .map-side { flex-basis: 46%; }

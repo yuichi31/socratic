@@ -1,11 +1,14 @@
 // The wait while a tree is planned.
 
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { IconArrowLeft } from "../components/Icons";
+import { Gallery } from "../home/Gallery";
+import { useSettings } from "../settings/SettingsContext";
 
 export function Planting({ goal, folderId = null, onBack, onReady }: { goal: string; folderId?: string | null; onBack: () => void; onReady: (treeId: string) => void }) {
   const [error, setError] = useState<string | null>(null);
+  const { sculptures } = useSettings().settings.look;
   const plant = useCallback(() => {
     let wanted = true;
     setError(null);
@@ -29,6 +32,7 @@ export function Planting({ goal, folderId = null, onBack, onReady }: { goal: str
         <button type="button" className="icon-btn" aria-label="Back" onClick={onBack}><IconArrowLeft size={18} /></button>
         <span className="intake-topic">{goal}</span>
       </header>
+      <div className="home-main">
       <div className="intake-body">
         <div className="intake-stage">
           {error ? (
@@ -39,15 +43,13 @@ export function Planting({ goal, folderId = null, onBack, onReady }: { goal: str
             </>
           ) : (
             <>
-              <svg className="seedling" viewBox="0 0 120 84" aria-hidden="true">
-                <path d="M4 80H116" />
-                <path className="stem" pathLength={1} d="M24 80V66M24 54V50Q24 44 30 44H54Q60 44 60 38V34M96 80V66M96 54V50Q96 44 90 44H66Q60 44 60 38M60 80V66M60 54V34" />
-                {[[24, 60], [60, 60], [96, 60], [60, 28]].map(([x, y], i) => <rect key={i} style={{ "--n": i } as CSSProperties} x={x - 6} y={y - 6} width={12} height={12} />)}
-              </svg>
-              <h1 className="plan-line" role="status">Working out what this rests on.</h1>
+              <h1 role="status">Working out what this rests on</h1>
+              <p className="thinking big" aria-hidden="true"><i /><i /><i /></p>
             </>
           )}
         </div>
+      </div>
+      {sculptures && <Gallery of={{ title: goal, tree: true }} share={0} up={0.42} />}
       </div>
     </main>
   );

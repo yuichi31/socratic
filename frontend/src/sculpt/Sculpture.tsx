@@ -4,6 +4,7 @@
 import { useEffect, useRef } from "react";
 import { lessMotion } from "../ui/motion";
 import { Figure } from "./figure";
+import { socrates } from "./forms";
 import { carveOut } from "./marble";
 import { stoneOf, type Stone } from "./paint";
 import type { Radii } from "./slices";
@@ -31,12 +32,14 @@ export interface SculptureProps {
   /** Half its height, in shares of the box's height, and where its middle is. */
   size?: number;
   middle?: [x: number, y: number];
+  /** When this goes up, a turn runs through it. */
+  cheers?: number;
   /** How strongly the sun behind it catches its edges. */
   sun?: number;
   className?: string;
 }
 
-export function Sculpture({ form, share = 1, looks = "round", yaw = 0.5, here = true, arrives = false, size = 0.46, middle = [0.5, 0.5], sun = 0, className = "" }: SculptureProps) {
+export function Sculpture({ form, share = 1, looks = "round", yaw = 0.5, here = true, arrives = false, size = 0.46, middle = [0.5, 0.5], sun = 0, cheers = 0, className = "" }: SculptureProps) {
   const canvas = useRef<HTMLCanvasElement>(null), wake = useRef<() => void>(() => undefined);
   const figure = useRef<Figure | null>(null);
   if (!figure.current) {
@@ -53,6 +56,12 @@ export function Sculpture({ form, share = 1, looks = "round", yaw = 0.5, here = 
     figure.current!.show(form, share, lessMotion());
     wake.current();
   }, [form, share]);
+  const cheered = useRef(cheers);
+  useEffect(() => {
+    if (cheers > cheered.current && !lessMotion()) { figure.current!.spin(); wake.current(); }
+    cheered.current = cheers;
+  }, [cheers]);
+  useEffect(() => wake.current(), [looks]);
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; if (!arrives) return; }
@@ -69,7 +78,7 @@ export function Sculpture({ form, share = 1, looks = "round", yaw = 0.5, here = 
       if (el.width !== Math.round(w * ratio) || el.height !== Math.round(h * ratio)) { el.width = Math.round(w * ratio); el.height = Math.round(h * ratio); }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      carveOut(ctx, el.width, el.height, ratio, f.now, stone, { yaw: f.yaw, tilt: f.tilt, x: w * mx, y: h * my, k: h * s, turn: f.turn, lift: f.lift, solid: f.solid, front: f.front, step, sun: now.current.sun }, f.whole ? f.corners : undefined);
+      carveOut(ctx, el.width, el.height, ratio, f.now, stone, { yaw: f.yaw, tilt: f.tilt, x: w * mx, y: h * my, k: h * s, turn: f.turn, lift: f.lift, solid: f.solid, front: f.front, step, sun: now.current.sun, eyes: f.partOf(socrates()) }, f.whole ? f.corners : undefined);
     };
     const tick = (time: number) => {
       frame = 0;
@@ -96,7 +105,7 @@ export function Sculpture({ form, share = 1, looks = "round", yaw = 0.5, here = 
     const view = new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) start(); });
     view.observe(el);
     const look = new MutationObserver(() => { stone = stoneOf(document.body); if (w && h) draw(); }); // another look, other stone
-    look.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-black", "data-tone", "data-contrast", "style"] });
+    look.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-black", "data-tone", "data-contrast", "data-stone", "style"] });
 
     const onPointer = (e: PointerEvent) => {
       if (held) {
@@ -128,5 +137,5 @@ export function Sculpture({ form, share = 1, looks = "round", yaw = 0.5, here = 
     };
   }, []);
 
-  return <canvas ref={canvas} className={`sculpture ${className}`} aria-hidden="true" />;
+  return <canvas ref={canvas} className={className ? `sculpture ${className}` : "sculpture"} aria-hidden="true" />;
 }

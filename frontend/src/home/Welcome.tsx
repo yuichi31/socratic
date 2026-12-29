@@ -27,7 +27,7 @@ export function Welcome() {
           </div>
           <button type="button" className="link" onClick={() => update({ onboarded: true })}>Skip this</button>
         </div>
-        <Gallery item={null} latest={null} opening={opening} />
+        {settings.look.sculptures && <Gallery arrives={opening === "forming"} />}
       </main>
     </div>
   );

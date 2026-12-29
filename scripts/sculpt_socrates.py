@@ -113,6 +113,7 @@ if __name__ == "__main__":
     half = (Z1 - Z0) / 2
     z, r = slices()
     r = drawn(eased(r), z) / half
+    r[-1] = np.minimum(r[-1], r[-2] * .6)  # the crown closes
     most = float(np.ceil(r.max() * 1000) / 1000)
     whole = np.clip(np.round(r / most * 4095), 0, 4095).astype(np.uint16).reshape(-1, 2)
     three = np.stack([whole[:, 0] >> 4, ((whole[:, 0] & 15) << 4) | (whole[:, 1] >> 8), whole[:, 1] & 255], -1)
@@ -120,6 +121,6 @@ if __name__ == "__main__":
     out = Path(__file__).parents[1] / "frontend/src/sculpt/socrates.ts"
     out.write_text(
         "// Socrates in slices, made by scripts/sculpt_socrates.py: 12 bits for how far the stone reaches, in shares of MOST.\n"
-        f"export const MOST = {most};\nexport const SOCRATES = \"{data}\";\n"
+        f"export const MOST = {most};\n/** Where his pupils are: to each side, and how high. */\nexport const EYE = [{.116 / half:.4f}, {(.503 * HEAD - (Z0 + Z1) / 2) / half:.4f}] as const;\nexport const SOCRATES = \"{data}\";\n"
     )
     print(f"{out}: {len(data)} characters, widest {most}")

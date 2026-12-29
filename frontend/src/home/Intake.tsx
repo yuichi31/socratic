@@ -9,6 +9,7 @@ import { useSettings } from "../settings/SettingsContext";
 import { Choice } from "../ui/controls";
 import { Marker } from "../ui/Marker";
 import { moveTo } from "../ui/motion";
+import { Gallery } from "./Gallery";
 import type { LectureBuild } from "./useLectureBuild";
 
 export const LENGTHS: readonly { id: LectureLength; label: string; title: string }[] = [
@@ -80,12 +81,15 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
   };
   const skip = () => start(turns.map((t) => `Asked "${t.question}", the student said: "${t.answer}".`).join(" "), settings.lecture.depth, settings.lecture.length);
 
+  // Socrates asks. Then it is the lecture's own form that comes out of its planes while the slides are drawn.
+  const drawing = !asking && !build.error && build.plan !== null;
   return (
     <main className="intake">
       <header className="intake-head">
         <button type="button" className="icon-btn" aria-label="Back" onClick={onBack}><IconArrowLeft size={18} /></button>
         <span className="intake-topic">{subject}</span>
       </header>
+      <div className="home-main">
 
       <div className="intake-body">
         {!asking ? (
@@ -122,6 +126,8 @@ export function Intake({ topic, ask, build, onBack, onOpen }: Props) {
           </ul>
         )}
       </div>
+      {settings.look.sculptures && <Gallery of={drawing ? { title: build.plan!.title } : null} share={drawing ? doneOf(build) : undefined} />}
+      </div>
     </main>
   );
 }
@@ -150,11 +156,16 @@ const STAGE_LINE: Record<string, string> = {
   queued: "Getting ready", planning: "Planning the lecture", writing: "Drawing the slides", saving: "Putting it together", done: "Ready", failed: "Stopped",
 };
 
+/** How far it is. Planning is about a third of the wait, and the first slides the rest. */
+function doneOf({ status }: LectureBuild): number {
+  if (status?.project_id && (status.ready || status.stage === "done")) return 1;
+  return status?.stage === "writing" ? 0.35 + 0.6 * Math.min(1, (status.ready_slides ?? 0) / 3) : Math.min(0.32, ((status?.elapsed_s ?? 0) / 60) * 0.32);
+}
+
 function Building({ build, onOpen, onRetry }: { build: LectureBuild; onOpen: (projectId: string) => void; onRetry: () => void }) {
   const { status, plan, error } = build;
   const ready = Boolean(status?.project_id && (status.ready || status.stage === "done"));
-  // Planning is about a third of the wait, and the first slides the rest.
-  const share = ready ? 1 : status?.stage === "writing" ? 0.35 + 0.6 * Math.min(1, (status.ready_slides ?? 0) / 3) : Math.min(0.32, ((status?.elapsed_s ?? 0) / 60) * 0.32);
+  const share = doneOf(build);
 
   if (error) {
     return (

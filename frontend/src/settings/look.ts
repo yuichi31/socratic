@@ -8,6 +8,7 @@ export const READING = ["sans", "serif", "legible"] as const;
 export const SIZES = ["s", "m", "l", "xl"] as const;
 export const SPACINGS = ["compact", "regular", "roomy"] as const;
 export const CORNERS = ["round", "soft", "square"] as const;
+export const STONES = ["auto", "marble", "obsidian"] as const;
 export const MOTIONS = ["off", "quick", "smooth"] as const;
 
 export interface Look {
@@ -32,6 +33,8 @@ export interface Look {
   status: boolean;
   /** The stone: home, the lesson, waiting, finishing. */
   sculptures: boolean;
+  /** What they are cut from. Auto: marble by day, obsidian by night. */
+  stone: (typeof STONES)[number];
   /** Two seconds of it when the app opens. */
   opening: boolean;
 }
@@ -43,15 +46,15 @@ export const SIGNALS = [
 
 export const DEFAULT_LOOK: Look = {
   theme: "system", black: false, signal: SIGNALS[0].value, tone: "warm", contrast: "normal", letters: "crisp", reading: "sans", textSize: "m",
-  spacing: "regular", corners: "round", motion: "smooth", margin: true, status: false, sculptures: true, opening: true,
+  spacing: "regular", corners: "round", motion: "smooth", margin: true, status: false, sculptures: true, stone: "auto", opening: true,
 };
 
 /** What a ready-made look decides. Text size, motion and what is on screen stay as they are: they aren't taste. */
-type Taste = Omit<Look, "textSize" | "motion" | "margin" | "status" | "sculptures" | "opening">;
+type Taste = Omit<Look, "textSize" | "motion" | "margin" | "status" | "sculptures" | "stone" | "opening">;
 export interface ReadyLook { id: string; name: string; look: Taste }
 
 const taste = (id: string, name: string, change: Partial<Taste>): ReadyLook => {
-  const { textSize: _size, motion: _motion, margin: _margin, status: _status, sculptures: _sculptures, opening: _opening, ...base } = DEFAULT_LOOK;
+  const { textSize: _size, motion: _motion, margin: _margin, status: _status, sculptures: _sculptures, stone: _stone, opening: _opening, ...base } = DEFAULT_LOOK;
   return { id, name, look: { ...base, ...change } };
 };
 
@@ -85,6 +88,7 @@ export function wear(root: HTMLElement, look: Look, dark: boolean): void {
   root.toggleAttribute("data-black", look.black);
   root.toggleAttribute("data-calm", look.motion === "off");
   for (const key of ["tone", "contrast", "letters", "reading", "spacing", "corners", "motion"] as const) root.dataset[key] = look[key];
+  root.dataset.stone = look.stone === "auto" ? (dark ? "obsidian" : "marble") : look.stone;
   root.dataset.size = look.textSize;
   root.style.setProperty("--signal", look.signal);
   root.style.setProperty("--on-signal", onSignal(look.signal));
@@ -111,6 +115,7 @@ export function cleanLook(raw: unknown): Look {
     margin: bool(r.margin, d.margin),
     status: bool(r.status, d.status),
     sculptures: bool(r.sculptures, d.sculptures),
+    stone: oneOf(r.stone, STONES, d.stone),
     opening: bool(r.opening, d.opening),
   };
 }

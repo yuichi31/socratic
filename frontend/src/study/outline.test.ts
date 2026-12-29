@@ -16,7 +16,7 @@ describe("what the student reads about their progress", () => {
     expect([[0, 0], [30, 1], [60, 2], [90, 2]].map(([score, attempts]) => conceptLevel({ score, attempts }))).toEqual(["untested", "shaky", "growing", "solid"]);
   });
   it("sums up a sitting", () => {
-    const base = { minutes: 12, slides: 4, questions: [], checks: [], gaps: [], dueCards: 0 };
+    const base = { minutes: 12, slides: 4, questions: [], checks: [], gaps: [], dueCards: 0, known: [0, 0] as [number, number] };
     expect(summaryLine(base)).toBe("12 minutes and 4 slides.");
     expect(summaryLine({ ...base, slides: 1, questions: [{ question: "Why?", outcome: "correct" }] })).toBe("12 minutes, 1 slide and 1 question answered.");
   });

@@ -1,8 +1,10 @@
 // How the graphics card sees a sculpture (marble.ts). Two ways to lay it out, as slices and as flat planes, and one way
-// to light it: a lamp from the upper left, shadows the stone casts on itself, veins, and the sun behind it on its edges.
+// to light it: a lamp from the upper left, shadows the stone casts on itself, veins, and the sun behind it on its edges. By night the stone
+// is not marble but obsidian: black glass that shows the room, chipped in flakes and mended with gold.
 
 import { HIGH, ROUND } from "./planes";
 import { SIDES, SLICES } from "./slices";
+import { EYE } from "./socrates";
 
 const COMMON = `#version 300 es
 precision highp float;
@@ -20,7 +22,9 @@ uniform vec2 screen;
 uniform float yaw;
 out vec3 normal_, at_, world_;
 out vec2 made_; // how much light gets there, how hollow it lies
+out float rim_; // on a flake of glass: how far from where it was struck
 flat out float solid_;
+flat out vec3 struck_, middle_;
 float far(int i, int j) { return texelFetch(reach, ivec2((j + SIDES) % SIDES, clamp(i, 0, SLICES - 1)), 0).r; }
 bool there(int i) { return i >= 0 && i < SLICES && far(i, 0) + far(i, SIDES / 4) + far(i, SIDES / 2) > 0.004; }
 float inside(vec3 p) { // how deep a point lies in the stone
@@ -65,6 +69,8 @@ void main() {
   normal_ = lid ? vec3(0.0, 0.0, 1.0) : normalize(out_ - round_ * roundBy - vec3(0.0, 0.0, upBy));
   if (!lid) for (int d = 3; d <= 11; d += 4) near += (there(row + d) && there(row - d) ? far(row + d, side) + far(row - d, side) - 2.0 * r : 0.0) + far(row, side + d) + far(row, side - d) - 2.0 * r;
   made_ = vec2(lid ? 1.0 : lightAt(p, normal_), near / 12.0);
+  rim_ = 0.0;
+  struck_ = middle_ = vec3(0.0);
   put(p, a, r);
 }`;
 
@@ -83,16 +89,22 @@ void main() {
   solid_ = 1.0;
   normal_ = normalize(cross(b - a, c - a));
   made_ = vec2(lightAt(p, normal_), 0.0);
+  struck_ = a;
+  middle_ = (a + b + c) / 3.0;
+  rim_ = 1.0;
   put(p, atan(p.x, -p.y) - yaw, length(p.xy));
 }`;
 
 export const LIT = `${COMMON}
 uniform vec3 light, dark, signal;
-uniform float lean, sun, grain, front; // front: how high the smooth part ends
+uniform float lean, sun, grain, front, line, pixel; // front: how high the smooth part ends, and how wide the line there is
+uniform float glass, eyes; // glass: not marble but obsidian; eyes: gold in the pupils of Socrates
 uniform int part; // 1: only what is above that, -1: only what is below, 0: all of it
 in vec3 normal_, at_, world_;
 in vec2 made_;
+in float rim_;
 flat in float solid_;
+flat in vec3 struck_, middle_;
 out vec4 color;
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise(vec3 x) {
@@ -101,11 +113,39 @@ float noise(vec3 x) {
   return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
              mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
+// The room that shows in black glass: a window up on the left, a strip of light on the right, a floor, and the sun behind.
+vec3 room(vec3 d) {
+  vec2 window = vec2(dot(d, normalize(vec3(0.62, -0.78, 0.0))), d.z - 0.5) / max(0.05, dot(d, LIGHT));
+  float pane = smoothstep(0.62, 0.5, abs(window.x + 0.05)) * smoothstep(0.52, 0.42, abs(window.y)) * step(0.0, dot(d, LIGHT)) * (1.0 - 0.75 * smoothstep(0.03, 0.015, abs(window.x + 0.05)) );
+  float strip = smoothstep(0.1, 0.02, abs(atan(d.x, -d.y) - 1.35)) * smoothstep(-0.35, -0.1, d.z) * smoothstep(0.85, 0.6, d.z);
+  float sky = smoothstep(-0.2, 1.0, d.z), ground = smoothstep(0.0, -0.9, d.z);
+  float glow = pow(max(0.0, dot(d, LIGHT)), 2.5) * 0.62 + pow(max(0.0, dot(d, normalize(vec3(0.9, -0.3, 0.15)))), 5.0) * 0.4 + pow(max(0.0, dot(d, normalize(vec3(-0.5, -0.6, -0.6)))), 6.0) * 0.16;
+  return light * (pane * 1.2 + strip * 0.6 + sky * 0.2 + ground * 0.07 + glow) + signal * sun * smoothstep(0.25, 0.95, d.y) * 0.95;
+}
 void main() {
   float over = at_.z - front;
   if (float(part) * over < 0.0) discard;
   vec3 n = normalize(normal_), eye = vec3(0.0, -cos(lean), sin(lean));
   if (part == 0 && over < 0.0) { vec3 plane = normalize(cross(dFdx(world_), dFdy(world_))); n = plane * sign(dot(plane, eye)); }
+  if (abs(over) < line) { color = vec4(signal, 1.0) * solid_; return; }
+  float inlay = eyes * smoothstep(0.0215, 0.0175, length(vec2(abs(at_.x) - ${EYE[0]}, at_.z - ${EYE[1]}))) * step(at_.y, 0.0);
+  if (glass > 0.5) {
+    // Where a flake came off, the glass is a shallow bowl with ripples round the point that was struck.
+    if (rim_ > 0.5) {
+      vec3 from = world_ - struck_;
+      float away = length(from);
+      n = normalize(n - (world_ - middle_) * 1.5 + normalize(from + 1e-4) * sin(away * 70.0) * 0.028 * smoothstep(0.02, 0.12, away));
+    } else n = normalize(n + (vec3(noise(at_ * 6.0), noise(at_ * 6.0 + 5.0), noise(at_ * 6.0 + 9.0)) - 0.5) * 0.05);
+    float seen = max(0.0, dot(n, eye)), mirror = 0.055 + 0.945 * pow(1.0 - seen, 5.0), open = mix(0.35, 1.0, made_.x) * (1.0 - clamp(made_.y * 9.0, 0.0, 0.6));
+    vec3 deep = dark * (0.5 + 0.9 * max(0.0, dot(n, LIGHT)) * made_.x) + dark * pow(1.0 - seen, 2.0) * 0.8;
+    vec3 stone = deep + room(reflect(-eye, n)) * (mirror * 1.5 + 0.17) * open;
+    float bend = noise(at_ * 1.7 + 3.0) * 2.2 + noise(at_ * 5.3) * 0.75 + noise(at_ * 15.0) * 0.22, crack = sin(dot(at_, vec3(2.9, 1.9, 2.6)) + bend);
+    crack = abs(crack) / max(1e-5, length(vec2(dFdx(crack), dFdy(crack)))) * pixel; // how far away it is, so that it is as wide everywhere
+    float wide = 0.0045 + 0.004 * noise(at_ * 11.0), gold = smoothstep(wide + pixel, wide - pixel, crack) * smoothstep(0.44, 0.52, noise(at_ * 1.7 + 21.0)) * (1.0 - rim_) * grain * 6.0; // mended with gold
+    stone = mix(stone, signal * (0.45 + 0.75 * max(0.0, dot(n, LIGHT)) + 0.5 * pow(max(0.0, dot(reflect(-eye, n), LIGHT)), 12.0)), clamp(max(gold, inlay), 0.0, 1.0));
+    color = vec4(min(stone, 1.0), 1.0) * solid_;
+    return;
+  }
   float facing = dot(n, LIGHT), lit = max(0.0, facing * 0.82 + 0.18) * mix(0.42, 1.0, made_.x);
   float sky = 0.5 + 0.5 * n.z, tone = 0.17 + 0.17 * sky + 0.7 * lit - clamp(made_.y * 9.0, -0.03, 0.4);
   float drift = noise(at_ * 1.9 + 4.0) * 5.0 + noise(at_ * 5.3) * 1.3 + noise(at_ * 13.0) * 0.35, vein = abs(sin(dot(at_, vec3(1.1, 0.7, 1.9)) + drift));
@@ -113,5 +153,5 @@ void main() {
   vec3 stone = mix(dark, light, clamp(tone, 0.0, 1.0));
   float edge = pow(1.0 - max(0.0, dot(n, eye)), 2.6);
   stone = mix(stone, signal, edge * sun * clamp(0.55 - 0.35 * facing, 0.0, 1.0));
-  color = vec4(abs(over) < 0.0065 ? signal : stone, 1.0) * solid_;
+  color = vec4(stone, 1.0) * solid_;
 }`;

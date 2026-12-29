@@ -6,7 +6,7 @@ import { heightOf, isThere, SIDES, SLICES, type Radii } from "./slices";
 
 const TONES = 28;
 type Rgb = [number, number, number];
-export interface Stone { tones: string[]; top: string; signal: string; shadow: string; /** The same for the graphics card, 0 to 1. */ rgb: { light: Rgb; dark: Rgb; signal: Rgb }; /** How much its veins show. */ grain: number }
+export interface Stone { tones: string[]; top: string; signal: string; shadow: string; /** The same for the graphics card, 0 to 1. */ rgb: { light: Rgb; dark: Rgb; signal: Rgb }; /** How much its veins show. */ grain: number; /** Obsidian, not marble. */ glass: boolean }
 
 /** The colours of the stone in this look, as the canvas needs them. */
 export function stoneOf(on: HTMLElement): Stone {
@@ -24,7 +24,7 @@ export function stoneOf(on: HTMLElement): Stone {
   const stone = {
     tones: Array.from({ length: TONES }, (_, i) => ask(`color-mix(in oklab, var(--stone-dark) ${((100 * i) / (TONES - 1)).toFixed(1)}%, var(--stone-light))`)),
     top: ask("color-mix(in oklab, var(--stone-dark) 7%, var(--stone-light))"), signal: ask("var(--signal)"), shadow: ask("var(--stone-shadow)"),
-    rgb: { light: rgb("var(--stone-light)"), dark: rgb("var(--stone-dark)"), signal: rgb("var(--signal)") }, grain: Number(getComputedStyle(on).getPropertyValue("--stone-grain")) || 0,
+    rgb: { light: rgb("var(--stone-light)"), dark: rgb("var(--stone-dark)"), signal: rgb("var(--signal)") }, grain: Number(getComputedStyle(on).getPropertyValue("--stone-grain")) || 0, glass: getComputedStyle(on).getPropertyValue("--stone-glass").trim() === "1",
   };
   probe.remove();
   return stone;
@@ -41,6 +41,8 @@ export interface Pose {
   turn?: ArrayLike<number>; lift?: ArrayLike<number>; solid?: ArrayLike<number>;
   /** The slice above which it is smooth: a line in the signal colour. -1: all of it is. */
   front?: number;
+  /** How much of it is Socrates: his eyes are set with the signal colour, in obsidian. */
+  eyes?: number;
   /** How strongly the sun behind it catches its edges, 0 to 1. */
   sun?: number;
   /** Draw every side (1) or every second one (2), when there is little time. */

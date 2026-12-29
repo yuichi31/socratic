@@ -31,7 +31,7 @@ export function moveTo(move: Move, change: () => void, until?: () => boolean): v
       await new Promise((done) => setTimeout(done, WAIT_STEP_MS)); // animation frames are paused in here
     }
   });
-  shot.ready.catch(() => undefined); // skipped: a newer move took over, or two parts claimed one name
+  shot.ready.then(() => { if (move === "lesson" || move === "home") slide(root); }).catch(() => undefined); // skipped: a newer move took over, or two parts claimed one name
   shot.finished.catch(() => undefined).finally(() => {
     if (current !== shot) return;
     delete root.dataset.move;
@@ -42,6 +42,21 @@ export function moveTo(move: Move, change: () => void, until?: () => boolean): v
   current = shot;
 }
 let current: ViewTransition | null = null;
+
+const SLATS = 9, SLATS_MS = 820, SLATS_TRAIL = 0.55; // like the rows of planes on a sculpture; the last sets off this much later
+const FRAMES = 24;
+/** The new screen comes in as slats that open one after the other from the bottom, the way the sculptures come together. */
+function slide(root: HTMLElement): void {
+  const frame = (t: number) => {
+    const points: string[] = [];
+    for (let k = 0; k < SLATS; k++) { // down along the left edge, out and back for every slat
+      const own = Math.min(1, Math.max(0, t * (1 + SLATS_TRAIL) - ((SLATS - 1 - k) / (SLATS - 1)) * SLATS_TRAIL)), open = 1 - Math.pow(1 - own, 3.4), foot = ((k + 1) * 100) / SLATS, head = foot - (100 / SLATS) * open;
+      points.push(`0% ${head}%`, `100% ${head}%`, `100% ${foot}%`, `0% ${foot}%`);
+    }
+    return `polygon(${points.join(",")})`;
+  };
+  root.animate({ clipPath: Array.from({ length: FRAMES + 1 }, (_, i) => frame(i / FRAMES)) }, { duration: SLATS_MS * (root.dataset.motion === "quick" ? 0.55 : 1), fill: "both", pseudoElement: "::view-transition-new(root)" });
+}
 
 const LEAVE_MAX_MS = 1200;
 

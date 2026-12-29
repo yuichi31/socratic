@@ -94,6 +94,12 @@ export class Figure {
     return looks || reshapes || poses;
   }
 
+  /** How much of what stands there is this form, 0 to 1. */
+  partOf(form: Radii): number {
+    const on = smooth(this.change);
+    return (this.is?.form === form ? on : 0) + (this.was?.form === form && this.was !== this.is ? 1 - on : 0);
+  }
+
   /** Whole: no slice is out of its place. */
   get whole(): boolean {
     return this.here === 1;

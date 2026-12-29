@@ -63,6 +63,7 @@ export function LookSettings({ Row }: { Row: RowOf }) {
       {pick("Corners", "corners", [["round", "Round"], ["soft", "Soft"], ["square", "Square"]])}
       {pick("Motion", "motion", [["off", "Off"], ["quick", "Quick"], ["smooth", "Smooth"]])}
       {toggle("Sculptures", "Every topic is a stone, cut as far as you know it", "sculptures")}
+      {look.sculptures && pick("Stone", "stone", [["auto", "By theme"], ["marble", "Marble"], ["obsidian", "Obsidian"]])}
       {look.sculptures && look.motion !== "off" && toggle("Opening", "Socrates comes together when the app opens", "opening")}
       {toggle("Numbers in the margin", "3a is the first thing said on slide 3. Press one to ask about it.", "margin")}
       {toggle("Status bar", "Where you are, and the keys that work", "status")}

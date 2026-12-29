@@ -10,6 +10,7 @@ import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/ui.css";
 import "./styles/settings.css";
+import "./styles/sculpt.css";
 import "./styles/home.css";
 import "./styles/study.css";
 import "./styles/thread.css";

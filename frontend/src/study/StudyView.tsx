@@ -30,6 +30,7 @@ import { CommandPalette } from "./CommandPalette";
 import { PUPIL, shortcutKeys, studyCommands, type Modal, type Panel } from "./commands";
 import { Composer } from "./Composer";
 import { Divider, useSplit } from "./Divider";
+import { knownOf, LessonStone } from "./LessonStone";
 import { OutlinePanel } from "./OutlinePanel";
 import { askAbout, PupilBar, PupilQuiz } from "./Pupil";
 import { QuestionActions } from "./QuestionActions";
@@ -53,6 +54,7 @@ import { WrapUp } from "./WrapUp";
 const NotesPanel = lazy(() => import("./NotesPanel").then((m) => ({ default: m.NotesPanel }))); // Markdown is only needed here
 
 const NOTICE_MS = 10_000;
+const RIGHT = 0.8; // of a quiz card, as in WrapUp
 const HINTS = ["hint", "explain", "quiz", "type", "outline"]; // the commands worth a place on the status bar, four at most
 
 interface Props {
@@ -181,6 +183,9 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
     />
   );
 
+  const score = knownOf(chapters), knownBefore = useRef<number | null>(null);
+  if (project && knownBefore.current === null) knownBefore.current = score;
+  const right = answeredQuestions(transcript).filter((q) => q.outcome === "correct").length + Object.values(checks.cards).filter((c) => (c.assignment?.score ?? 0) >= RIGHT).length;
   const card = (entry: TranscriptEntry) => {
     const check = checks.cards[entry.id];
     if (!check) return null;
@@ -460,6 +465,7 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
               {tools.notes && tools.notesUnderSlide && !covered && (
                 <SlideNotes slideIndex={slideIndex} bullets={slideNotes[String(slideIndex)] ?? []} onSave={saveNotes} onEditing={setWritingNotes} />
               )}
+              {settings.look.sculptures && project && <LessonStone title={title} score={score} right={right} thinking={view.thinking} />}
             </section>
             <Divider {...split} />
             <section className="talk-side" aria-label="Conversation">{thread}{pupilBar}{composer}</section>
@@ -549,13 +555,13 @@ export function StudyView({ projectId, arrival, health, settingsOpen, onOpenSett
         }} />
       )}
       {modal === "finish" && (
-        <WrapUp
+        <WrapUp title={settings.look.sculptures ? title : undefined}
           onClose={() => setModal(null)} onLeave={onLeave} skill={project?.skill ?? null} onTree={onTree} onReview={tools.reviewCards ? () => setModal("review") : undefined}
           onWorkOnGap={canAsk ? (g) => { setModal(null); ask(`Help me fix this misconception on "${g.concept}": ${g.description}. Quiz me on it step by step.`, g.logged_at_slide ?? undefined); } : undefined}
           sitting={{
             minutes: Math.round((Date.now() - startedAt.current) / 60_000), slides: visited.current.size, questions: answeredQuestions(transcript),
             checks: Object.values(checks.cards).flatMap((c) => (c.assignment?.status === "graded" ? [c.assignment] : [])),
-            gaps: (project?.misconceptions ?? []).filter((m) => m.status === "open"), dueCards,
+            gaps: (project?.misconceptions ?? []).filter((m) => m.status === "open"), dueCards, known: [knownBefore.current ?? score, score],
           }}
         />
       )}

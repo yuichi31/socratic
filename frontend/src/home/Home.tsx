@@ -20,7 +20,7 @@ import { Wordmark } from "../ui/Wordmark";
 import { Contents, known, type Acts, type Item } from "./Contents";
 import { MoveTo, SortThem } from "./folders";
 import { DEPTH_OPTIONS, Intake, LENGTHS, type Topic } from "./Intake";
-import { Gallery, OpeningWord } from "./Gallery";
+import { OpeningWord, TopicGallery } from "./Gallery";
 import { useLectureBuild } from "./useLectureBuild";
 
 const SLIDES = /\.(pdf|pptx|ppt|odp)$/i;
@@ -199,8 +199,8 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
         ) : <h1>What do you want to understand?</h1>}
         <form className="ask" onPointerEnter={rest} onSubmit={(e) => { e.preventDefault(); begin(); }}>
           <textarea
-            ref={askBox} autoFocus rows={2} value={prompt} onFocus={() => { setWriting(true); rest(); }} onBlur={() => setWriting(false)} aria-label="What do you want to understand?" placeholder={wantsTree ? "Something you want to be able to do" : folder ? `Something new in ${folder.name}` : "A topic, a question, or something that never quite made sense"}
-            onChange={(e) => setPrompt(e.target.value)}
+            ref={askBox} autoFocus rows={2} value={prompt} onFocus={() => setWriting(true)} onBlur={() => setWriting(false)} aria-label="What do you want to understand?" placeholder={wantsTree ? "Something you want to be able to do" : folder ? `Something new in ${folder.name}` : "A topic, a question, or something that never quite made sense"}
+            onChange={(e) => { setPrompt(e.target.value); rest(); }}
             onKeyDown={(e) => {
               const el = e.currentTarget, atEnd = el.selectionStart === el.value.length;
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -273,7 +273,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
           />
         )}
         </div>
-        {settings.look.sculptures && <Gallery item={shown} latest={latest} overall={list.length ? list.reduce((sum, x) => sum + known(x), 0) / list.length / 100 : undefined} folder={shown ? home.get(shown.id) : undefined} opening={opening} onOpen={go} />}
+        {settings.look.sculptures && <TopicGallery item={shown} latest={latest} overall={list.length ? list.reduce((sum, x) => sum + known(x), 0) / list.length / 100 : undefined} folder={shown ? home.get(shown.id) : undefined} opening={opening} onOpen={go} />}
       </main>
       <StatusBar keys={writing
         ? [ready && { keys: "Enter", label: "Start", run: begin }, items.length > 0 && { keys: "↓", label: "Your topics", run: toList }, { keys: "Esc", label: "Shortcuts", run: () => askBox.current?.blur() }]

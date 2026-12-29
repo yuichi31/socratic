@@ -10,6 +10,7 @@ import { ends, heightOf, SIDES, SLICES, type Radii } from "./slices";
 const WALLS = SLICES * SIDES * 6, LID = SIDES * 3; // corners of triangles
 const CUT = 6; // small triangles along the side of a plane
 const EVERYWHERE = -9; // below everything
+const LINE = 0.0065, LINE_PX = 1.1; // half the line between smooth and flat: a share of the height, but never thinner than you can see
 
 interface Way { program: WebGLProgram; layout: WebGLVertexArrayObject; count: number; at: (name: string) => WebGLUniformLocation | null }
 interface Marble { gl: WebGL2RenderingContext; canvas: HTMLCanvasElement; sliced: Way; planed: Way }
@@ -114,7 +115,11 @@ export function carveOut(ctx: CanvasRenderingContext2D, width: number, height: n
     gl.uniform1f(way.at("lean"), p.tilt);
     gl.uniform1f(way.at("sun"), p.sun ?? 0);
     gl.uniform1f(way.at("grain"), stone.grain);
+    gl.uniform1f(way.at("glass"), stone.glass ? 1 : 0);
+    gl.uniform1f(way.at("eyes"), p.eyes ?? 0);
     gl.uniform1f(way.at("front"), rough ? heightOf(p.front!) : EVERYWHERE);
+    gl.uniform1f(way.at("line"), Math.max(LINE, LINE_PX / (p.k * ratio)));
+    gl.uniform1f(way.at("pixel"), 1 / (p.k * ratio));
     gl.uniform1i(way.at("part"), part);
     for (const name of ["light", "dark", "signal"] as const) gl.uniform3fv(way.at(name), stone.rgb[name]);
   };

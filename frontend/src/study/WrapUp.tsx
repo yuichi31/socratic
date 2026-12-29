@@ -1,9 +1,12 @@
 // The end of a sitting: what the student worked out, what is still open, and the one useful next step.
 
+import { useEffect, useState } from "react";
 import type { Misconception, PublicAssignment, SkillRef } from "../api";
 import type { AskedQuestion } from "../session/transcript";
 import { RichText } from "../text/RichText";
+import { Pedestal } from "../sculpt/Pedestal";
 import { Dialog } from "../ui/controls";
+import { Rolling } from "../ui/Rolling";
 import { gapName, gapText } from "./OutlinePanel";
 import { plural } from "./text";
 
@@ -14,6 +17,8 @@ export interface Sitting {
   checks: PublicAssignment[]; // graded quick checks from this sitting
   gaps: Misconception[]; // opened or still open
   dueCards: number;
+  /** How much of the topic was known when it began, and is now, in percent. */
+  known: [before: number, now: number];
 }
 
 const MAX_SHOWN = 4;
@@ -25,15 +30,34 @@ export function summaryLine(s: Sitting): string {
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}.`;
 }
 
-export function WrapUp({ sitting: s, skill, onTree, onReview, onWorkOnGap, onLeave, onClose }: {
-  sitting: Sitting; skill?: SkillRef | null; onTree?: (at: string) => void; onReview?: () => void; onWorkOnGap?: (gap: Misconception) => void; onLeave: () => void; onClose: () => void;
+const TURNS_AFTER_MS = 650; // the dialog is there, then the stone turns smooth
+
+/** The sculpture as it was when the sitting began, becoming what it is now. */
+function Progress({ title, known: [before, now] }: { title: string; known: Sitting["known"] }) {
+  const [known, setKnown] = useState(before);
+  useEffect(() => {
+    const later = window.setTimeout(() => setKnown(now), TURNS_AFTER_MS);
+    return () => window.clearTimeout(later);
+  }, [now]);
+  return (
+    <div className="wrap-stone">
+      <Pedestal of={{ title }} share={known / 100} up={0.42} cheers={known > before ? 1 : 0} />
+      <p className="big-number"><Rolling value={known} /><small>%</small></p>
+      <p className="gallery-facts">{now > before ? `of it is yours. It was ${before}%.` : "of it is yours."}</p>
+    </div>
+  );
+}
+
+export function WrapUp({ sitting: s, title, skill, onTree, onReview, onWorkOnGap, onLeave, onClose }: {
+  sitting: Sitting; /** The topic, when its sculpture is shown. */ title?: string; skill?: SkillRef | null; onTree?: (at: string) => void; onReview?: () => void; onWorkOnGap?: (gap: Misconception) => void; onLeave: () => void; onClose: () => void;
 }) {
   const right = [
     ...s.questions.filter((q) => q.outcome === "correct").map((q) => q.question),
     ...s.checks.filter((c) => (c.score ?? 0) >= 0.8).map((c) => c.items[0].prompt),
   ];
   return (
-    <Dialog title="That's a good place to stop" onClose={onClose}>
+    <Dialog title="That's a good place to stop" className={title ? "wrap-up" : undefined} onClose={onClose}>
+      {title && <Progress title={title} known={s.known} />}
       <p className="wrap-line">{summaryLine(s)}</p>
       {right.length > 0 ? (
         <section className="panel-section">

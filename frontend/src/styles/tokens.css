@@ -46,7 +46,7 @@
   --folder-0: #6f9bd8; --folder-1: #dcb04f; --folder-2: #7fb48f; --folder-3: #dd8ba0; --folder-4: #a593d6; --folder-5: #d98767;
 
   /* What the sculptures are cut from (sculpt/paint.ts) */
-  --stone-light: oklch(0.985 0.012 var(--paper-h)); --stone-dark: oklch(0.52 0.03 var(--paper-h)); --stone-shadow: color-mix(in oklab, var(--shade) 16%, transparent); --stone-grain: 0.16;
+  --stone-light: oklch(0.985 0.012 82); --stone-dark: oklch(0.52 0.03 82); --stone-shadow: color-mix(in oklab, var(--shade) 16%, transparent); --stone-grain: 0.16;
 
   /* Light from above, and never much of it. */
   --rest: 0 1px 2px color-mix(in oklab, var(--shade) 8%, transparent);
@@ -109,7 +109,7 @@
   --wrong-wash: color-mix(in oklab, var(--wrong-fill) 16%, var(--page));
   --folder-0: #86abdf; --folder-1: #dcb768; --folder-2: #8fc09d; --folder-3: #e09caf; --folder-4: #b3a3de; --folder-5: #de9a7f;
   --shade: #000;
-  --stone-light: oklch(0.9 0.028 82); --stone-dark: oklch(0.2 0.012 60); --stone-shadow: rgba(0, 0, 0, 0.45);
+  --stone-light: oklch(0.93 0.02 82); --stone-dark: oklch(0.3 0.016 70); --stone-shadow: rgba(0, 0, 0, 0.45);
   --rest: 0 1px 2px rgba(0, 0, 0, 0.3);
   --lift: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 24px -8px rgba(0, 0, 0, 0.45);
   --float: 0 0 0 1px color-mix(in oklab, var(--ink) 9%, transparent), 0 24px 56px -12px rgba(0, 0, 0, 0.65);
@@ -131,6 +131,8 @@
 :root[data-theme="dark"][data-contrast="soft"] { --l-ink: 0.85; --l-ink-2: 0.74; --l-ink-3: 0.67; --l-rule: 0.255; --l-rule-2: 0.32; --l-edge: 0.235; }
 :root[data-theme="dark"][data-contrast="high"] { --l-page: 0.17; --l-paper: 0.2; --l-desk: 0.12; --l-ink: 1; --l-ink-2: 0.9; --l-ink-3: 0.8; --l-rule: 0.42; --l-rule-2: 0.6; --l-edge: 0.6; }
 :root[data-theme="dark"][data-contrast="high"][data-black] { --l-desk: 0; --l-page: 0; --l-paper: 0.12; }
+
+:root[data-stone="obsidian"] { --stone-light: oklch(0.96 0.012 85); --stone-dark: oklch(0.115 0.012 60); --stone-glass: 1; }
 
 :root[data-corners="soft"] { --r-tick: 3px; --r-control: 6px; --r-surface: 8px; --r-sheet: 9px; }
 :root[data-corners="square"] { --r-tick: 0px; --r-control: 0px; --r-surface: 0px; --r-sheet: 0px; }
