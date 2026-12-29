@@ -56,6 +56,7 @@ export class Scene {
   private age = 0; private trees = 1;
   private frame = 0; private last = 0;
   private touched = false; // the student has moved the map: resizing leaves it where it is
+  private before: { look: Look; touched: boolean } | null = null; // where it was when something was picked: there it goes back to
   private opened = false;
   private readonly watch: ResizeObserver; private readonly theme: MutationObserver;
   private readonly off: () => void;
@@ -124,6 +125,7 @@ export class Scene {
     this.show = next;
     if (was.bridges !== next.bridges && this.land) this.springs = next.bridges.map((l) => ({ a: l.a, b: l.b, g: PULL.far }));
     if (this.opened && was.mode !== next.mode) this.fold();
+    else if (was.picked && !next.picked && this.before) { this.goTo(this.before.look, GLIDE_MS); this.touched = this.before.touched; this.before = null; }
     if (!was.frozen && next.frozen) this.speed = { yaw: 0, tilt: 0, x: 0, y: 0 };
     if (was.trees !== next.trees && !this.touched) this.goTo(this.all(), FOLD_MS);
     this.wake();
@@ -148,6 +150,7 @@ export class Scene {
 
   showAll(): void {
     this.touched = false;
+    this.before = null;
     this.goTo(this.all(this.show.mode === "3d" && !this.show.frozen ? START : { yaw: this.look.yaw, tilt: this.look.tilt }), GLIDE_MS);
   }
 
@@ -169,6 +172,7 @@ export class Scene {
     if (!land) return;
     const isle = land.isles.find((i) => i.id === key), grove = land.groves.find((g) => g.id === key || g.sprouts.some((p) => p.key === key)), bead = land.beads.get(key);
     const { yaw, tilt } = this.tween?.to ?? this.look, room = [70, 50, 90, 50] as const;
+    this.before ??= { look: this.tween?.to ?? { ...this.look }, touched: this.touched };
     this.touched = true;
     const plot = isle ?? grove;
     if (plot) {
@@ -182,11 +186,17 @@ export class Scene {
     this.goTo({ x: mix(home.x, bead.x, 0.6), y: mix(home.y, bead.y, 0.6), yaw: turn, tilt, k: Math.max(Math.min(this.look.k, 1.9), Math.min(1.15, this.whole * 1.7)) }, GLIDE_MS);
   }
 
+  /** By hand: from now on it stays where it is put. */
+  private moved(): void {
+    this.touched = true;
+    this.before = null;
+  }
+
   zoom(by: number): void {
     this.zoomAt(by, this.w / 2, this.h / 2, true);
   }
   private zoomAt(by: number, px: number, py: number, glide = false): void {
-    this.touched = true;
+    this.moved();
     const from = this.tween && glide ? this.tween.to : this.look, k = Math.min(3.2, Math.max(this.whole * 0.5, from.k * by));
     const p = new Lens(from, this.w, this.h, this.eye).ground(px, py), to = hold(p, px, py, { ...from, k }, this.w, this.h, this.eye);
     if (glide) return this.goTo(to, 620);
@@ -356,7 +366,7 @@ export class Scene {
       const cx = (to.x + other.x) / 2, cy = (to.y + other.y) / 2, p = lens.ground((from.x + other.x) / 2, (from.y + other.y) / 2);
       const next = { ...this.look, k: Math.min(3.2, Math.max(this.whole * 0.5, (this.look.k * apart(to)) / apart(from))), yaw: this.look.yaw + (this.show.mode === "3d" && !this.show.frozen ? around(to) - around(from) : 0) };
       this.look = hold(p, cx, cy, next, this.w, this.h, this.eye);
-      this.touched = true;
+      this.moved();
     } else if (this.grabbed) {
       const b = this.grabbed, was = this.pulled.get(b.id) ?? { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, s = lens.at(b.x + was.x, b.y + was.y, TOP).s, { yaw, tilt } = this.look, flat = 1 - Math.min(1, tilt * 1.6);
       this.held = b.id;
@@ -366,12 +376,12 @@ export class Scene {
       const yaw = -dx * TURN, tilt = -dy * NOD;
       this.look = { ...this.look, yaw: this.look.yaw + yaw, tilt: Math.min(1, Math.max(LEAST_TILT, this.look.tilt + tilt)) };
       this.speed = { yaw: mix(this.speed.yaw, yaw / dt, 0.35), tilt: mix(this.speed.tilt, tilt / dt, 0.35), x: 0, y: 0 };
-      this.touched = true;
+      this.moved();
     } else {
       const a = lens.ground(from.x, from.y), b = lens.ground(to.x, to.y), x = a.x - b.x, y = a.y - b.y;
       this.look = { ...this.look, x: this.look.x + x, y: this.look.y + y };
       this.speed = { yaw: 0, tilt: 0, x: mix(this.speed.x, x / dt, 0.35), y: mix(this.speed.y, y / dt, 0.35) };
-      this.touched = true;
+      this.moved();
     }
     this.wake();
   }
@@ -398,7 +408,7 @@ export class Scene {
     const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (way) {
       const { yaw, tilt, k } = this.look, turn = this.show.mode === "3d" && !this.show.frozen, step = 90 / k;
-      this.touched = true;
+      this.moved();
       this.goTo(turn ? { ...this.look, yaw: yaw + way[0] * 0.3, tilt: Math.min(1, Math.max(LEAST_TILT, tilt + way[1] * 0.12)) }
         : { ...this.look, x: this.look.x + (way[0] * Math.cos(yaw) + way[1] * Math.sin(yaw)) * step, y: this.look.y + (-way[0] * Math.sin(yaw) + way[1] * Math.cos(yaw)) * step }, 420);
     } else if (e.key === "+" || e.key === "=") this.zoom(1.35);

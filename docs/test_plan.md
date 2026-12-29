@@ -167,14 +167,14 @@ Get `<project_id>` from `curl -s http://127.0.0.1:8000/api/projects`. Expect per
 | 15.1 | Open a slide with a curve and a slider; drag the slider, then the point | Curve, labels and numbers follow; ask "why did it do that?" and the tutor knows what you moved |
 | 15.2 | **Draw your guess first**, then draw across the axes | The real curve appears with the gap shaded; the tutor says where you were off and asks why, without giving the reason |
 | 15.3 | Type "show me 10%" on a slide with a rate | The slider moves at once and the tutor says what changed |
-| 15.4 | Home → **What you know** (two or more topics) | Topics as islands, ideas filled by how well you know them, links between topics with a reason; "Quiz me on this" opens the lesson on that slide and asks |
+| 15.4 | Home → **What you know** (two or more topics) | A plot with a sculpture for every topic, its ideas round it filled by how well you know them, and what topics share with a reason; "Quiz me on this" opens the lesson on that slide and asks |
 | 15.5 | Ask a question back instead of answering | It is answered, and not marked wrong |
 
 ## 16. Skill trees, Pip, offline lectures
 
 | # | Do | Expect |
 |---|---|---|
-| 16.1 | Home → **Skill tree**, type a goal, **Plan it** | Within about 15 seconds a tree grows from the ground up; ideas you showed in other topics are filled already |
+| 16.1 | Home → **Skill tree**, type a goal, **Plan it** | Within about 15 seconds a hill comes up terrace by terrace, the goal on the summit; ideas you showed in other topics are filled already |
 | 16.2 | **Find my place**, answer | At most six questions; after a right answer everything under that skill fills too |
 | 16.3 | Pick a skill → **I know this** | Three questions, marked together; when passed, the branch grows leaves and the next skill is highlighted |
 | 16.4 | Pick a skill → **Learn it**, finish the lecture | No opening questions; it stays out of what later skills cover; the end offers **Test me on it** |

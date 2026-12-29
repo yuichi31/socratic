@@ -89,7 +89,7 @@ export function KnowledgeMap({ at, health, onLeave, onLook, onOpen, onTree, onSt
   const back = () => (picked ? setPicked(null) : only ? setOnly(null) : onLeave());
   const searchBox = useRef<HTMLInputElement>(null), find = () => searchBox.current?.focus();
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !asking && back();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !asking && !reviewing && back();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- what `back` depends on

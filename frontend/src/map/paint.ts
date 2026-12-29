@@ -308,7 +308,7 @@ function write(ctx: CanvasRenderingContext2D, names: Label[], spots: readonly Sp
     if (w === undefined) wide.set(key, (w = Math.max(...n.lines.map((t) => ctx.measureText(t).width))));
     const tall = n.lines.length * step, top = n.side === "below" ? n.y + n.off + 2 : n.y - n.off - tall - 2, rim = n.plate ? 8 : 3, box = { x0: n.x - w / 2 - rim, x1: n.x + w / 2 + rim, y0: top - (n.plate ? 3 : 0), y1: top + tall + (n.plate ? 3 : 0) };
     const off = box.x1 < 0 || box.y1 < 0 || box.x0 > lens.w || box.y0 > lens.h, first = n.high >= 600;
-    const fits = !off && (first || !n.shy) && !taken.some((t) => hits(t, box)) && (first || n.high >= 300 || !beads.some((b) => b.key !== n.key && hits(b, box))) && (first || !statues.some((s) => s.far < (n.far ?? Infinity) && hits(s, box))) && !(n.unless && there.has(n.unless));
+    const fits = !off && (first || !n.shy) && !taken.some((t) => hits(t, box)) && (first || n.high >= 300 || !beads.some((b) => b.key !== n.key && hits(b, box))) && (n.key === m.picked || n.key === m.hover || !statues.some((s) => s.far < (n.far ?? Infinity) && hits(s, box))) && !(n.unless && there.has(n.unless));
     if (fits) { taken.push(box); there.add(n.key); }
     const was = m.labels.get(n.key) ?? 0, now = was + ((fits ? 1 : 0) - was) * (m.dt > 1 ? 1 : fade);
     m.labels.set(n.key, now < 0.01 ? 0 : now > 0.99 ? 1 : now);
