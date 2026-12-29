@@ -35,7 +35,7 @@ describe("the forms", () => {
     for (let i = 0; i < FAMILY_COUNT; i++) {
       const m = skin(family(i), 38), edges = new Map<string, number>();
       for (let f = 0; f < m.faces.length; f += 3) for (let k = 0; k < 3; k++) { const a = m.faces[f + k], b = m.faces[f + ((k + 1) % 3)], key = a < b ? `${a} ${b}` : `${b} ${a}`; edges.set(key, (edges.get(key) ?? 0) + 1); }
-      expect([...edges.values()].filter((n) => n % 2).length).toBe(0);
+      expect(`${i}: ${[...edges.values()].filter((n) => n % 2).length}`).toBe(`${i}: 0`);
     }
   });
 });

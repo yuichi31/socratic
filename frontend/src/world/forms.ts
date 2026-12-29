@@ -42,7 +42,7 @@ const FAMILIES: readonly Family[] = [
   // A band with one side.
   (r) => {
     const wide = 0.24 + r(1) * 0.06, half = r(2) < 0.5 ? 0.5 : 1.5, start = r(3) * TAU;
-    return shrunk((x, y, z) => { const a = atan2(y / 1.32, x), R = 0.42, dx = hypot(x, y / 1.32) - R, t = a * half + start, u = dx * cos(t) + z * sin(t), v = -dx * sin(t) + z * cos(t), qx = abs(u) - wide, qy = abs(v) - 0.05; return (hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - 0.035) * 0.62; }, 0.9);
+    return shrunk((x, y, z) => { const a = atan2(y / 1.32, x), R = 0.42, dx = hypot(x, y / 1.32) - R, t = a * half + start, u = dx * cos(t) + z * sin(t), v = -dx * sin(t) + z * cos(t), qx = abs(u) - wide, qy = abs(v) - 0.05; return (hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - 0.035) * (half < 1 ? 0.62 : 0.3); }, 0.86);
   },
   // A pillar of the same measure again and again, turning as it climbs.
   (r) => {
