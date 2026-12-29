@@ -1,10 +1,10 @@
 // Home: one question, and what is already started: topics and skill trees, loose or in folders. A folder is the same
 // screen with only its own things on it.
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from "react";
 import { api, type Folder, type Health, type ProjectSummary, type SkillTreeData } from "../api";
 import {
-  IconArrowUp, IconChevronDown, IconFilePlus, IconMap, IconMore, IconPaperclip, IconPencil, IconList, IconSearch, IconSettings, IconShelf, IconTrash, IconTree, IconUpload, IconX,
+  IconArrowUp, IconChevronDown, IconFilePlus, IconMap, IconMore, IconPaperclip, IconPencil, IconFolder, IconList, IconPalette, IconSearch, IconSettings, IconShelf, IconTrash, IconTree, IconUpload, IconX,
 } from "../components/Icons";
 import { ReviewSession } from "../components/ReviewSession";
 import { useSettings } from "../settings/SettingsContext";
@@ -15,7 +15,6 @@ import { Choice, Dialog, Menu } from "../ui/controls";
 import { Crumbs } from "../ui/Crumbs";
 import { moveTo } from "../ui/motion";
 import { firstTime } from "../ui/opening";
-import { useMedia } from "../ui/useMedia";
 import { StatusBar, useKeys } from "../ui/StatusBar";
 import { Wordmark } from "../ui/Wordmark";
 import { Contents, type Acts, type Item } from "./Contents";
@@ -25,7 +24,12 @@ import { DEPTH_OPTIONS, Intake, LENGTHS, type Topic } from "./Intake";
 import { Shelf } from "./Shelf";
 import { nextSteps, type Step } from "./next";
 import { useLectureBuild } from "./useLectureBuild";
+import { useHomeView, type View } from "./view";
+import { NOBODY } from "../world/shapes";
+import { useGrab } from "../world/useGrab";
 import { useWorld, useView, YOU } from "../world/World";
+import { PickShape } from "./ItemMenu";
+import { MakeYours } from "./MakeYours";
 
 const SLIDES = /\.(pdf|pptx|ppt|odp)$/i;
 const NOTES = /\.(md|markdown|txt)$/i;
@@ -74,15 +78,18 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
   const [renaming, setRenaming] = useState<Item | null>(null);
   const [deleting, setDeleting] = useState<Item | null>(null);
   const [moving, setMoving] = useState<Item | null>(null);
+  const [shaping, setShaping] = useState<Item | null>(null);
+  const [dressing, setDressing] = useState(false); // choosing the statue, the stone and the colour
   const [folderDialog, setFolderDialog] = useState<{ kind: "new"; itemId?: string } | { kind: "rename" | "delete" | "sort" } | null>(null);
   const [trees, setTrees] = useState<SkillTreeData[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [asTree, setAsTree] = useState(false); // what is typed is a goal to plan, not one lecture
   const [planting, setPlanting] = useState<string | null>(null);
-  const build = useLectureBuild(), world = useWorld(), wide = useMedia("(min-width: 60rem) and (min-height: 36rem)");
-  const [opening] = useState(() => settings.look.opening && settings.look.sculptures && firstTime());
+  const build = useLectureBuild(), world = useWorld(), { view, views, room } = useHomeView();
+  const [opening] = useState(() => settings.look.opening && settings.look.sculptures && settings.look.figure !== NOBODY && firstTime());
   const slidesInput = useRef<HTMLInputElement>(null), askBox = useRef<HTMLTextAreaElement>(null), searchBox = useRef<HTMLInputElement>(null);
   const [writing, setWriting] = useState(false); // in the box at the top, where letters are letters and not shortcuts
+  const dress = (on: boolean) => moveTo("step", () => setDressing(on)), held = useGrab(YOU, () => !dressing && dress(true));
   const canBuild = health === null || health.llm_configured;
 
   const loadProjects = () => api.listProjects().then(setProjects).catch((e) => { setProjects([]); setError(message(e)); });
@@ -166,12 +173,14 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
   const list = found ?? (folder ? here : items), shown = list.find((x) => x.id === looking) ?? null;
   const go = (x: Item) => (x.tree ? onTree(x.id) : onOpen(x.id));
   const drop = (id: string, to: string) => inFolders(api.moveTo([id], to));
-  const acts: Acts = { open: go, openFolder: onFolder, rename: setRenaming, move: setMoving, remove: setDeleting, drop, look: (x) => setLooking(x.id), newFolder: !folder && !found && (items.length > 1 || folders.length > 0) ? (itemId) => setFolderDialog({ kind: "new", itemId }) : undefined };
-  const shelf = world !== null && wide && settings.home.view === "shelf", some = Boolean(folder || found || items.length > 0 || folders.length > 0);
+  const acts: Acts = { shape: world ? setShaping : undefined, open: go, openFolder: onFolder, rename: setRenaming, move: setMoving, remove: setDeleting, drop, look: (x) => setLooking(x.id), newFolder: !folder && !found && (items.length > 1 || folders.length > 0) ? (itemId) => setFolderDialog({ kind: "new", itemId }) : undefined };
+  const some = Boolean(folder || found || items.length > 0 || folders.length > 0);
   const sort = canBuild && here.length >= SORT_FROM && <button type="button" className="link" onClick={() => setFolderDialog({ kind: "sort" })}>Sort my topics for me</button>;
-  const how = world && wide && <button type="button" className="icon-btn" aria-label={shelf ? "Show a list" : "Show the sculptures"} title={shelf ? "As a list" : "As sculptures"} onClick={() => moveTo("look", () => update({ home: { view: shelf ? "list" : "shelf" } }))}>{shelf ? <IconList size={18} /> : <IconShelf size={18} />}</button>;
+  const pictures: Record<View, ReactNode> = { shelf: <IconShelf size={18} />, folders: <IconFolder size={18} />, list: <IconList size={18} /> };
+  const how = <span className="as-what"><Choice label="Show topics as" value={view} onChange={(next) => moveTo("look", () => update({ home: { view: next } }))} options={views.map((v) => ({ id: v.id, label: pictures[v.id], title: v.name }))} /></span>;
   const [step, other] = nextSteps(folder ? here : items, folder || !settings.tools.reviewCards ? 0 : due);
   const follow = (s: Step) => (s.kind === "review" ? setReviewing(true) : s.skillId ? onTree(`${s.item!.id}/${s.skillId}`) : go(s.item!));
+  const row = { items: list, folders: folder || found ? [] : folders, homeOf: home, acts, foot: <>{sort}{how}</>, empty: found ? `Nothing matches “${query}”.` : folder ? "Nothing here yet. Start something above, or drag a topic onto the folder." : undefined, onOver: (id: string | null) => world?.over(id) };
   const rest = () => setLooking(null);
   const toList = () => document.querySelector<HTMLElement>(".contents [data-line], .shelf [data-line]")?.focus();
   const hasMap = (projects?.length ?? 0) > 0;
@@ -180,7 +189,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
 
   return (
     <div
-      className={`home${world ? " hall" : ""}`} data-opening={opening && world ? "" : undefined} onDragOver={(e) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDragging(true); }}
+      className={`home${world ? " hall" : ""}`} data-dressing={dressing ? "" : undefined} data-opening={opening && world ? "" : undefined} onDragOver={(e) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDragging(true); }}
       onDragLeave={(e) => e.currentTarget === e.target && setDragging(false)}
       onDrop={(e: DragEvent) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDragging(false); take(Array.from(e.dataTransfer.files)); }}
     >
@@ -190,12 +199,13 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
         <div className="head-tools">
         {items.length >= SEARCH_FROM && <label className="search"><IconSearch size={16} /><input ref={searchBox} type="search" value={query} placeholder="Find a topic" aria-label="Find a topic" onChange={(e) => setQuery(e.target.value)} /></label>}
                 {hasMap && <button type="button" className="btn quiet" onClick={() => onMap(folder?.folder_id)} aria-label="What you know"><IconMap size={16} /> <span className="roomy">What you know</span></button>}
+        {world && <button type="button" className="icon-btn" aria-label="Make it yours" title="Make it yours" aria-pressed={dressing} onClick={() => dress(!dressing)}><IconPalette size={18} /></button>}
         <button type="button" className="icon-btn" aria-label="Settings" title="Settings" aria-pressed={settingsOpen} onClick={() => onOpenSettings(!settingsOpen)}><IconSettings size={18} /></button>
         </div>
       </header>
 
       <main className="home-main">
-        <div className="home-left">
+        {dressing ? <MakeYours onDone={() => dress(false)} onSettings={() => { dress(false); onOpenSettings(true); }} /> : <div className="home-left">
         {folder ? (
           <div className={`folder-title f${folder.color}`}>
             <h1><i /> {folder.name}</h1>
@@ -287,17 +297,18 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
             {other && <button type="button" className="link" onClick={() => follow(other)}>Or {other.or}</button>}
           </div>
         )}
-        {!shelf && some && (
+        {view === "list" && some && (
           <Contents
             label={found ? "Found" : folder ? "In this folder" : "Your topics"} items={list} folders={folder || found ? [] : folders} looking={shown?.id ?? null} acts={acts}
             empty={found ? `Nothing matches “${query}”.` : folder ? "Nothing here yet. Start something above, or drag a topic onto the folder." : undefined}
             foot={<>{sort}{how}</>}
           />
         )}
-        </div>
-        {world && <div className="colossus" data-stands={YOU} aria-hidden="true" />}
-        {world && projects?.length === 0 && !trees.length && <p className="its-you">This is you. The stone comes off as you learn.</p>}
-        {shelf && some && <Shelf items={list} folders={folder || found ? [] : folders} homeOf={home} acts={acts} foot={<>{sort}{how}</>} empty={found ? `Nothing matches “${query}”.` : folder ? "Nothing here yet. Start something above." : undefined} onOver={(id) => world!.over(id)} />}
+        {view === "folders" && !room && some && <Shelf files {...row} />}
+        </div>}
+        {world && <div className="colossus" data-stands={YOU} aria-hidden="true" title={dressing ? undefined : "Drag to turn it, press to change it"} {...held} />}
+        {world && !dressing && settings.look.figure !== NOBODY && projects?.length === 0 && !trees.length && <p className="its-you">This is you. The stone comes off as you learn. <button type="button" className="link" onClick={() => dress(true)}>Be someone else</button></p>}
+        {view !== "list" && room && some && <Shelf files={view === "folders"} {...row} />}
       </main>
       <StatusBar keys={writing
         ? [ready && { keys: "Enter", label: "Start", run: begin }, items.length > 0 && { keys: "↓", label: "Your topics", run: toList }, { keys: "Esc", label: "Shortcuts", run: () => askBox.current?.blur() }]
@@ -310,6 +321,7 @@ export function Home({ folderId, onFolder, health, settingsOpen, onOpenSettings,
       {dragging && <div className="drop" aria-hidden="true">Drop slides or notes to start</div>}
       {reviewing && <ReviewSession projectId={null} title="Review" onClose={() => setReviewing(false)} onChanged={() => void loadDue()} />}
       {renaming && <NameIt title={renaming.tree ? "Rename this tree" : "Rename this topic"} name={renaming.title} onClose={() => setRenaming(null)} onSave={(title) => void (renaming.tree ? api.renameTree(renaming.id, title).then(loadTrees) : api.renameProject(renaming.id, title).then(loadProjects)).catch((e) => setError(message(e)))} />}
+      {shaping && <PickShape item={shaping} onClose={() => setShaping(null)} />}
       {moving && <MoveTo itemId={moving.id} title={moving.title} folders={folders} onFolders={setFolders} onClose={() => setMoving(null)} />}
       {folderDialog?.kind === "sort" && <SortThem titles={new Map(items.map((x) => [x.id, x.title]))} onFolders={setFolders} onClose={() => setFolderDialog(null)} />}
       {folderDialog?.kind === "new" && <NameIt title="New folder" name="" save="Make it" onClose={() => setFolderDialog(null)} onSave={(name) => inFolders(api.makeFolder(name, folderDialog.itemId ? [folderDialog.itemId] : []))} />}

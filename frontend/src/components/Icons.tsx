@@ -552,6 +552,15 @@ export function IconList(props: IconProps) {
   return <Svg {...props}><path d="M4.500 7h15M4.500 12h15M4.500 17h15" /></Svg>;
 }
 
+export function IconPalette(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M12 3.500a8.500 8.500 0 1 0 0 17c1.400 0 2-.9 2-1.900 0-1.300-1-1.600-1-2.700 0-.9.700-1.500 1.700-1.500h2.300a3.500 3.500 0 0 0 3.500-3.700C20.300 6.600 16.600 3.500 12 3.500Z" />
+      <path d="M7.700 12.200h.01M9.700 8.200h.01M14.300 7.900h.01" strokeWidth="2.400" />
+    </Svg>
+  );
+}
+
 export function IconShelf(props: IconProps) {
   return <Svg {...props}><path d="M3 19.500h18M5.500 19.500v-6l2.500-4 2.500 4v6M14 19.500V7.500a2.500 2.500 0 0 1 5 0v12" /></Svg>;
 }

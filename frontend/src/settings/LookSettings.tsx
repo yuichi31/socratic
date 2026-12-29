@@ -1,14 +1,14 @@
-// Settings, Look: ready-made looks first, then every part of one. Each change shows at once on the screen behind.
+// Settings, Look: ready-made looks first, then every part of one. Each change shows at once on the screen behind. The colour is
+// among the choices for the room (RoomChoices.tsx).
 
 import type { CSSProperties, ReactNode } from "react";
 import { Choice, Switch } from "../ui/controls";
-import { activeLook, isColour, onSignal, READY_LOOKS, SIGNALS, type Look } from "./look";
+import { activeLook, READY_LOOKS, type Look } from "./look";
+import { Row } from "./Row";
 import { useSettings } from "./SettingsContext";
 
-type RowOf = (props: { label: string; hint?: string; children: (id: string) => ReactNode; stacked?: boolean }) => ReactNode;
-
 type Shown = Pick<Look, "black" | "contrast" | "signal" | "tone">;
-const HUES: Record<Look["tone"], [paper: string, ink: string]> = { warm: ["0.013 82", "0.026 172"], rose: ["0.012 25", "0.04 340"], green: ["0.014 135", "0.03 160"], cool: ["0.009 245", "0.04 262"], neutral: ["0 0", "0 0"] };
+const HUES: Record<Look["tone"], [paper: string, ink: string]> = { auto: ["0.013 82", "0.026 172"], warm: ["0.013 82", "0.026 172"], rose: ["0.012 25", "0.04 340"], green: ["0.014 135", "0.03 160"], cool: ["0.009 245", "0.04 262"], neutral: ["0 0", "0 0"] };
 /** The colours of a look, for its picture: desk, sheet, ink, signal (styles/tokens.css has the real ones). */
 function colours(l: Shown, dark: boolean) {
   const [paper, ink] = HUES[l.tone], high = l.contrast === "high";
@@ -16,16 +16,16 @@ function colours(l: Shown, dark: boolean) {
   return { "--p-desk": `oklch(${desk} ${paper})`, "--p-page": `oklch(${sheet} ${paper})`, "--p-ink": `oklch(${words} ${dark ? "0.02 88" : ink})`, "--p-signal": l.signal };
 }
 
-export function LookSettings({ Row }: { Row: RowOf }) {
+export function LookSettings() {
   const { settings: { look }, update, dark } = useSettings();
   const set = (change: Partial<Look>) => update({ look: change });
-  const now = activeLook(look), custom = !SIGNALS.some((s) => s.value === look.signal);
+  const now = activeLook(look);
   const pick = <K extends keyof Look>(label: string, key: K, options: readonly (readonly [Look[K] & (string | number), ReactNode])[]) => (
     <Row label={label} stacked>
       {() => <Choice fill label={label} value={look[key] as Look[K] & (string | number)} onChange={(v) => set({ [key]: v } as unknown as Partial<Look>)} options={options.map(([id, says]) => ({ id, label: says }))} />}
     </Row>
   );
-  const toggle = (label: string, hint: string | undefined, key: "black" | "numbers" | "status" | "sculptures" | "opening" | "sounds") => (
+  const toggle = (label: string, hint: string | undefined, key: "black" | "numbers" | "status") => (
     <Row label={label} hint={hint}>{(id) => <Switch labelledBy={id} checked={look[key]} onChange={(v) => set({ [key]: v })} />}</Row>
   );
 
@@ -42,23 +42,7 @@ export function LookSettings({ Row }: { Row: RowOf }) {
       </div>
       {pick("Theme", "theme", [["system", "Device"], ["light", "Light"], ["dark", "Dark"]])}
       {dark && toggle("Black, not grey", "For dark rooms and OLED screens", "black")}
-      <Row label="Signal colour" hint="Questions, and where you are" stacked>
-        {(id) => (
-          <div className="signals" role="radiogroup" aria-labelledby={id}>
-            {SIGNALS.map((s) => (
-              <button key={s.value} type="button" role="radio" aria-checked={look.signal === s.value} aria-label={s.name} title={s.name} style={{ background: s.value }} onClick={() => set({ signal: s.value })} />
-            ))}
-            <label className={custom ? "own on" : "own"} title="Your own colour" style={custom ? { background: look.signal, color: onSignal(look.signal) } : undefined}>
-              {custom ? "" : "+"}<input type="color" aria-label="Your own colour" value={look.signal} onChange={(e) => isColour(e.target.value) && set({ signal: e.target.value })} />
-            </label>
-          </div>
-        )}
-      </Row>
-      {toggle("Sculptures", "Every topic has one. Getting things right frees it from the stone.", "sculptures")}
-      {look.sculptures && pick("Stone", "stone", [["auto", "By theme"], ["marble", "Marble"], ["obsidian", "Obsidian"]])}
-      {look.sculptures && look.motion !== "off" && toggle("Opening", "The stone breaks open when the app starts", "opening")}
-      {look.sculptures && toggle("Sound of the stone", undefined, "sounds")}
-      {pick("Paper", "tone", [["warm", "Oat"], ["rose", "Rose"], ["green", "Sage"], ["cool", "Mist"], ["neutral", "Grey"]])}
+      {pick("Paper", "tone", [["auto", "Auto"], ["warm", "Oat"], ["rose", "Rose"], ["green", "Sage"], ["cool", "Mist"], ["neutral", "Grey"]])}
       {pick("Contrast", "contrast", [["soft", "Soft"], ["normal", "Normal"], ["high", "High"]])}
       {pick("Letters", "letters", [["crisp", <span key="c" className="face-crisp">Crisp</span>], ["soft", <span key="s" className="face-soft">Soft</span>], ["mono", <span key="m" className="face-mono">Mono</span>]])}
       {pick("Lesson text", "reading", [["sans", "Same"], ["serif", <span key="s" className="face-serif">Book</span>], ["legible", <span key="l" className="face-legible">Legible</span>]])}

@@ -20,20 +20,35 @@ What you don't know is raw stone. **You** are the big bust, freed as far as ever
 | `carving.ts`, `dust.ts`, `sound.ts` | What came off, what is falling, light in the cracks; dust; the chisel |
 | `works.ts`, `maker.ts`, `works.worker.ts` | The long sums, in a worker; on the page itself where there can't be one |
 | `mason.ts`, `overlook.ts` | Terraces, plinths, inlaid lines, small blocks; the camera for a place seen from above |
-| `bust.ts`, `bust.bin`, `bust-relief.webp` | Built into a script of its own, because not every server hands out a `.bin`. "Marble Bust 01" by Poly Haven, CC0, made small by `scripts/prepare_bust.py` |
+| `shapes.ts` | Every sculpture there is, by name; what a topic gets when nobody picks |
+| `figures.ts`, `figures/` | The six that were modelled: Marble Bust 01, Lion Head, Horse Statue 01, Concrete Cat Statue, Bull Head and Rubber Duck Toy by Poly Haven, CC0, made small by `scripts/prepare_figures.py`. Each is a script of its own, fetched when it is needed, because not every server hands out a `.bin` |
+| `turning.ts`, `useGrab.ts` | How one turns under the pointer and in the hand |
 
 * Light in the cracks (`promise`) says what comes next: while you type a question, while a lecture is built, on the next skill of a tree. Breaking (`strike`) is only for something you did.
 * The skill tree (`tree/hill.ts`) and the map (`map/garden.ts`) hand the room a `Place` every frame. The flat sums that put names on the page (`grove.ts`, `view.ts`) and the camera agree to a tenth of a pixel; a test holds them to it. The place is turned, not the camera, so the light stays where it is.
 * Nothing is drawn while nothing moves. Fewer pixels, not fewer frames, when a card is slow.
-* **Without WebGL2**, on a card that is only pretended, or with Sculptures off, there is no room and every screen still works: home is a list, the map is flat, the tree is the drawing.
+* **Without WebGL2**, on a card that is only pretended, or with Sculptures off, there is no room and every screen still works: home shows folders, the map is flat, the tree is the drawing.
 
 ## Screens
 
-* Home: the question, one thing to go on with, and the row of sculptures. Folders are chips you can drop a topic on. The list is one click away and is remembered (`home.view`). On a phone: bust, question, list.
+* Home: the question, one thing to go on with, and the row of sculptures. Folders are chips you can drop a topic on. On a phone: bust, question, list.
 * Lesson: new standard layout **Stage**: slide, what is said about it in large type or the open question with its answers, and the sculpture at full height with how much is known. Side by side and Conversation are as before. Whoever still had the old standard gets the new one once (`sanitize`).
 * The end of a sitting: the lesson steps back, and the last pieces fall.
 * The opening: the block rises, its cracks light up, it breaks open. Once per tab, never in the way, a setting.
 * New settings: Sound of the stone; sculptures or a list on home.
+
+## Made yours
+
+Added 2026-12-30: he liked the idea and asked for a choice of statue, colour and home, folders or no statues at all, and perhaps a half turn on hover.
+
+* **Make it yours** (the palette on home, or a press on the statue) takes the place of the question; the statue and the topics stay and change as you pick. The same choices are the first section of the settings (`settings/RoomChoices.tsx`).
+* **One colour runs through everything**: the sun, the seams, the light in the cracks, the glow of glass, the air, and with Paper on Auto the paper and ink too. That is why there is no separate setting for the gold.
+* **Statue**: philosopher, lion, horse, cat, bull, duck, two abstract ones, or none, which leaves the sun. **Stone**: seven, three of them glass. A new stone is two or three tokens in `tokens.css`, a name in `look.ts` and a swatch.
+* **Topics on home** are sculptures, folders or a list (`home/view.ts`). Folders need no room, so they are what a wide screen without 3D shows. A topic's menu has **Change its sculpture**; the settings say what the others get by themselves.
+* **On hover** one goes all the way round, slowly, for as long as the pointer rests on it, and then takes the shorter way home. A half turn that stops would leave you looking at its back. The statue, and the sculpture in a lesson, can be turned by hand. With motion off nothing turns by itself.
+* All of it lives in the browser's settings (`look.figure`, `stone`, `shapes`, `own`, `turns`; `home.view`), not on the server.
+* **No statues at all** is Sculptures and 3D off: every screen is flat.
+* A carved elephant was tried and left out: too coarse at that size.
 
 ## Changed underneath
 

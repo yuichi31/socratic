@@ -1,9 +1,11 @@
-"""Turns the marble bust (Poly Haven, "Marble Bust 01", CC0) into what the browser loads: frontend/src/world/bust.bin.
+"""Turns a figure from Poly Haven (all CC0) into what the browser loads: frontend/src/world/figures/<name>.bin and .webp.
 
-Run it only to change the figure:  uv run --with numpy --with scipy python scripts/prepare_bust.py <folder with marble_bust_01.bin/.gltf>
-The file: a header of four uint32 (vertices, indices, radius map columns, rows), then positions (int16 x3 + occlusion and
+Run it only to add or change one:
+  uv run --with numpy --with scipy --with pillow --with meshoptimizer python scripts/prepare_figures.py <name> <folder with m.gltf, m.bin and nor.jpg (the OpenGL normal map)>
+The .bin: a header of four uint32 (vertices, indices, radius map columns, rows), then positions (int16 x3 + occlusion and
 thickness as uint8), normals (int8 x3 + padding), uvs (uint16 x2), indices (uint16), and how far the figure reaches from
-its axis in every direction and height (uint8). Its height runs from -1 to 1; world/figure.ts reads it.
+its axis in every direction and height (uint8). Its height runs from -1 to 1; world/figures.ts reads it. The .webp is the
+normal map. A new figure also needs a line in world/shapes.ts and a picture (scripts/draw_shapes.py).
 """
 
 import json
@@ -11,28 +13,45 @@ import struct
 import sys
 from pathlib import Path
 
+import meshoptimizer
 import numpy as np
+from PIL import Image, ImageFilter
 from scipy import ndimage
 
 GRID = 176  # voxels along the height
 COLUMNS, ROWS = 128, 96  # of the radius map
 RAYS = 48
-OUT = Path(__file__).resolve().parents[1] / "frontend/src/world/bust.bin"
+MOST = 15000  # triangles; the normal map has the rest
+GRAINY = {"cat"}
+OUT = Path(__file__).resolve().parents[1] / "frontend/src/world/figures"
 
 
 def read(folder: Path):
     doc = json.loads((folder / "m.gltf").read_text())
     raw = (folder / "m.bin").read_bytes()
 
-    def take(i, kind, width):
+    def take(i, width):
         a = doc["accessors"][i]
         view = doc["bufferViews"][a["bufferView"]]
         start = view.get("byteOffset", 0) + a.get("byteOffset", 0)
-        return np.frombuffer(raw, kind, a["count"] * width, start).reshape(-1, width) if width > 1 else np.frombuffer(raw, kind, a["count"], start)
+        kind = {5126: "<f4", 5125: "<u4", 5123: "<u2"}[a["componentType"]]
+        return np.frombuffer(raw, kind, a["count"] * width, start).reshape(-1, width)
 
-    prim = doc["meshes"][0]["primitives"][0]
-    at = prim["attributes"]
-    return take(at["POSITION"], "<f4", 3).copy(), take(at["NORMAL"], "<f4", 3).copy(), take(at["TEXCOORD_0"], "<f4", 2).copy(), take(prim["indices"], "<u2", 1).copy()
+    prims = doc["meshes"][0]["primitives"]
+    parts = [[take(p["attributes"][k], w).astype("f4") for k, w in (("POSITION", 3), ("NORMAL", 3), ("TEXCOORD_0", 2))] for p in prims]
+    starts = np.cumsum([0] + [len(p[0]) for p in parts])
+    idx = np.concatenate([take(p["indices"], 1).ravel().astype("u4") + s for p, s in zip(prims, starts)])
+    return *(np.concatenate([p[k] for p in parts]) for k in range(3)), idx
+
+
+def fewer(p, n, uv, idx):
+    """No more triangles than are seen, and only the corners they need."""
+    if len(idx) > MOST * 3:
+        out = np.zeros(len(idx), "u4")
+        count = meshoptimizer.simplify(out, idx, p, target_index_count=MOST * 3, target_error=0.02)
+        idx = out[:count]
+    used, idx = np.unique(idx, return_inverse=True)
+    return p[used], n[used], uv[used], idx.ravel()
 
 
 def voxels(p, tri):
@@ -54,7 +73,8 @@ def voxels(p, tri):
 
 
 def main():
-    p, n, uv, idx = read(Path(sys.argv[1]))
+    name, folder = sys.argv[1], Path(sys.argv[2])
+    p, n, uv, idx = fewer(*read(folder))
     middle = np.array([(p[:, 0].min() + p[:, 0].max()) / 2, 0, (p[:, 2].min() + p[:, 2].max()) / 2])
     low, high = p[:, 1].min(), p[:, 1].max()
     scale = 2 / (high - low)
@@ -98,8 +118,12 @@ def main():
     body = b"".join(pos[i].tobytes() + extra[i].tobytes() for i in range(len(p)))
     normals = np.concatenate([np.round(n * 127).astype("i1"), np.zeros((len(n), 1), "i1")], 1).tobytes()
     uvs = np.clip(np.round(uv * 65535), 0, 65535).astype("<u2").tobytes()
-    OUT.write_bytes(struct.pack("<4I", len(p), len(idx), COLUMNS, ROWS) + body + normals + uvs + idx.astype("<u2").tobytes() + np.clip(reach / 1.25 * 255, 0, 255).round().astype("u1").tobytes())
-    print(OUT, OUT.stat().st_size, "reach", reach.max(), "open", open_.min(), open_.mean(), "thick", thick.mean(), "width", p.min(0), p.max(0))
+    (OUT / f"{name}.bin").write_bytes(struct.pack("<4I", len(p), len(idx), COLUMNS, ROWS) + body + normals + uvs + idx.astype("<u2").tobytes() + np.clip(reach / 1.25 * 255, 0, 255).round().astype("u1").tobytes())
+    relief = Image.open(folder / "nor.jpg").convert("RGB")
+    if name in GRAINY:  # the grain of concrete is not that of marble, and in glass it is only noise
+        relief = relief.filter(ImageFilter.GaussianBlur(3.2)).resize((512, 512), Image.LANCZOS)
+    relief.save(OUT / f"{name}.webp", quality=72, method=6)
+    print(name, *(f"{(OUT / (name + x)).stat().st_size // 1024} kB" for x in (".bin", ".webp")), len(p), "corners", len(idx) // 3, "faces, reaches", reach.max().round(2), "wide", p.min(0).round(2), p.max(0).round(2))
 
 
 main()

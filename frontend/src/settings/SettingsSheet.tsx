@@ -3,7 +3,7 @@
 // One section per question the student might have ("how does it teach?", "when am I quizzed?"), with the
 // presets first: most people should only ever need those.
 
-import { useId, useRef, type CSSProperties, type ReactNode } from "react";
+import { useRef, type CSSProperties, type ReactNode } from "react";
 import type { Health } from "../api";
 import { modelProfileBadge } from "../modelProfile";
 import { Choice, Sheet, Switch } from "../ui/controls";
@@ -14,23 +14,10 @@ import {
 } from "./schema";
 import { LayoutSketch } from "./LayoutSketch";
 import { LookSettings } from "./LookSettings";
+import { RoomChoices } from "./RoomChoices";
+import { Row } from "./Row";
 
-const SECTIONS = ["Look", "Style", "Tutor", "Quizzes", "Voice", "Tools"] as const;
-
-function Row({ label, hint, children, stacked = false }: {
-  label: string; hint?: string; children: (id: string) => ReactNode; stacked?: boolean;
-}) {
-  const id = useId();
-  return (
-    <div className={stacked ? "set-row stacked" : "set-row"}>
-      <div className="set-copy">
-        <span id={id} className="set-label">{label}</span>
-        {hint && <span className="set-hint">{hint}</span>}
-      </div>
-      {children(id)}
-    </div>
-  );
-}
+const SECTIONS = ["Room", "Look", "Style", "Tutor", "Quizzes", "Voice", "Tools"] as const;
 
 export const LAYOUTS = [
   { id: "split", label: "Side by side", icon: <IconLayoutSplit size={18} /> },
@@ -69,7 +56,9 @@ export function SettingsSheet({ health, onClose }: { health: Health | null; onCl
         ))}
       </nav>
 
-      {section("Look", <LookSettings Row={Row} />)}
+      {section("Room", <RoomChoices all />)}
+
+      {section("Look", <LookSettings />)}
 
       {section("Style", (
         <>

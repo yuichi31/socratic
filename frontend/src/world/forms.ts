@@ -1,8 +1,9 @@
-// What is in the block: a form for every topic, worked out from its name, so the same topic always has the same one, and
-// Plato's five solids for the goals of skill trees. Each is a formula for the distance to its skin; surface.ts makes a
+// The forms that are worked out (shapes.ts has their names): ten families, each a little different for every title, and
+// Plato's five solids. Each is a formula for the distance to its skin; surface.ts makes a
 // mesh of it. They stand between -1 and 1 and reach about 0.6 to the sides.
 
 import { chance } from "../tree/grow";
+import { FORMS, SOLIDS } from "./shapes";
 import type { Distance } from "./surface";
 
 const { sin, cos, abs, max, min, hypot, atan2, sqrt, PI } = Math;
@@ -81,13 +82,13 @@ const FAMILIES: readonly Family[] = [
   },
 ];
 
-/** A topic's own. */
-export function formOf(title: string): Distance {
-  const name = title.trim().toLowerCase(), family = FAMILIES[Math.floor(chance(name, 5) * FAMILIES.length)];
-  return family((n) => chance(name, n * 17 + 3));
-}
 export const FAMILY_COUNT = FAMILIES.length;
 export const family = (n: number, name = "x"): Distance => FAMILIES[n]((k) => chance(name, k * 17 + 3));
+/** One of shapes.ts, the way it is for this title: no two knots are the same. */
+export function formOf(shape: string, title: string): Distance {
+  const solid_ = SOLIDS.findIndex((s) => s.id === shape), n = FORMS.findIndex((s) => s.id === shape);
+  return solid_ >= 0 ? solid(solid_) : family(Math.max(0, n), title.trim().toLowerCase());
+}
 
 // --- Plato's solids ---
 
@@ -102,7 +103,6 @@ const TETRA = ([[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]] as P3[]).map(u
 const ICOSA = signs([[0, GOLD, 1], [GOLD, 1, 0], [1, 0, GOLD]]), DODECA = signs([[1, 1, 1], [0, 1 / GOLD, GOLD], [1 / GOLD, GOLD, 0], [GOLD, 0, 1 / GOLD]]);
 /** In the order of the Timaeus: fire, earth, air, water, and the one for the whole sky. Which way the faces look, and the corner that points up. */
 const PLATO: readonly (readonly [faces: P3[], corner: P3])[] = [[TETRA.map(([x, y, z]): P3 => [-x, -y, -z]), TETRA[0]], [OCTA, CUBE[0]], [CUBE, OCTA[0]], [DODECA, ICOSA[0]], [ICOSA, DODECA[0]]];
-export const SOLIDS = PLATO.length;
 
 export function solid(n: number, size = 0.66): Distance {
   const [faces, up] = PLATO[n], flat = hypot(up[0], up[2]) || 1e-9, cx = up[0] / flat, cz = up[2] / flat;
@@ -110,4 +110,3 @@ export function solid(n: number, size = 0.66): Distance {
   const deep = max(...faces.map((f) => f[0] * up[0] + f[1] * up[1] + f[2] * up[2])) * size;
   return (x, y, z) => { let d = -Infinity; for (const [a, b, c] of stood) d = max(d, a * x + b * y + c * z - deep); return d; };
 }
-export const solidFor = (title: string): number => Math.floor(chance(title.trim().toLowerCase(), 3) * SOLIDS);

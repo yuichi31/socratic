@@ -5,6 +5,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSettings } from "../settings/SettingsContext";
 import type { Part } from "./cast";
+import { GLASS } from "../settings/look";
 import { linear } from "./colour";
 import type { Colours } from "./room";
 import { Scene, type Spot, type View } from "./scene";
@@ -18,8 +19,8 @@ const World = createContext<Scene | null>(null);
 export const useWorld = (): Scene | null => useContext(World);
 
 const coloursNow = (): Colours => ({
-  air: linear("var(--desk)"), haze: linear("var(--air)"), signal: linear("var(--signal)"), lit: linear("var(--marble)"), unlit: linear("var(--vein)"),
-  night: document.documentElement.dataset.theme === "dark", glass: document.documentElement.dataset.stone === "obsidian",
+  air: linear("var(--desk)"), haze: linear("var(--air)"), signal: linear("var(--signal)"), lit: linear("var(--marble)"), unlit: linear("var(--vein)"), through: linear("var(--through)"),
+  night: document.documentElement.dataset.theme === "dark", glass: GLASS.includes(document.documentElement.dataset.stone ?? ""),
 });
 const spots = (): Spot[] => [...document.querySelectorAll<HTMLElement>("[data-stands]")].map((el) => ({ id: el.dataset.stands!, box: el.getBoundingClientRect() })).filter((s) => s.box.width > 0 && s.box.height > 0);
 
@@ -27,10 +28,14 @@ export function WorldRoom({ children }: { children: ReactNode }) {
   const { settings } = useSettings(), wanted = settings.look.sculptures, sound = useRef(settings.look.sounds);
   const canvas = useRef<HTMLCanvasElement>(null), [scene, setScene] = useState<Scene | null>(null);
   sound.current = settings.look.sounds;
+  const { figure, shapes, own, turns } = settings.look, taste = useMemo(() => ({ figure, shapes, own, turns }), [figure, shapes, own, turns]), first = useRef(taste);
+  first.current = taste;
+  useEffect(() => { scene?.suit(taste); }, [scene, taste]);
   useEffect(() => {
     if (!wanted || !canvas.current) return;
     let made: Scene;
     try { made = new Scene(canvas.current); } catch (e) { console.info("No room:", e); return; }
+    made.suit(first.current);
     made.stands(spots);
     made.onStrike = (hard) => { if (sound.current) chip(hard); };
     made.dress({ colours: coloursNow(), tint: [] });

@@ -9,7 +9,7 @@ import { BLOCK_F, BLOCK_V, BUILT_F, BUILT_V, DEPTH_F, DUST_F, DUST_V, FEET, FIGU
 import { LIGHT, PER_CORNER_BUILT, type Built } from "./mason";
 import type { Mesh } from "./surface";
 
-export interface Colours { air: V3; haze: V3; signal: V3; lit: V3; unlit: V3; night: boolean; glass: boolean }
+export interface Colours { air: V3; haze: V3; signal: V3; lit: V3; unlit: V3; /** Of the light that came through glass. */ through: V3; night: boolean; glass: boolean }
 export interface Camera { eye: V3; at: V3; fov: number; /** Where on the screen that comes to lie, -1 to 1. */ shift: readonly [number, number] }
 export interface Seam { plane: V3; off: number; spot: V3; gold: boolean }
 export interface Standing { figure: string; block: string | null; carving: Carving | null; model: Mat4; size: number; seams: readonly Seam[]; /** 0 there, 1 lost in the haze. */ ghost: number; foot: readonly [x: number, z: number, wide: number, dark: number]; polished: boolean; hewn: boolean; tint: V3 }
@@ -18,6 +18,7 @@ export interface Frame { camera: Camera; standing: readonly Standing[]; toSun: V
 interface Made { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number; kind: number; relief: WebGLTexture | null; reach: number }
 interface MadeBlock { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number; when: WebGLTexture; pieces: WebGLTexture; n: number }
 const SHADOW = 1536, NOISE = 48, PACK = 1.25;
+const THIN = 0.1; // how thick glass is when light has the colour `through`
 const TO_LAMP = unit([-0.62, 0.66, 0.6]);
 
 export class Room {
@@ -251,7 +252,7 @@ export class Room {
   }
 
   private common(p: Program, f: Frame, view: Mat4, lamp: Mat4, c: Colours): Program {
-    return p.use().m("view", view).m("lamp", lamp).f("eye", ...f.camera.eye).f("toLamp", ...TO_LAMP).f("toSun", ...f.toSun).f("air", ...c.air).f("haze", ...c.haze).f("signal", ...c.signal).f("lit", ...c.lit).f("unlit", ...c.unlit)
+    return p.use().m("view", view).m("lamp", lamp).f("eye", ...f.camera.eye).f("toLamp", ...TO_LAMP).f("toSun", ...f.toSun).f("air", ...c.air).f("haze", ...c.haze).f("signal", ...c.signal).f("lit", ...c.lit).f("unlit", ...c.unlit).f("drink", ...c.through.map((v) => -Math.log(Math.max(0.01, Math.min(0.97, v))) / THIN))
       .f("night", c.night ? 1 : 0).f("glass", c.glass ? 1 : 0).f("sunSize", f.sunSize).f("ground", f.ground).f("texel", 1 / SHADOW).t("grain", 0, this.grain, this.gl.TEXTURE_3D).t("shadows", 1, this.shadow.texture);
   }
 

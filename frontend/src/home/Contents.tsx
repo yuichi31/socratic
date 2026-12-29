@@ -1,14 +1,14 @@
 // The table of contents: every topic and skill tree, one line each, folders first and opened in place. What the
-// pointer or the keyboard is on is shown beside it (Gallery.tsx). Folder names and moving things: folders.tsx.
+// pointer or the keyboard is on is marked. Folder names and moving things: folders.tsx.
 
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Folder, ProjectSummary, SkillTreeData } from "../api";
-import { IconChevronDown, IconFolder, IconMore, IconPencil, IconPlus, IconTrash } from "../components/Icons";
+import { IconChevronDown, IconPlus } from "../components/Icons";
 import { ago, plural } from "../study/text";
 import { skillsHad } from "../tree/Drawing";
-import { Menu } from "../ui/controls";
 import { useHoverGlide } from "../ui/glide";
 import { DRAGGED, DropZone } from "./folders";
+import { ItemMenu } from "./ItemMenu";
 
 /** A topic or a tree, as the list shows them. */
 export type Item = { id: string; title: string; touched: string } & ({ topic: ProjectSummary; tree?: undefined } | { tree: SkillTreeData; topic?: undefined });
@@ -39,6 +39,8 @@ export interface Acts {
   rename: (x: Item) => void; move: (x: Item) => void; remove: (x: Item) => void;
   drop: (itemId: string, folderId: string) => void; newFolder?: (itemId?: string) => void;
   look: (x: Item) => void;
+  /** Only where there are sculptures. */
+  shape?: (x: Item) => void;
 }
 
 export function Contents({ label, items, folders = [], looking, empty, foot, acts }: {
@@ -92,9 +94,9 @@ export function Contents({ label, items, folders = [], looking, empty, foot, act
         })}
         {loose.map((x) => row(x))}
         {empty && items.length === 0 && <li className="contents-empty">{empty}</li>}
-        {acts.newFolder && (
+        {(acts.newFolder || foot) && (
           <li className="contents-foot">
-            <DropZone className="new-line" onDropped={acts.newFolder}><button type="button" className="line" onClick={() => acts.newFolder!()}><IconPlus size={14} /> New folder</button></DropZone>
+            {acts.newFolder && <DropZone className="new-line" onDropped={acts.newFolder}><button type="button" className="line" onClick={() => acts.newFolder!()}><IconPlus size={14} /> New folder</button></DropZone>}
             {foot}
           </li>
         )}
@@ -117,15 +119,7 @@ function Row({ item: x, inside, looking, acts }: { item: Item; inside: boolean; 
         <span className="topic-when">{ago(x.touched)}</span>
         {score > 0 && <span className="visually-hidden">, {score} percent known</span>}
       </button>
-      <Menu label={`More for ${x.title}`} icon={<IconMore size={16} />}>
-        {(close) => (
-          <>
-            <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); acts.rename(x); }}><IconPencil size={16} /> Rename</button>
-            <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); acts.move(x); }}><IconFolder size={16} /> Move to a folder</button>
-            <button type="button" role="menuitem" className="menu-item danger" onClick={() => { close(); acts.remove(x); }}><IconTrash size={16} /> Delete</button>
-          </>
-        )}
-      </Menu>
+      <ItemMenu item={x} acts={acts} />
     </li>
   );
 }

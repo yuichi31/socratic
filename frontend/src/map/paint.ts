@@ -3,7 +3,7 @@
 // idea to another, and what is held or looked at. scene.ts decides which moment it is.
 
 import { wrap } from "../ui/wrap";
-import { solidFor } from "../world/forms";
+import { SOLIDS, solidFor } from "../world/shapes";
 import { trace } from "./emblem";
 import { BEAD, LINE, STATUE, TOP, type Grove, type Isle, type Land, type Point, type Sprout } from "./land";
 import { fallen, FOLDER_COLORS, hereAt, isLit, upright } from "./moment";
@@ -91,7 +91,7 @@ export function paint(ctx: CanvasRenderingContext2D, land: Land, lens: Lens, pal
     if (paper > 0) {
       ctx.globalAlpha = paper * rise * (isLit(m, p) ? 1 : 0.3);
       ctx.fillStyle = hue.shape;
-      trace(ctx, title, "tree" in p ? solidFor(title) : undefined, foot.x, foot.y, EMBLEM * foot.s * mix(0.6, 1, rise));
+      trace(ctx, title, "tree" in p ? SOLIDS.findIndex((s) => s.id === solidFor(title)) : undefined, foot.x, foot.y, EMBLEM * foot.s * mix(0.6, 1, rise));
       ctx.fill();
     }
     const front = lens.at(p.x, p.y, 0), y = front.y + p.r * front.s * Math.sin(elevation(tilt)) + TOP * up * front.s * 0.6, tall = size(front.s, 13, 20), font = `550 ${tall}px ${pal.type}`, lines = folded(ctx, title, font, p.r * 2 * front.s * TITLE_OVERHANG);

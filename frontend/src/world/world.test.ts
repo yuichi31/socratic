@@ -5,26 +5,27 @@ import { breakUp, PER_CORNER, type Block } from "./block";
 import { hew } from "./boulder";
 import { Carving, ROWS } from "./carving";
 import { seams, YOU } from "./cast";
-import { family, FAMILY_COUNT, formOf, solid, SOLIDS } from "./forms";
+import { family, FAMILY_COUNT, formOf, solid } from "./forms";
 import { dot, through, type V3 } from "./gl";
 import { inverse, Room } from "./room";
 import { Mason, PER_CORNER_BUILT, STONE } from "./mason";
 import { overlook, scaleOf } from "./overlook";
+import { shapeFor, SOLIDS } from "./shapes";
 import { reachOf, skin } from "./surface";
 import { work } from "./works";
 import { fitted, seen, stand, EYE } from "../tree/grove";
 
 const NAMES = ["How self-attention works", "Why bond prices fall when rates rise", "Bayes"];
-const made = NAMES.map((title) => { const d = formOf(title), mesh = skin(d, 38), reach = reachOf(d, 48, 36); return { title, mesh, reach, block: hew(mesh.at, reach, title, 30) }; });
+const made = NAMES.map((title) => { const d = formOf(shapeFor({ id: "", title, tree: false }, { shapes: "forms", own: {} }), title), mesh = skin(d, 38), reach = reachOf(d, 48, 36); return { title, mesh, reach, block: hew(mesh.at, reach, title, 30) }; });
 const cornersOf = (b: Block, piece: number): V3[] => { const out: V3[] = []; for (let c = 0; c < b.corners.length; c += PER_CORNER) if (b.corners[c + 6] === piece) out.push([b.corners[c], b.corners[c + 1], b.corners[c + 2]]); return out; };
 
 describe("the forms", () => {
   it("gives a topic the same one every time, whatever its case", () => {
-    const [a, b] = [formOf("Bayes"), formOf(" bayes ")];
+    const [a, b] = [formOf("knot", "Bayes"), formOf("knot", " bayes ")];
     for (const p of [[0, 0, 0], [0.3, 0.2, -0.1], [0.5, -0.8, 0.4]]) expect(a(p[0], p[1], p[2])).toBe(b(p[0], p[1], p[2]));
   });
   it("fits all of them into the block, whole", () => {
-    for (const d of [...Array.from({ length: FAMILY_COUNT }, (_, i) => family(i)), ...Array.from({ length: SOLIDS }, (_, i) => solid(i))]) {
+    for (const d of [...Array.from({ length: FAMILY_COUNT }, (_, i) => family(i)), ...Array.from({ length: SOLIDS.length }, (_, i) => solid(i))]) {
       const m = skin(d, 30);
       expect(m.faces.length).toBeGreaterThan(600);
       for (let c = 0; c < m.at.length; c += 3) { expect(Math.hypot(m.at[c], m.at[c + 2])).toBeLessThan(0.75); expect(Math.abs(m.at[c + 1])).toBeLessThan(1.02); }
@@ -65,7 +66,7 @@ describe("the stone round a sculpture", () => {
     expect(block.corners.every(Number.isFinite)).toBe(true);
   });
   it("is the same wherever it is worked out", () => {
-    const a = work({ what: "topic", title: "Bayes", tree: false, small: true }), b = work({ what: "topic", title: "Bayes", tree: false, small: true });
+    const a = work({ what: "topic", shape: "flame", title: "Bayes", small: true }), b = work({ what: "topic", shape: "flame", title: "Bayes", small: true });
     expect(a.block.corners).toEqual(b.block.corners);
   });
 });
@@ -110,7 +111,7 @@ describe("getting something right", () => {
     expect(c.data[((ROWS - 1) * n + first + 15) * 4]).toBeGreaterThan(0.5);
   });
   it("marks a mistake put right in gold, and an open one dark", () => {
-    const of = (open: number, mended: number) => seams({ id: "a", title: "Bayes", tree: false, share: 0.5, color: null, open, mended }).map((s) => s.gold);
+    const of = (open: number, mended: number) => seams({ id: "a", title: "Bayes", tree: false, share: 0.5, color: null, open, mended }, "knot").map((s) => s.gold);
     expect(of(0, 0)).toEqual([]);
     expect(of(1, 2)).toEqual([true, true, false]);
     expect(of(3, 9)).toEqual([true, true, true, false]); // room for the open one stays

@@ -1,4 +1,4 @@
-// What the graphics card does: the room (sky, sun and floor in one), the figures (marble by day, obsidian by night), the
+// What the graphics card does: the room (sky, sun and floor in one), the figures (stone that light stays on, or glass that it goes through), the
 // raw stone round them, and dust. Colours are linear inside and leave through `out_`. room.ts says what is drawn when.
 
 export const SEAMS = 4, FEET = 12, STANDS = 48;
@@ -10,8 +10,8 @@ precision highp sampler3D;
 precision highp sampler2DShadow;
 const float TAU = 6.28318530718;
 uniform mat4 view, model, lamp;
-uniform vec3 eye, toLamp, toSun, air, signal, lit, unlit, haze, tint; // tint: the marble it is, by its folder
-uniform float glass; // obsidian rather than marble
+uniform vec3 eye, toLamp, toSun, air, signal, lit, unlit, haze, tint, drink; // tint: the marble it is, by its folder; drink: what glass takes from the light
+uniform float glass; // 1: light goes through it (obsidian, jade), 0: it doesn't (marble, slate)
 uniform float night, sunSize, ground, mirrored; // mirrored: -1 when it is drawn upside down for the floor
 `;
 
@@ -37,7 +37,7 @@ float shadowAt(vec3 p, float soft) {
 vec3 beyond(vec3 d, float blur) {
   float off = acos(clamp(dot(d, toSun), -1.0, 1.0)), disc = smoothstep(sunSize + 0.0009 + blur, sunSize - 0.0009 - blur * 0.6, off);
   vec3 sky = mix(haze, air, smoothstep(-0.02, 0.34, d.y));
-  sky = mix(sky, signal * mix(vec3(1.0), vec3(0.62, 0.42, 0.26), night), mix(0.16, 0.16, night) * exp(-max(0.0, off - sunSize) * mix(5.0, 5.0, night)));
+  sky = mix(sky, mix(signal, pow(signal, vec3(1.8)) * 0.68, night), mix(0.16, 0.16, night) * exp(-max(0.0, off - sunSize) * mix(5.0, 5.0, night)));
   return mix(sky, signal * mix(1.0, 0.94, night), disc);
 }
 /** The room as it shows in something polished: a window on the left, a strip on the right, sky, floor, and the sun. */
@@ -150,7 +150,7 @@ void main() {
     n = normalize(n + (soft.xyz - 0.5) * 0.07);
     vec3 r = reflect(-v, n);
     float thick = deep > 0.5 ? max(0.0, texture(backs, gl_FragCoord.xy / screen).r - distance(eye, world_)) : open_.y * 1.6 / max(0.2, seen);
-    vec3 let_ = exp(-thick * vec3(6.4, 11.8, 22.0) / max(0.15, length(model[0].xyz))), bent = refract(-v, n, 0.72);
+    vec3 let_ = exp(-thick * drink / max(0.15, length(model[0].xyz))), bent = refract(-v, n, 0.72);
     c = mix(unlit, unlit * tint * 2.2, step(tint.b, 0.985)) * (0.35 + 0.8 * max(0.0, facing) * light) * mix(0.4, 1.0, open);
     c += beyond(bent, 0.02) * let_ * 1.15 + signal * pow(max(0.0, dot(bent, toSun)), 3.0) * let_ * 0.9;
     c += room(r, raw * 0.5) * (0.24 + 0.955 * edge * seen * 1.6) * mix(0.35, 1.0, open * light * 0.5 + open * 0.5) * mix(1.0, 0.45, raw);

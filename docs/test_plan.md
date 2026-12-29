@@ -211,5 +211,11 @@ For each failed step, record:
 | 18.3 | Open a topic from the row, then go back | The camera walks up to its sculpture, and back; no blank page in between |
 | 18.4 | Answer a question right | A knock, pieces fall and sink, the number goes up |
 | 18.5 | Put a mistake right (Outline → Resolved), go home | A gold seam on that sculpture and on the bust |
-| 18.6 | Settings → **Sculptures** off | Everything works on plain pages; the map is flat |
+| 18.6 | Settings → **Sculptures and 3D** off | Everything works on plain pages; home shows folders, the map is flat |
 | 18.7 | Drag a sculpture onto a folder's chip | It is in the folder, and takes its colour |
+| 18.8 | Press the statue, or the palette | **Make it yours** takes the place of the question. Pick another statue: the old one sinks, the new one rises. Esc or **Done** goes back |
+| 18.9 | Pick a stone and a colour | Every sculpture changes, and sun, seams, glow and paper take the colour; the tree and the map too. It is all still there after a reload |
+| 18.10 | Drag the statue sideways, let go | It turns, runs on, and after a moment looks at you again |
+| 18.11 | Rest the pointer on a topic's sculpture | It goes round slowly, and home when you leave. Not with Motion off |
+| 18.12 | Switch topics to **Folders**; drag a paper onto a folder; open it | The folder leans open while you are over it; the topic is in it |
+| 18.13 | A topic's menu → **Change its sculpture** | The one you picked comes up in its place, here, in the lesson and on the map |

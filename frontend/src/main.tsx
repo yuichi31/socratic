@@ -13,6 +13,7 @@ import "./styles/settings.css";
 import "./styles/sculpt.css";
 import "./styles/home.css";
 import "./styles/hall.css";
+import "./styles/files.css";
 import "./styles/study.css";
 import "./styles/thread.css";
 import "./styles/panels.css";

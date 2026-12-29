@@ -1,0 +1,41 @@
+/* Home, made yours: topics as files and folders, and the page where the statue, the stone and the colour are chosen. */
+.as-what { margin-left: auto; } .shelf .as-what { margin-left: 0.5rem; }
+.as-what .choice button { padding: 0 0.5rem; }
+
+.files > ul { gap: 0.5rem; padding-inline: 1.5rem; } .files > ul::before { display: none; }
+.files .file { flex: 0 1 11.5rem; min-width: 10.5rem; }
+.files strong { min-height: 0; }
+.files .topic-main { gap: 0; padding-top: 0.5rem; transition: background var(--t-small) var(--ease); }
+.files .topic-main:hover { background: var(--hover); }
+.file-pic { position: relative; display: grid; align-items: end; width: 9rem; height: 6.625rem; margin-bottom: 0.5rem; }
+.paper { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-tick); background: var(--paper); color: var(--ink-3); box-shadow: 0 0 0 1px color-mix(in oklab, var(--shade) 9%, transparent), var(--lift); overflow: hidden; }
+.paper img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.file-pic > .paper { grid-area: 1 / 1; transition: translate var(--t-enter) var(--ease), rotate var(--t-enter) var(--ease); }
+.file-known { grid-area: 1 / 1; z-index: 1; height: 0.25rem; margin: 0.25rem; border-radius: 2px; background: color-mix(in oklab, var(--ink) 16%, var(--paper)); overflow: hidden; } .file-known i { display: block; height: 100%; background: var(--signal); }
+.topic-main:is(:hover, :focus-visible) .file-pic:not(.folder-pic) > .paper { translate: 0 -2px; }
+
+/* A folder: its back with the tab, the papers that look out, and the front, which leans open under the pointer. */
+.file-drop { border-radius: var(--r-surface); } .file-drop.over { background: color-mix(in oklab, var(--folder) 22%, transparent); }
+.folder-pic { perspective: 26rem; }
+.folder-pic::before { content: ""; grid-area: 1 / 1; align-self: end; height: 5.75rem; background: color-mix(in oklab, var(--folder) 82%, #000); border-radius: 0.5rem; clip-path: polygon(0 0, 38% 0, 45% 0.625rem, 100% 0.625rem, 100% 100%, 0 100%); }
+.folder-pic > .paper { justify-self: center; align-self: end; width: 84%; margin-bottom: 1.5rem; box-shadow: 0 0 0 1px color-mix(in oklab, var(--shade) 9%, transparent); }
+.folder-pic > .paper:nth-of-type(2) { rotate: -2.5deg; translate: -2px 2px; } .folder-pic > .paper:nth-of-type(3) { rotate: 3deg; translate: 3px 3px; }
+.folder-pic > i { grid-area: 1 / 1; z-index: 1; height: 4.25rem; border-radius: 0.25rem 0.25rem 0.5rem 0.5rem; background: linear-gradient(color-mix(in oklab, #fff 24%, var(--folder)), var(--folder)); box-shadow: inset 0 1px 0 color-mix(in oklab, #fff 45%, transparent), 0 -1px 3px color-mix(in oklab, var(--shade) 16%, transparent); transform-origin: 50% 100%; transition: rotate var(--t-enter) var(--ease); }
+:is(.topic-main:is(:hover, :focus-visible), .over .topic-main) .folder-pic > i { rotate: x -24deg; }
+:is(.topic-main:is(:hover, :focus-visible), .over .topic-main) .folder-pic > .paper { translate: 0 -5px; } :is(.topic-main:is(:hover, :focus-visible), .over .topic-main) .folder-pic > .paper:nth-of-type(2) { rotate: -5deg; translate: -5px -3px; } :is(.topic-main:is(:hover, :focus-visible), .over .topic-main) .folder-pic > .paper:nth-of-type(3) { rotate: 6deg; translate: 6px -2px; }
+
+/* Without the room, or on a small screen, they lie on the sheet under the question. */
+.home-left .shelf { position: static; margin-top: 1rem; } .home-left .shelf-folders { padding: 0; }
+.home-left .files > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.5rem 0.25rem; padding: 0.5rem 0; overflow: visible; } .home-left .files > ul::before, .home-left .files > ul::after { display: none; }
+.home-left .files .file { min-width: 0; }
+
+/* Choosing: the question makes way, and the topics move over to stand beside the statue. */
+.home-left.yours h1 { font-size: clamp(2rem, min(3.6vw, 6vh), 3.25rem); padding: 0.5rem 0 1rem; outline: none; }
+.home-left.yours { overflow-y: auto; }
+.yours .set-row.stacked { grid-template-columns: 6.5rem minmax(0, 1fr); padding: 0.25rem 0; max-width: 34rem; }
+.yours .stones, .yours .signals { flex-wrap: wrap; justify-content: flex-start; gap: 0.5rem; } .yours .signals > * { width: 1.625rem; height: 1.625rem; } .yours .stones button { width: 2.25rem; height: 2rem; }
+.yours-foot { display: flex; align-items: center; gap: 1rem; padding: 1rem 0 0.5rem; }
+.hall .colossus { pointer-events: auto; cursor: grab; touch-action: pan-y; } .hall .colossus:active { cursor: grabbing; }
+.lesson-stone > .stand { cursor: grab; touch-action: pan-y; } .lesson-stone > .stand:active { cursor: grabbing; }
+@media (min-width: 80rem) { body:has(.sheet:not(.leaving)) .hall .colossus { right: calc(var(--sheet) - 11vw); } } /* what the settings change can be seen beside them */
+@media (min-width: 60rem) { .hall .shelf { transition: left var(--t-travel) var(--ease); } .home[data-dressing] .shelf { left: 39rem; } .home[data-dressing] .shelf > ul { padding-inline: 0.5rem; } .home[data-dressing] .shelf-folders { display: none; } }
