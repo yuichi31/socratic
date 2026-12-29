@@ -1,7 +1,8 @@
 /* Important, because every `font:` shorthand would put it back to normal. */
 *, *::before, *::after { box-sizing: border-box; font-variation-settings: "MONO" var(--m), "CASL" var(--soft) !important; }
 html { font-size: 16px; -webkit-text-size-adjust: 100%; }
-html { background: var(--desk); interpolate-size: allow-keywords; scrollbar-color: var(--rule-strong) transparent; scrollbar-width: thin; }
+html { background: var(--desk); interpolate-size: allow-keywords; scrollbar-color: var(--rule-strong) transparent; }
+* { scrollbar-width: thin; } /* not inherited, unlike its colour */
 body {
   margin: 0;
   background: var(--desk);
